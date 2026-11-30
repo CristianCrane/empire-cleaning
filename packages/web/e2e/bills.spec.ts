@@ -766,8 +766,11 @@ test("a Bill Your card's retry paid reads charged to the card", async ({
   await expect(page.getByText(/^Paid\. We took /)).toBeVisible();
   await page.goto(`/portal/bills/${billId}`);
   await expect(titleBadge(page, "Paid")).toBeVisible();
-  // charged to their card, not paid "on this page" (#508's UX review U16)
-  await expect(page.getByText(/^Charged to your card, /)).toBeVisible();
+  // when, under the total, and from their card, not "on this page"
+  // (#508's UX review U16)
+  await expect(page.getByText(/^Paid \w{3}, \w{3} \d+$/)).toBeVisible();
+  await expect(page.getByText("From your card, automatically")).toBeVisible();
+  await expect(page.getByText("On this page")).toHaveCount(0);
 });
 
 // one that fails again keeps the alert, which says it was tried and why,
