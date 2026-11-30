@@ -11,7 +11,7 @@ Tests:
 
 ```shell
 pnpm test:change e2e/bills.spec.ts  # before a PR, with the Checks (CI)
-pnpm test                           # quick: design system, server and a few end-to-end journeys
+pnpm test                           # quick: every package's tests, the seed test and most end-to-end ones aside
 pnpm test:full                      # every test
 ```
 
@@ -23,15 +23,15 @@ Each runs one package at a time and reports every failure; the browser tests nee
 
 Every PR and every push to `main` runs `.github/workflows/ci.yml`, each check in parallel; All checks passes only when every other one did, and is the one `main` requires. To run each locally (`pnpm db:up` first for the tests' Postgres):
 
-| Check                | Locally                                                                                                                                                                                          |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Checks               | `pnpm check`, `pnpm lint`, `pnpm lint:unused`, `pnpm format:check`, `pnpm check:packages`, `pnpm db:generate` (below), and the lint, models and browser-monitoring tests (in `pnpm test:change`) |
-| Server tests         | `pnpm --filter @empire-cleaning/server test:quick`                                                                                                                                               |
-| Seed test            | `pnpm --filter @empire-cleaning/server test:seed` (`test` runs both; `SEED_SHARD=1/2` runs a share)                                                                                              |
-| Design-system tests  | `pnpm --filter @empire-cleaning/ui test`                                                                                                                                                         |
-| Web end-to-end tests | `pnpm --filter @empire-cleaning/web test`                                                                                                                                                        |
-| Landing site tests   | `pnpm --filter @empire-cleaning/landing test`                                                                                                                                                    |
-| Docs                 | `node ~/.claude/hooks/docs.mjs check --base origin/main` (`docs/map.md`)                                                                                                                         |
+| Check                | Locally                                                                                                                                                                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Checks               | `pnpm check`, `pnpm lint`, `pnpm lint:unused`, `pnpm format:check`, `pnpm check:packages`, `pnpm db:generate` (below), `pnpm --filter @empire-cleaning/lint --filter @empire-cleaning/models --filter @empire-cleaning/browser-monitoring test` |
+| Server tests         | `pnpm --filter @empire-cleaning/server test:quick`                                                                                                                                                                                              |
+| Seed test            | `pnpm --filter @empire-cleaning/server test:seed` (`test` runs both; `SEED_SHARD=1/2` runs a share)                                                                                                                                             |
+| Design-system tests  | `pnpm --filter @empire-cleaning/ui test`                                                                                                                                                                                                        |
+| Web end-to-end tests | `pnpm --filter @empire-cleaning/web test`                                                                                                                                                                                                       |
+| Landing site tests   | `pnpm --filter @empire-cleaning/landing test`                                                                                                                                                                                                   |
+| Docs                 | `node ~/.claude/hooks/docs.mjs check --base origin/main` (`docs/map.md`)                                                                                                                                                                        |
 
 Fixing a check:
 
