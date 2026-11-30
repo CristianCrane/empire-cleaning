@@ -15,7 +15,9 @@ const { logo } = Astro.props;
 const lang = languageOf(Astro.currentLocale);
 const t = words[lang];
 // the heading's what, then its where, in the slogan's two-tone rhythm;
-// Long Island kept on one line
+// Long Island kept on one line; beside the logo the where keeps to a
+// column, so it breaks alike in both languages, and above it the where
+// takes one line where it fits, so a tablet's first view holds the buttons
 const headline = {
   en: [
     "House and office cleaning",
@@ -34,10 +36,12 @@ const logoSize =
 <!-- the logo leads, at a size it reads at: above the headline, everything
      centred, up to a laptop; beside it from there (UX pass, #96) -->
 <!-- no bar: the banner runs up behind the header's three quiet actions
-     (68 px tall), so the page's top is one picture, not a strip above it -->
+     (68 px tall), so the page's top is one picture, not a strip above it;
+     the logo starts 48 px under them at every width, so a tablet's first
+     view still holds the buttons -->
 <section
   aria-labelledby="hero-title"
-  class="relative -mt-17 overflow-hidden pt-29 pb-28 sm:pt-41 sm:pb-36"
+  class="relative -mt-17 overflow-hidden pt-29 pb-28 sm:pb-36"
 >
   {/* the owner's banner behind it: a soft light in the middle, then its
       details, each kept clear of the words. The skyline stands behind the
@@ -211,7 +215,7 @@ const logoSize =
             </span>
           </span>
         </span>
-        <span class="mt-3 block text-3xl text-balance text-primary sm:text-4xl">
+        <span class="mt-3 block text-3xl text-balance text-primary sm:text-4xl lg:max-w-xl">
           {headline[1]}
         </span>
       </h1>

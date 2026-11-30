@@ -3,9 +3,11 @@ import Header from "../components/Header.astro";
 import Hero from "../components/Hero.astro";
 import Services from "../components/Services.astro";
 import DraftHero from "./draft/Hero.astro";
+import DraftServices from "./draft/Services.astro";
 
 // one layout × case of the home page (home.ts): today's hero, or round 2's
-// with the logo at the layout's size; the rest is main's
+// with the logo at the layout's size, and What we clean without the line
+// that repeats its headline; the rest is main's
 interface Props {
   layout: string;
   case: string;
@@ -23,5 +25,5 @@ const { layout } = Astro.props;
   ) : (
     <DraftHero logo={layout === "bigger" ? "bigger" : "today"} />
   )}
-  <Services />
+  {layout === "today" ? <Services /> : <DraftServices />}
 </main>

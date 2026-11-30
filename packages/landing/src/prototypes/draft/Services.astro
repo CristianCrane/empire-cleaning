@@ -1,0 +1,20 @@
+---
+import { languageOf } from "@empire-cleaning/models";
+import Section from "../../components/Section.astro";
+import ServiceCard from "../../components/ServiceCard.astro";
+import { services } from "../../services.ts";
+import { words } from "../../words.ts";
+
+// main's What we clean (components/Services.astro) without its intro line,
+// which the headline above now says ("Homes, offices and everything in
+// between" under "House and office cleaning")
+const t = words[languageOf(Astro.currentLocale)].services;
+---
+
+<Section id="services" title={t.title}>
+  <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    {services.map(({ key }) => (
+      <ServiceCard service={key} />
+    ))}
+  </ul>
+</Section>
