@@ -20,6 +20,7 @@ import {
   pageAction,
   listRows,
   recordLanguages,
+  goTo,
 } from "./harness.ts";
 
 // Sign-in, the Client portal (#303) and the Cleaner area (#305) in Spanish
@@ -118,7 +119,7 @@ test(
     ).toBeVisible();
     await expect(accept).toBeHidden();
 
-    await client.getByRole("link", { name: "Inicio" }).first().click();
+    await goTo(client, "Inicio");
     await expect(client.getByText("Su primera limpieza")).toBeVisible();
     await expect(client.getByText("Limpieza profunda").first()).toBeVisible();
     await expectAccessible(client);

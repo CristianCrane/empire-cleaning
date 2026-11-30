@@ -269,7 +269,7 @@ test("a Client asks about a second home", async ({ page }) => {
 test(
   "the portal shows where you are",
   { tag: "@desktop" },
-  async ({ page }) => {
+  async ({ page, isMobile }) => {
     await requestQuoteAsGuest(casey);
     await signInAs(page, casey.email);
     const portalNav = page.getByRole("navigation", { name: "Client portal" });
@@ -278,7 +278,6 @@ test(
     await expect(page).toHaveURL("/portal/request");
 
     const crumbs = page.getByLabel("Breadcrumbs");
-    await expect(crumbs.getByRole("link", { name: "Home" })).toBeVisible();
     await expect(crumbs.getByText("Request a quote")).toHaveAttribute(
       "aria-current",
       "page",
@@ -289,7 +288,24 @@ test(
       "page",
     );
 
-    await crumbs.getByRole("link", { name: "Home" }).click();
+    // its crumb, the way back up, is read out at any width but drawn only
+    // from md: on a phone the top bar names Home and its tab is the way
+    // back, so the crumb would only repeat them (the user's ruling on
+    // #580's design review U3)
+    const up = crumbs.getByRole("link", { name: "Home" });
+    await expect(up).toHaveAttribute("href", "/portal");
+    // its step, not its link, is what's drawn or left out
+    const step = crumbs
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("link", { name: "Home" }) });
+    const { width } = (await step.boundingBox())!;
+    if (isMobile) {
+      expect(width).toBeLessThanOrEqual(1);
+      await goTo(page, "Home");
+    } else {
+      expect(width).toBeGreaterThan(1);
+      await up.click();
+    }
     await expect(page).toHaveURL("/portal");
   },
 );
@@ -389,10 +405,7 @@ test("a Client edits their contact details and Access Instructions", async ({
   await expect(
     page.getByRole("region", { name: "Home details" }),
   ).toContainText("Key in the lockbox, code 4821");
-  await page
-    .getByLabel("Breadcrumbs")
-    .getByRole("link", { name: "Your details" })
-    .click();
+  await goTo(page, "Your details");
   await expect(contact).toContainText("(718) 555-0123");
 });
 
@@ -631,9 +644,10 @@ eachTheme(() => {
 });
 
 // a home's page in the portal, a Record: what it is and how we get in, its
-// one action the Button in the menu's place (#432)
+// one action a Button where a page's action sits (#432): the header's end
+// from md, a phone's foot
 test(
-  "a Client's home has a page of its own, its one action in its header",
+  "a Client's home has a page of its own, with its one action",
   { tag: "@desktop" },
   async ({ page }) => {
     await requestQuoteAsGuest(casey);

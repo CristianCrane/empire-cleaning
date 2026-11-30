@@ -100,7 +100,7 @@ const undo = {
   ),
 };
 
-// its next step, the primary, at the end of the title row; the rest behind
+// its next step, the primary, at the header's end; the rest behind
 // the arrow, named "More actions", the destructive last in red; one opens
 // its dialog
 export const NextStepInTheHeader: Story = {

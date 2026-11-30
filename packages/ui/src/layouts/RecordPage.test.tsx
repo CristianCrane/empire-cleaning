@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   CalendarSync,
   CalendarX,
   CircleCheck,
@@ -15,6 +16,7 @@ import { Section } from "../Section.tsx";
 import { Timeline, TimelineItem } from "../Timeline.tsx";
 import { AppLayout } from "./AppLayout.tsx";
 import type { PageAction } from "./PageActions.tsx";
+import { HomePage } from "./HomePage.tsx";
 import { DetailsCard, RecordPage } from "./RecordPage.tsx";
 
 const box = (element: Element) => element.getBoundingClientRect();
@@ -129,7 +131,7 @@ test("a Record's next step on a wide screen is at the title row's end, then stic
 });
 
 // with nothing next, the ⋯ sticks the same way from md; on a phone it
-// stays on the title row, scrolled with it, and still there to press
+// stays at the header's end, scrolled with it, and still there to press
 test("a Record's ⋯ sticks at the top on a wide screen, and stays on its row on a phone", async () => {
   await page.viewport(1024, 768);
   const { unmount } = await render(visitWith());
@@ -246,4 +248,190 @@ test("a Record's greyed next step on a phone says why above it", async () => {
   );
   await screen.rerender(record(false));
   await expect.element(why).not.toBeInTheDocument();
+});
+
+// the page's name once (#580's UX review U2): its crumb read out as the
+// current page but not drawn, the title naming it, so the crumbs on screen
+// end at the way back up. Its actions never take a row of their own (U3):
+// on a phone the ⋯ ends the crumbs' line, and the title has the whole width
+const home = (next?: PageAction) => (
+  <RecordPage
+    trail={[
+      { label: "Clients", href: "#clients" },
+      { label: "Casey Client", href: "#casey" },
+      { label: "41-12 Austin Street, Apt 4B, Forest Hills, 11375" },
+    ]}
+    title="41-12 Austin Street, Apt 4B, Forest Hills, 11375"
+    next={next}
+    actions={[
+      { label: "Correct details", icon: Printer, onAction() {} },
+      {
+        label: "Remove home",
+        icon: CalendarX,
+        danger: true,
+        onAction() {},
+      },
+    ]}
+  />
+);
+
+test("a Record's header on a phone names the page once, its ⋯ at the crumbs' line's end", async () => {
+  await page.viewport(390, 844);
+  await render(home());
+  const crumbs = page.getByLabelText("Breadcrumbs");
+  const title = page.getByRole("heading", { level: 1 }).element();
+  const more = button("More actions");
+
+  // read out as this page, the way up still a link, the page itself unseen
+  const here = crumbs.getByText("41-12 Austin Street, Apt 4B, Forest Hills");
+  await expect.element(here).toHaveAttribute("aria-current", "page");
+  expect(box(here.element().closest("li")!).width).toBeLessThanOrEqual(1);
+  await expect
+    .element(crumbs.getByRole("link", { name: "Casey Client" }))
+    .not.toHaveAttribute("aria-disabled");
+
+  // the ⋯ on the crumbs' line, the title below it running past it
+  const up = box(crumbs.getByText("Casey Client").element());
+  expect(box(more).top).toBeLessThan(up.bottom);
+  expect(box(more).bottom).toBeGreaterThan(up.top);
+  expect(box(title).top).toBeGreaterThanOrEqual(box(more).bottom);
+  expect(box(title).right).toBeGreaterThan(box(more).left);
+  // its dots, not its tap area, end at the column's edge, where the title's
+  // line does (#580's design review U4): the glyph sits 14 px in from its box
+  expect(box(more).right).toBe(box(title).right + 14);
+});
+
+// on a phone the trail's first crumb, its section, is read out but not
+// drawn where that section has a tab: the top bar names it and the tab is
+// the way back, so the crumb would only repeat them (the user's ruling on
+// #580's design review U3). With none left, the title tops the header, its
+// ⋯ at the title's line's end. A section in the ☰ menu keeps its crumb
+test.each([
+  ["on the tab bar", false, 0],
+  ["in the ☰ menu", true, 1],
+])(
+  "a Record's section crumb on a phone, its section %s",
+  async (_, inMenu, drawn) => {
+    await page.viewport(390, 844);
+    await render(
+      <AppLayout
+        area="Client portal"
+        nav={[
+          { href: "#", label: "Your details", icon: LayoutDashboard },
+          { href: "#", label: "Payments", icon: Printer },
+          {
+            href: "#up",
+            label: "Homes",
+            icon: CalendarDays,
+            isCurrent: true,
+            inMenu,
+          },
+        ]}
+        foot={() => null}
+      >
+        <RecordPage
+          trail={[
+            { label: "Homes", href: "#up" },
+            { label: "41-12 Austin St" },
+          ]}
+          title="41-12 Austin St"
+          actions={[
+            { label: "Correct details", icon: Printer, onAction() {} },
+            {
+              label: "Remove home",
+              icon: CalendarX,
+              danger: true,
+              onAction() {},
+            },
+          ]}
+        />
+      </AppLayout>,
+    );
+    const crumbs = page.getByLabelText("Breadcrumbs");
+    const up = crumbs.getByRole("link", { name: "Homes" });
+    const title = box(page.getByRole("heading", { level: 1 }).element());
+    const more = box(button("More actions"));
+
+    // read out at any width, so the trail still says where the page sits
+    await expect.element(up).toHaveAttribute("href", "#up");
+    // its step, not its link, is what's drawn or left out
+    const step = up.element().closest("li")!;
+    expect(box(step).width > 1 ? 1 : 0).toBe(drawn);
+    // the ⋯ ends the crumbs' line where one is drawn, else the title's
+    if (drawn) expect(more.bottom).toBeLessThanOrEqual(title.top);
+    else {
+      expect(more.top).toBeLessThan(title.bottom);
+      expect(more.bottom).toBeGreaterThan(title.top);
+    }
+  },
+);
+
+// with nothing next, its one action is the page's: on a phone pinned at the
+// foot, read after the facts as a next step is, on a Record or a Home alike
+// (#580's design review U1, U6); from md at the header's end, one copy
+// there to press at a time
+const lone = { label: "Edit how we get in", icon: Printer, onAction() {} };
+test.each([
+  [
+    "Record",
+    () => (
+      <RecordPage
+        trail={[
+          { label: "Your details", href: "#" },
+          { label: "41-12 Austin St" },
+        ]}
+        title="41-12 Austin St"
+        actions={[lone]}
+      />
+    ),
+  ],
+  [
+    "Home",
+    () => (
+      <HomePage
+        greet="Casey"
+        actions={[lone]}
+        answer={<Card>Your next clean</Card>}
+        tilesLabel="Shortcuts"
+        tiles={[]}
+      />
+    ),
+  ],
+])(
+  "a %s's one action with nothing next is pinned at a phone's foot",
+  async (_, draw) => {
+    await page.viewport(390, 844);
+    const { unmount } = await render(draw());
+    const foot = page.getByRole("group", { name: "Actions" });
+    const edit = page.getByRole("button", { name: "Edit how we get in" });
+    const title = () => box(page.getByRole("heading", { level: 1 }).element());
+
+    await expect
+      .element(foot.getByRole("button", { name: "Edit how we get in" }))
+      .toBeVisible();
+    expect(edit.all()).toHaveLength(1);
+    expect(box(edit.element()).top).toBeGreaterThan(title().bottom);
+    await unmount();
+
+    await page.viewport(1024, 768);
+    await render(draw());
+    await expect.element(edit).toBeVisible();
+    expect(foot.all()).toHaveLength(0);
+    expect(box(edit.element()).top).toBeLessThan(title().bottom);
+  },
+);
+
+// from md the actions stay on the title's line, the title wrapping beside
+// them, never dropping under it to leave an empty band (#580's U3)
+test("a Record's long title on a tablet wraps beside its next step", async () => {
+  await page.viewport(768, 1024);
+  await render(
+    home({ label: "Book a site visit", icon: CalendarSync, onAction() {} }),
+  );
+  const title = box(page.getByRole("heading", { level: 1 }).element());
+  const press = box(button("Book a site visit"));
+
+  expect(title.height).toBeGreaterThan(press.height * 1.5);
+  expect(press.top).toBeLessThan(title.top + 8);
+  expect(title.right).toBeLessThanOrEqual(press.left);
 });

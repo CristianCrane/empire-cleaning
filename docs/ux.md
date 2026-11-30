@@ -44,12 +44,12 @@ Seven types, each drawn by its layout in `packages/ui/src/layouts/` (ADR-0031): 
 
 ### Form page
 
-- One page action, at the title row's end, its failure a Toast; alerts as a Record's.
+- One page action, in the header (Page structure), its failure a Toast; alerts as a Record's.
 - What needs explaining is folded under a line saying what it is; nothing else explains (a field's own description stays).
 - The whole form is one Card: what they came for open, every other part one line of what's set, opening in place (`FormPart`), and opening itself when a field in it is wrong. A stepped form keeps Back and Next.
 - An aside says what the fields come to, sticky in a 22rem column from xl, after the card below it. With an aside the page is the content's width; without one, a form's.
 - A price the form is written to reach leads, first below xl; until what sets it is known, it says what's missing, not a number. The aside holds totals only, each working folded; what sets a price stays in its part.
-- The button is at the card's foot, after what saving agrees to. A form with a price or a Send makes its button the page's next step (#493 D1): from md the header's primary, whether it's saved beside it; the sticky header carries title, total (below xl only) and button; on a phone an `ActionFooter`, total and saved state left, button right.
+- The button is at the card's foot, after what saving agrees to. A form with a price or a Send makes its button the page's next step (#493 D1): from md the header's primary, whether it's saved beside it; the sticky header carries title, total (below xl only) and button; on a phone the foot holds all its actions, total and saved state left, the next step right with the rest behind its arrow, and the header none.
 - What's said before the button comes after the card; a line answering its press takes the focus as it shows (Notice's `answers`, #534).
 - A next step beside a form that isn't its own button is the page's next step, the form's button staying secondary at its foot (#534 U23).
 - Outside an area (Welcome) it's its own page: logo above, who's signed in under it on a phone and beside it from sm, centred at a form's width, no aside.
@@ -77,11 +77,11 @@ Seven types, each drawn by its layout in `packages/ui/src/layouts/` (ADR-0031): 
 
 ## Page structure
 
-- Breadcrumbs run from the area's nav section down, every step.
+- Breadcrumbs run from the area's nav section down, every step read out but drawn only to the page above, as the title names this one (#580 U2). On a phone the section's crumb isn't drawn either where that section has a tab on the tab bar, as the top bar names it and its tab leads back (Your details over a Client's home); an Office section in the ☰ menu keeps it (#580 U3).
 - The status badge says where it stands for this reader now; where two states hold, the one waiting on them (a Client's clean Needs your OK, Move asked; a visited Site Visit To record), in its rows' words (#493 G3.1, #507).
 - A subtitle only when nothing else says it (Client portal > Your quote: open until when), never the title, a crumb, a fact below (a Bill's week) or the Client again.
-- Page actions are one split button: the next step primary, the rest behind its arrow ("More actions": a menu from md, a sheet on a phone; the arrow outlined while the next step waits disabled). A quiet ⋯ when nothing's next; one action with nothing next stays a Button. A page whose only action destroys has no primary: that action is `danger-outline`, in the same place. Destructive actions go last, in red, after a rule.
-- Short of room, the badge drops under the title, then the button, so the title breaks only where it can't fit alone (#534 U6).
+- Page actions are one split button: the next step primary, the rest behind its arrow ("More actions": a menu from md, a sheet on a phone; the arrow outlined while the next step waits disabled). A quiet ⋯ when nothing's next, its dots at the column's edge; one action with nothing next stays a Button, on a phone pinned at a Record's or a Home's foot as a next step is. A page whose only action destroys has no primary: that action is `danger-outline`, in the same place. Destructive actions go last, in red, after a rule.
+- Actions never take a row of their own: on a phone under crumbs they end the crumbs' line, the title the whole width below; from md, or with no crumbs, they end the title's line, the title wrapping beside them. Short of room, the badge drops under the title first (#580 U3).
 - From md the header sticks once the window's top reaches the title row's actions: title, badge and the same actions, lined up with the page's column, with room for what the step rests on (a Form page's price below xl, saved state); a List's New stays on its row. Printed, the title alone.
 - Every page in an area keeps AppLayout's readable column, `max-w-5xl` (960 px). A Record fills it and its `ActionFooter` lines up, as does a Form page with an aside (#493 G4.4); a Record gets no narrower cap (the user's pick, drawn on Office > Job). A Form page with no aside is a form's width, header too.
 - What loads holds its room (`ChoiceTilesLoading`). On the landing site nothing moves as it loads, as layout shift is one of Google's Core Web Vitals: the Quote form's first step is drawn at build time, inert; the reviews' buttons show wherever scripting is on; the first screen's fonts are preloaded.

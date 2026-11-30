@@ -35,6 +35,8 @@ export const uiWords = catalog({
     cancel: "Cancel",
     // a Record's bar at a phone's foot, holding its next step
     whatToDo: "What to do",
+    // the same bar holding its one action, when nothing is next
+    actions: "Actions",
     history: "History",
     // the alerts a Record holds back, all at once
     showMore: (n: number) => `Show ${n} more`,
@@ -79,6 +81,7 @@ export const uiWords = catalog({
     moreActions: "Más acciones",
     cancel: "Cancelar",
     whatToDo: "Qué hacer",
+    actions: "Acciones",
     history: "Historial",
     showMore: (n: number) => `Ver ${n} más`,
     showMoreLeft: (n: string) => `Ver más (quedan ${n})`,

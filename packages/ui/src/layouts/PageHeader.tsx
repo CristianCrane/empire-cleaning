@@ -6,12 +6,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Breadcrumbs, type Crumb } from "../Breadcrumbs.tsx";
-import { Heading, heading } from "../Heading.tsx";
+import { Breadcrumbs, useCrumbsOnAPhone, type Crumb } from "../Breadcrumbs.tsx";
+import { Heading } from "../Heading.tsx";
 import { useWide } from "../wide.ts";
 import { FrameColumn } from "./PageFrame.tsx";
 import {
   ActionButton,
+  footAction,
   RareActions,
   SplitButton,
   type NextAction,
@@ -21,25 +22,36 @@ import {
 
 // The page header every screen type that has one shares (docs/ux.md,
 // Screen types): the breadcrumbs from the area's nav section down to this
-// page, every step, or none on a nav section's own page (a List); the
-// title and its status; a subtitle only when it says what nothing else on
-// the page does, never the title or a crumb again; and at the end of the
-// title row, on the title's line, the page's actions: its next step as a
-// split button, the rest behind its arrow; with nothing next, the rest as
-// RareActions; or a List's one primary (New …). Short of room, the badge
-// drops under the title, then the button moves under it, so the title
-// breaks only where it can't fit alone (#534's UX review U6). Beside the actions, a
+// page, every step read out, drawn down to the page above, as the title
+// names this one (Breadcrumbs), or none on a nav section's own page (a
+// List); the title and its status; a subtitle only when it says what
+// nothing else on the page does, never the title or a crumb again; and the
+// page's actions: its next step as a split button, the rest behind its
+// arrow; with nothing next, the rest as RareActions; or a List's one
+// primary (New …). The actions never take a row of their own: on a phone
+// under crumbs they sit at the end of the crumbs' line, a phone's place for
+// a page's menu, so the title has the whole width below; from md, or with
+// no crumbs drawn (a phone may draw none: Breadcrumbs), at the end of the
+// title's line, the title wrapping beside them.
+// On a phone a layout that pins a page's action at the foot (`pinned`: a
+// Record, a Home) has it there, read after the facts, whether it's a next
+// step or the one action when nothing's next (PhoneFoot); the header holds
+// a ⋯ alone.
+// Short of room, the badge drops under the title first (#580's UX review
+// U3). One control placed by the grid, so turning a tablet across md never
+// draws it again (a dialog it opened stays). Beside the actions, a
 // line read out as it changes (`note`: whether a Draft's saved). From md,
 // once the window's top reaches the title row's actions, a slim header
 // sticks at the top with the title, the badge, what the next step rests on
 // (`summary`: a Draft's price), the note and the same actions (docs/ux.md,
 // Page structure); on a phone the layout pins the next step at the foot
-// (RecordPage, FormPage), so the title row's is hidden there. Printed, it's
+// (RecordPage, FormPage), so the header's is hidden there. Printed, it's
 // the title alone. A layout places it, never a screen (ADR-0031)
 export function PageHeader({
   trail,
   title,
   inBar = false,
+  pinned = false,
   status,
   subtitle,
   actions = [],
@@ -55,6 +67,10 @@ export function PageHeader({
   // a nav section's own page, which a phone's top bar already names: the
   // title hidden there (Heading's inBar)
   inBar?: boolean;
+  // on a phone the layout pins the page's one action at the foot when
+  // nothing's next, as it does a next step (RecordPage, HomePage): not
+  // drawn here there
+  pinned?: boolean;
   // its StatusBadge, or two
   status?: ReactNode;
   subtitle?: ReactNode;
@@ -63,7 +79,7 @@ export function PageHeader({
   // not read out again
   summary?: ReactNode;
   // a line beside the actions, read out as it changes (whether a Draft's
-  // saved): with them on the title row and in the header that sticks, so
+  // saved): with them at the header's end and in the one that sticks, so
   // one copy is there at a time
   note?: ReactNode;
 } & (
@@ -82,13 +98,13 @@ export function PageHeader({
     }
 )) {
   const [row, scrolledAway] = useScrolledAway();
-  // the header that sticks is a wider screen's: on a phone the title row's
+  // the header that sticks is a wider screen's: on a phone the header's
   // stays where it is, the next step at the foot
   const wide = useWide();
   const away = scrolledAway && wide;
   const more = actions.filter((a) => !!a);
   // the page's action control: its next step and the rest, or the rest
-  // alone; drawn on the title row, and in the header that sticks once the
+  // alone; drawn at the header's end, and in the one that sticks once the
   // window's top reaches that (a List's primary stays on its row)
   const control = next ? (
     <SplitButton next={next} more={more} opens="menu" />
@@ -106,66 +122,80 @@ export function PageHeader({
     !primary &&
     !next &&
     more.length === 0;
+  // on a phone the foot holds it, not the header: a next step, or a
+  // pinning layout's one action
+  const footed = !primary && !!footAction(next, more, pinned);
+  // where the crumbs are drawn: at every width; from md alone, where a
+  // phone leaves out all but the page's own, read out still; or nowhere
+  const crumbsOnAPhone = useCrumbsOnAPhone(trail) > 0;
+  const crumbsFrom = !trail ? "none" : crumbsOnAPhone ? "all" : "md";
+  // where the actions sit: under crumbs, the crumbs' line on a phone;
+  // otherwise the title's. The title takes the row's width where they don't
+  // sit beside it: on a phone under crumbs, and on a phone whose foot holds
+  // them
+  const actionsAt = {
+    all: "col-start-2 row-start-1 self-center md:row-start-2 md:self-start",
+    md: "col-start-2 row-start-1 md:row-start-2 md:self-start",
+    none: "col-start-2 row-start-1",
+  }[crumbsFrom];
+  const titleAt = `${
+    {
+      all: "row-start-2",
+      md: "row-start-1 md:row-start-2",
+      none: "row-start-1",
+    }[crumbsFrom]
+  } ${
+    !primary && !control
+      ? "col-span-2"
+      : crumbsFrom === "all" || footed
+        ? "max-md:col-span-2"
+        : ""
+  }`;
   return (
     <header
-      className={`flex flex-col gap-4 ${titleAlone ? "max-md:sr-only" : ""}`}
+      className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-4 ${titleAlone ? "max-md:sr-only" : ""}`}
     >
       {trail && (
-        <div className="print:hidden">
+        <div
+          className={`col-start-1 row-start-1 self-center print:hidden ${crumbsFrom === "md" ? "max-md:sr-only" : ""}`}
+        >
           <Breadcrumbs trail={trail} />
         </div>
       )}
-      <div className="flex flex-wrap items-start gap-3">
-        {/* never narrower than the title on one line, while that fits the
-            row: so the button beside it moves under before the title
-            breaks, the lesser part giving way first (the ui skill) */}
-        <div className="flex max-w-full flex-1 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            {/* the title's line as tall as the button at its end, so the
-                button sits on it */}
-            <Heading
-              level={1}
-              inBar={inBar}
-              className="flex min-h-touch items-center"
-            >
-              {title}
-            </Heading>
-            {status}
-          </div>
-          {subtitle && <p className="text-lg text-fg-muted">{subtitle}</p>}
-          {/* the title on one line, unseen, as wide as the column's least */}
-          <div
-            aria-hidden
-            className={heading({
-              size: 1,
-              inBar,
-              className:
-                "invisible -mt-1 h-0 overflow-hidden whitespace-nowrap",
-            })}
+      <div className={`col-start-1 flex flex-col gap-1 ${titleAt}`}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          {/* the title's line as tall as a button, so one at its end (from
+              md, or with no crumbs drawn) sits on it */}
+          <Heading
+            level={1}
+            inBar={inBar}
+            className="flex min-h-touch min-w-0 items-center"
           >
             {title}
-          </div>
+          </Heading>
+          {status}
         </div>
-        {primary && (
-          <div className="shrink-0 print:hidden">
-            <ActionButton action={primary} variant="primary" />
-          </div>
-        )}
-        {control && (
-          // once the window's top reaches it, the header that sticks holds
-          // it, and on a phone the layout's foot holds a next step: one
-          // copy at a time is there to press, and of its note to read out
-          <div
-            ref={row}
-            inert={away}
-            aria-hidden={away}
-            className={`flex shrink-0 items-center gap-4 print:hidden ${next ? "max-md:hidden" : ""}`}
-          >
-            {note && <Note>{note}</Note>}
-            {control}
-          </div>
-        )}
+        {subtitle && <p className="text-lg text-fg-muted">{subtitle}</p>}
       </div>
+      {primary && (
+        <div className={`print:hidden ${actionsAt}`}>
+          <ActionButton action={primary} variant="primary" />
+        </div>
+      )}
+      {control && (
+        // once the window's top reaches it, the header that sticks holds
+        // it, and on a phone the layout's foot holds a next step: one
+        // copy at a time is there to press, and of its note to read out
+        <div
+          ref={row}
+          inert={away}
+          aria-hidden={away}
+          className={`flex items-center gap-4 print:hidden ${actionsAt} ${footed ? "max-md:hidden" : ""}`}
+        >
+          {note && <Note>{note}</Note>}
+          {control}
+        </div>
+      )}
       {control && (
         <StickyHeader shown={away} title={title} status={status}>
           {(summary || note) && (
@@ -276,7 +306,7 @@ function StickyHeader({
 
 // whether the element has scrolled up past the window's top, even in part
 // (so the reader never meets half a button), and not merely hidden, as a
-// next step on the title row is on a phone. Given by its ref, so it watches
+// next step at the header's end is on a phone. Given by its ref, so it watches
 // the element from whenever it's drawn
 function useScrolledAway() {
   const [element, setElement] = useState<HTMLElement | null>(null);

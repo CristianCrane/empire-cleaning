@@ -21,6 +21,7 @@ import {
   expectNextStep,
   setClock,
   titleBadge,
+  goTo,
 } from "./harness.ts";
 import type { Browser, Page } from "@playwright/test";
 
@@ -71,7 +72,7 @@ test(
       "You're booked with Empire Cleaning",
     );
 
-    await client.getByRole("link", { name: "Home" }).first().click();
+    await goTo(client, "Home");
     // Home leads with it
     await expect(client.getByText("Your first clean")).toBeVisible();
     await expect(client.getByText("Mon, Jan 12, 9:00 AM")).toBeVisible();
@@ -823,8 +824,8 @@ test("a Client whose Deposit is going through sees it by their home and on its q
   await expect(home).toContainText("Payment pending");
   await expect(home).toContainText("Deposit for Deep Clean");
   await home.click();
-  // short of room, its button moves under the title before the street
-  // breaks in two (#534's UX review U6)
+  // on a phone its one action is pinned at the foot, so the street has the
+  // whole width and doesn't break in two (#534's U6, #580's U3)
   const title = page.getByRole("heading", { level: 1 });
   await expect(title).toHaveText("41-12 Austin St");
   expect(

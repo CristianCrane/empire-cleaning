@@ -219,8 +219,9 @@ test("a Form page's aside sticks under the header that sticks for a rare action"
 });
 
 // a phone keeps its bar: the price, Saved and the button pinned at the
-// foot, the rest on the title row
-test("a priced Form page on a phone pins its price, Saved and button at the foot", async () => {
+// foot, the rest behind its arrow there, so the page's actions are one
+// control at any width, and none waits at the header's end
+test("a priced Form page on a phone pins its price, Saved and button at the foot, the rest behind its arrow", async () => {
   await page.viewport(390, 844);
   await render(priced);
   const foot = whatToDo();
@@ -231,10 +232,18 @@ test("a priced Form page on a phone pins its price, Saved and button at the foot
   await expect.element(foot).toHaveTextContent("Deep Clean $568.87");
   expect(page.getByRole("button", { name: "Send" }).all()).toHaveLength(1);
   expect(saved().all()).toHaveLength(1);
-  await expect
-    .element(page.getByRole("button", { name: "Delete draft" }))
-    .toBeVisible();
+  // the header's only a title and its crumbs: no button above the facts
+  const header = document.querySelector("h1")!.closest("header")!;
+  expect(
+    [...header.querySelectorAll("button")].filter(
+      (b) => b.getClientRects().length,
+    ),
+  ).toHaveLength(0);
   expect(box(foot.element()).bottom).toBeGreaterThan(700);
+  await foot.getByRole("button", { name: "More actions" }).click();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Delete draft" }))
+    .toBeVisible();
 });
 
 // a form's own submit as the next step (New quote's Draft a quote): Enter

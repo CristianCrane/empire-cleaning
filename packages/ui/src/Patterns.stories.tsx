@@ -1147,13 +1147,15 @@ function DetailsPage() {
       <Rule title="A Record: its header, two alerts, its details, its parts">
         <p>
           Every page about one thing is a <code>RecordPage</code>. Its header
-          has the breadcrumbs from the nav section down, every step, the title
-          and status, and what can be done to the whole record at the end of the
-          title row: its next step as a split button, the rest behind its arrow,
-          each an icon and its words, the destructive ones last in red; with
-          nothing next, a quiet ⋯ holding them, or one action as a Button in
-          that same place. On a phone the next step is pinned at the foot, after
-          the facts.
+          has the breadcrumbs from the nav section down to the page above (the
+          title names this one), the title and status, and what can be done to
+          the whole record at the header's end: its next step as a split button,
+          the rest behind its arrow, each an icon and its words, the destructive
+          ones last in red; with nothing next, a quiet ⋯ holding them, or one
+          action as a Button in that same place. That's the title's line, or on
+          a phone the crumbs' line, so the title has the whole width there. On a
+          phone the next step, or with nothing next the one Button, is pinned at
+          the foot, after the facts.
         </p>
         <p>
           What needs an answer goes next, as a Notice each, the most pressing

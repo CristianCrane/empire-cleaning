@@ -4,11 +4,12 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 // while the page scrolls: above the phone's tab bar, beside the rail or the
 // sidebar on a wider screen (`--spacing-side`). The app's one bar at a
 // page's foot (docs/ux.md, Buttons and actions), on a phone (`phone`: a
-// wider screen keeps them in the header): a Record's next step, and a Quote
+// wider screen keeps them in the header): a Record's next step, or with
+// nothing next a Record's or a Home's one action (PhoneFoot), and a Quote
 // Draft's or New quote's price and button.
 // What it sums up goes first (`summary`, then `status`, a line that's
 // read out as it changes: a save's state, and what the button waits on),
-// the main action last. A Record's next step greyed, `why` says why in
+// the main action last. A Record's action greyed, `why` says why in
 // short on a line above it all, as a greyed menu item's line does, as the
 // page's alert saying it may have scrolled away (#534). While shown, its
 // height (taller when its actions wrap) is `--action-footer-height` on the

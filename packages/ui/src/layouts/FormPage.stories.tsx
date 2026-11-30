@@ -55,7 +55,7 @@ const parts = (
 );
 
 // one card: what the person came for open, the rest folded to a line of
-// what's set; a single page action at the end of the title row; what the
+// what's set; a single page action at the header's end; what the
 // fields come to beside them from xl, after them below that; the button
 // at the card's foot
 export const OneCard: Story = {
@@ -221,9 +221,10 @@ export const InAnArea: Story = {
 
 // a form with a price or a Send, on a phone: the price first below xl,
 // beside the card from it; the button pinned at the foot, the price and the
-// save's state on its left, the rest on the title row; a part's own text
-// Buttons on its title line. From md the button is the header's primary,
-// the rest behind its arrow ("Priced On A Laptop")
+// save's state on its left, the rest behind its arrow (FormPage.test
+// opens it); a part's own text Buttons on its title line. From md the
+// button is the header's primary, the rest behind its arrow ("Priced On A
+// Laptop")
 export const PricedOnAPhone: Story = {
   parameters: { layout: "fullscreen" },
   globals: { viewport: { value: "phone" } },
@@ -294,14 +295,6 @@ export const PricedOnAPhone: Story = {
     await expect(
       canvas.getByRole("button", { name: "Add a weekday" }),
     ).toBeVisible();
-    // the page's only action loses what can't be got back: outlined in
-    // red, not filled, nor red words alone
-    const remove = canvas.getByRole("button", { name: "Delete draft" });
-    await expect(remove).toHaveClass(
-      "border-danger",
-      "text-danger",
-      "bg-surface",
-    );
   },
 };
 
