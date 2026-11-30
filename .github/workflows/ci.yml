@@ -151,9 +151,8 @@ jobs:
             packages/landing/test-results
           retention-days: 14
 
-  # Only the doc curator changes a doc (docs/map.md): red on a commit that
-  # changes one without its `Doc-curator:` trailer, or past a word budget
-  # (CristianCrane/.dotfiles#61)
+  # The docs check, which docs/map.md opts this repo into: what it checks
+  # is doc-check.yml's header (CristianCrane/.dotfiles)
   docs:
     name: Docs
     uses: CristianCrane/.dotfiles/.github/workflows/doc-check.yml@main
