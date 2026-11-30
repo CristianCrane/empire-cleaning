@@ -1134,13 +1134,12 @@ const keepRefund = async (
 // leaves it pending
 const askRefund = async (
   attempt: RefundAttempt,
-  gatewayChargeId: string,
 ): Promise<RefundResult | null> => {
   try {
     return await keepRefund(
       attempt,
       await paymentGateway.refund({
-        chargeId: gatewayChargeId,
+        chargeId: attempt.chargeRef,
         amount: attempt.amountCents,
         idempotencyKey: idempotencyKey.refund(attempt),
       }),
@@ -1158,17 +1157,16 @@ const askRefund = async (
 // heard; null while that's still unknown
 const refundOutcomeOf = async (
   attempt: RefundAttempt,
-  gatewayChargeId: string,
 ): Promise<RefundResult | null> => {
   if (attempt.status === "made") {
     return { ok: true, refundId: attempt.gatewayRef! };
   }
   if (clock.now().getTime() - attempt.askedAt.getTime() < DAY_MS) {
-    return askRefund(attempt, gatewayChargeId);
+    return askRefund(attempt);
   }
   const found = await paymentGateway
     .refundOutcome({
-      chargeId: gatewayChargeId,
+      chargeId: attempt.chargeRef,
       idempotencyKey: idempotencyKey.refund(attempt),
     })
     .catch(() => undefined);
@@ -1192,22 +1190,22 @@ const isOpenRefund = (tx: Tx | typeof db) =>
     ),
   );
 
-// the open refund attempts for something, with the Charge each is from
+// the open refund attempts for something
 const openRefundAttempts = (tx: Tx | typeof db, forId: string) =>
   tx
-    .select({ attempt: refundAttempts, charge: charges })
+    .select()
     .from(refundAttempts)
-    .innerJoin(charges, eq(charges.id, refundAttempts.chargeId))
     .where(and(eq(refundAttempts.forId, forId), isOpenRefund(tx)))
     .orderBy(refundAttempts.askedAt);
 
+// a Refund of one from a Charge: every kind but a Deposit's, which has none
 const recordRefund = (
   tx: Tx | typeof db,
   attempt: RefundAttempt,
   refundId: string,
 ) =>
   tx.insert(refunds).values({
-    chargeId: attempt.chargeId,
+    chargeId: attempt.chargeId!,
     item: attempt.item,
     jobId: attempt.jobId,
     creditBillId: attempt.creditBillId,
@@ -1224,8 +1222,8 @@ const recordRefund = (
  */
 export const recordGivenEarlier = async (tx: Tx | typeof db, forId: string) => {
   let given = 0;
-  for (const { attempt, charge } of await openRefundAttempts(tx, forId)) {
-    const outcome = await refundOutcomeOf(attempt, charge.gatewayRef);
+  for (const attempt of await openRefundAttempts(tx, forId)) {
+    const outcome = await refundOutcomeOf(attempt);
     if (!outcome) return { given, unknown: true };
     if (outcome.ok) {
       await recordRefund(tx, attempt, outcome.refundId);
@@ -1237,8 +1235,11 @@ export const recordGivenEarlier = async (tx: Tx | typeof db, forId: string) => {
 
 // what a refund gives back for, and how its Refund is recorded
 type RefundFor = {
-  // the Job, Bill or Bill's credit: a later try for the same thing finds
-  // what an earlier one gave back
+  // a Job, a Bill paid twice or a Bill's credit (refundKind); a Deposit's
+  // is given back whole, by giveBackDeposit
+  kind: Exclude<RefundAttempt["kind"], "deposit">;
+  // the Job, the Charge paid twice, or the Bill whose credit it is: a
+  // later try for the same thing finds what an earlier one gave back
   for: string;
   // the one change to the price it gives back for, by name, if it is
   item?: ChargeItem | null;
@@ -1260,7 +1261,13 @@ export const refundFrom = async (
   tx: Tx | typeof db,
   from: Charge[],
   amount: number,
-  { for: forId, item = null, jobId = null, creditBillId = null }: RefundFor,
+  {
+    kind,
+    for: forId,
+    item = null,
+    jobId = null,
+    creditBillId = null,
+  }: RefundFor,
 ): Promise<number> => {
   if (amount <= 0) return 0;
   const earlier = await recordGivenEarlier(tx, forId);
@@ -1301,8 +1308,10 @@ export const refundFrom = async (
     const [attempt] = await apart
       .insert(refundAttempts)
       .values({
+        kind,
         forId,
         chargeId: charge.id,
+        chargeRef: charge.gatewayRef,
         amountCents: part,
         item,
         jobId,
@@ -1310,7 +1319,7 @@ export const refundFrom = async (
         askedAt: clock.now(),
       })
       .returning();
-    const refunded = await askRefund(attempt!, charge.gatewayRef);
+    const refunded = await askRefund(attempt!);
     if (!refunded) break;
     if (!refunded.ok) {
       monitoring.signal("refund_failed", {
@@ -1416,8 +1425,8 @@ export const recordRefundFailed = async (gatewayRefundId: string) => {
 /**
  * What waits on payments asked for before `before` that are still open:
  * the Jobs, Bills and Quotes Charge attempts were for, and the Jobs and
- * Charges refund attempts were for. A credit's refunds are left to the run
- * that refunds lapsed credits, which tries them again anyway.
+ * Charges paid twice refund attempts were for. A credit's refunds are left
+ * to the run that refunds lapsed credits, which tries them again anyway.
  */
 export const openBefore = async (before: Date) => {
   const charging = await db
@@ -1425,30 +1434,17 @@ export const openBefore = async (before: Date) => {
     .from(chargeAttempts)
     .where(and(lte(chargeAttempts.askedAt, before), isOpen(db)));
   const refunding = await db
-    .selectDistinct({
-      forId: refundAttempts.forId,
-      chargeId: refundAttempts.chargeId,
-    })
+    .selectDistinct({ kind: refundAttempts.kind, forId: refundAttempts.forId })
     .from(refundAttempts)
-    .where(
-      and(
-        lte(refundAttempts.askedAt, before),
-        isNull(refundAttempts.creditBillId),
-        isOpenRefund(db),
-      ),
-    );
+    .where(and(lte(refundAttempts.askedAt, before), isOpenRefund(db)));
   const of = (kinds: ChargeAttempt["kind"][]) =>
     charging.filter((a) => kinds.includes(a.kind)).map((a) => a.forId);
+  const refundingFor = (kind: RefundAttempt["kind"]) =>
+    refunding.filter((r) => r.kind === kind).map((r) => r.forId);
   return {
-    jobs: [
-      ...of(["balance", "fee"]),
-      // a Job's refunds are for it; all of a Charge's are for the Charge
-      ...refunding.filter((r) => r.forId !== r.chargeId).map((r) => r.forId),
-    ],
+    jobs: [...of(["balance", "fee"]), ...refundingFor("job")],
     bills: of(["bill"]),
     quotes: of(["deposit"]),
-    charges: refunding
-      .filter((r) => r.forId === r.chargeId)
-      .map((r) => r.chargeId),
+    charges: refundingFor("paid_twice"),
   };
 };

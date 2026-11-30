@@ -1050,6 +1050,7 @@ export const settleBill = async (
   if (next?.kind === "refund") {
     for (const charge of next.taken) {
       const refunded = await refundFrom(db, [charge], charge.amountCents, {
+        kind: "paid_twice",
         for: charge.id,
       });
       if (refunded < charge.amountCents) {
@@ -1403,7 +1404,7 @@ const refundCredit = async (clientId: string, cutoff: Date) =>
       tx,
       theirs.map((t) => t.charge),
       credit.cents,
-      { for: credit.bill.id, creditBillId: credit.bill.id },
+      { kind: "credit", for: credit.bill.id, creditBillId: credit.bill.id },
     );
     if (cents === 0) return null;
     await tx
