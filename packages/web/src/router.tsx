@@ -839,15 +839,14 @@ const portalPaymentsRoute = createRoute({
 const portalBillRoute = createRoute({
   getParentRoute: () => portalRoute,
   path: "/bills/$billId",
-  loader: async ({ params }) => {
-    try {
-      return await getJson<BillView>(`/api/bills/mine/${params.billId}`);
-    } catch (error) {
-      const typed = params.billId.toUpperCase();
-      const bill = (await getJson<BillSummary[]>("/api/bills/mine")).find(
-        (b) => b.number === typed,
-      );
-      if (!bill) throw error;
+  beforeLoad: async ({ params }) => {
+    if (!/^EC-\d+$/i.test(params.billId)) return;
+    const typed = params.billId.toUpperCase();
+    const bill = (await getJson<BillSummary[]>("/api/bills/mine")).find(
+      (b) => b.number === typed,
+    );
+    // one not theirs goes on to the loader, which reads Not found
+    if (bill) {
       throw redirect({
         to: "/portal/bills/$billId",
         params: { billId: bill.id },
@@ -855,6 +854,7 @@ const portalBillRoute = createRoute({
       });
     }
   },
+  loader: ({ params }) => getJson<BillView>(`/api/bills/mine/${params.billId}`),
   component: PortalBill,
 });
 
