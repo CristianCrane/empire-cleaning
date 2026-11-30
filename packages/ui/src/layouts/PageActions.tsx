@@ -276,6 +276,18 @@ export function RareActions({ actions }: { actions: PageAction[] }) {
   );
 }
 
+// What a phone's foot holds for a page, so the header hides that copy
+// there (PageHeader) as the foot draws it (PhoneFoot): its next step; or,
+// with nothing next, its one action, where the layout pins it (`lone`: a
+// Record, a Home). More than one waits behind the header's ⋯
+export function footAction(
+  next: PageAction | NextAction | undefined,
+  actions: PageAction[],
+  lone: boolean,
+) {
+  return next ?? (lone && actions.length === 1 ? actions[0] : undefined);
+}
+
 // A page's action pinned at a phone's foot, read after the facts (a
 // layout's, beside a PageHeader told it's `pinned`): its next step, the
 // rest behind its arrow in a sheet, greyed with its `why` above it, named
@@ -290,7 +302,7 @@ export function PhoneFoot({
 }) {
   const words = useUiWords();
   const more = actions.filter((a) => !!a);
-  const pinned = next ?? (more.length === 1 ? more[0] : undefined);
+  const pinned = footAction(next, more, true);
   if (!pinned) return null;
   return (
     <ActionFooter

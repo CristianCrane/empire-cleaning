@@ -823,7 +823,7 @@ test("a Client whose Deposit is going through sees it by their home and on its q
   await expect(home).toContainText("Payment pending");
   await expect(home).toContainText("Deposit for Deep Clean");
   await home.click();
-  // on a phone its actions sit on the crumbs' line, so the street has the
+  // on a phone its one action is pinned at the foot, so the street has the
   // whole width and doesn't break in two (#534's U6, #580's U3)
   const title = page.getByRole("heading", { level: 1 });
   await expect(title).toHaveText("41-12 Austin St");

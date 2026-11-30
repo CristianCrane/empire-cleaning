@@ -12,6 +12,7 @@ import { useWide } from "../wide.ts";
 import { FrameColumn } from "./PageFrame.tsx";
 import {
   ActionButton,
+  footAction,
   RareActions,
   SplitButton,
   type NextAction,
@@ -122,7 +123,7 @@ export function PageHeader({
     more.length === 0;
   // on a phone the foot holds it, not the header: a next step, or a
   // pinning layout's one action
-  const footed = !!next || (pinned && !primary && more.length === 1);
+  const footed = !primary && !!footAction(next, more, pinned);
   // where the actions sit: on a phone under crumbs, the crumbs' line;
   // otherwise the title's. The title takes the row's width where they don't
   // sit beside it: on a phone under crumbs, and on a phone whose foot holds
