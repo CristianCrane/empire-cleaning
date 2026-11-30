@@ -226,4 +226,66 @@ describe("a refund that fails after it's made", () => {
     await failed(refund!.refundId);
     expect(testMonitoring().signalled("refund_failed")).toHaveLength(1);
   });
+
+  // #534, F7: a retry asked again with the same key, and the provider
+  // replayed its first reply, the refund made, after it had failed
+  test("of ours whose reply was lost counts as not given back once it's found", async () => {
+    const me = await officeAccount();
+    const job = await bookedJob(me.id);
+    const deposit = testPayments().charges[0]!;
+    testPayments().loseNextReply();
+    await cancelJob(job.id, {
+      by: "client",
+      feeCents: 0,
+      reason: null,
+      byAccountId: me.id,
+      byClient: false,
+    });
+    const [refund] = testPayments().refunds;
+
+    await failed(refund!.refundId);
+    // the retry finds the refund the lost reply was for
+    await settleJob(job.id);
+
+    expect(testPayments().refunds).toHaveLength(1);
+    expect(await ledgerOf(job.id)).toMatchObject({
+      owedCents: -deposit.amount,
+    });
+    expect(testMonitoring().signalled("refund_failed")).toEqual([
+      expect.objectContaining({
+        urgency: "urgent",
+        context: expect.objectContaining({
+          cents: deposit.amount,
+          atProvider: false,
+        }),
+      }),
+    ]);
+  });
+
+  test("of ours whose reply was lost, found failed before we're told, is told once", async () => {
+    const me = await officeAccount();
+    const job = await bookedJob(me.id);
+    const deposit = testPayments().charges[0]!;
+    testPayments().loseNextReply();
+    await cancelJob(job.id, {
+      by: "client",
+      feeCents: 0,
+      reason: null,
+      byAccountId: me.id,
+      byClient: false,
+    });
+    const [refund] = testPayments().refunds;
+
+    // it fails at the provider, and the Clock looks it up before the
+    // provider's event arrives
+    const event = testPayments().failRefund(refund!.refundId);
+    await settleJob(job.id);
+    await webhook(event).expect(200);
+
+    expect(testPayments().refunds).toHaveLength(1);
+    expect(await ledgerOf(job.id)).toMatchObject({
+      owedCents: -deposit.amount,
+    });
+    expect(testMonitoring().signalled("refund_failed")).toHaveLength(1);
+  });
 });

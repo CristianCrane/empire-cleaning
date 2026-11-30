@@ -339,7 +339,10 @@ describe("refunding from Charges", () => {
     expect(given).toBe(balance.amountCents + deposit.amountCents);
   });
 
-  test("stops at a refund that fails, and a later try takes up from there", async () => {
+  // looked up, never asked again under its key (#534, F7): not found, it
+  // may still be on its way for a quarter hour, and after that it was never
+  // made, so it's asked afresh
+  test("stops at a refund that fails, and a later try takes up from there once it can't still be made", async () => {
     const { taken, balance } = await twoCharges();
     testPayments().goDown();
 
@@ -347,6 +350,8 @@ describe("refunding from Charges", () => {
     expect(await refundsOf(balance.id)).toEqual([]);
 
     testPayments().goDown(false);
+    expect(await refundFrom(db, taken, 3000, forJob(taken))).toBe(0);
+    testClock().advance({ minutes: 15 });
     expect(await refundFrom(db, taken, 3000, forJob(taken))).toBe(3000);
     expect(await refundsOf(balance.id)).toMatchObject([{ amountCents: 3000 }]);
   });

@@ -82,6 +82,13 @@ export const NO_CARD = "no Payment Method is saved";
 // long enough after asking that a try still waiting on its reply has had it
 export const SETTLED_AFTER_MS = 15 * MINUTE_MS;
 
+// A payment or refund the provider has no record of: it may still be on its
+// way for SETTLED_AFTER_MS after it was last sent, and after that it was
+// never made, so a new try may ask afresh, under a new key
+// (https://docs.stripe.com/error-low-level#content-errors)
+const mayStillBeMade = (sentAt: Date) =>
+  clock.now().getTime() - sentAt.getTime() < SETTLED_AFTER_MS;
+
 // How long a payment waits on the Client's bank, from when they pressed,
 // before anyone may call it off (#534, Q1): time to find their bank's app
 // and approve it, and not so long that Office Staff, on the phone with
@@ -315,11 +322,9 @@ const ask = async (attempt: ChargeAttempt): Promise<Outcome> => {
 // would make a payment no longer wanted, if it never reached the provider,
 // or charge a card the Client has since replaced (#534, F10, F13). So it's
 // looked up instead. A changed request takes a new key once the first is
-// known not to have run and not to be running still
-// (https://docs.stripe.com/error-low-level#content-errors): not found, it
-// may still be on its way for a quarter hour after it was last sent (the
-// Clock may have sent it again since it was asked), and after that it was
-// never made. One waiting on the Client's bank is read by approvalOf, and
+// known not to have run and not to be running still (mayStillBeMade, from
+// when it was last sent, as the Clock may have sent it again since it was
+// asked). One waiting on the Client's bank is read by approvalOf, and
 // called off as `callOff` says (approving).
 const outcomeOf = async (
   attempt: ChargeAttempt,
@@ -353,8 +358,7 @@ const outcomeOf = async (
     );
   }
   if (found !== null) return asEarlier(await keep(attempt, found));
-  const since = clock.now().getTime() - attempt.sentAt.getTime();
-  if (pending && since < SETTLED_AFTER_MS) {
+  if (pending && mayStillBeMade(attempt.sentAt)) {
     return { status: "unknown", reason: UNREACHABLE };
   }
   await update(attempt, { status: "failed", reason: "never_made" });
@@ -1110,8 +1114,8 @@ export const giveBackUnbookedDeposits = async (
 // As with Charges: each refund is an attempt, committed before the provider
 // is asked, with its own idempotency key. One the provider made, but whose
 // reply was lost or whose transaction rolled back, is recorded by the next
-// try for the same thing rather than given again: asked again with its key
-// within a day, or else looked up by it.
+// try for the same thing rather than given again: looked up by its key,
+// never asked again (refundOutcomeOf).
 
 // what the provider said of a refund attempt, kept outside the caller's
 // transaction
@@ -1153,16 +1157,17 @@ const askRefund = async (
   }
 };
 
-// what an earlier refund attempt came to, asking the provider if we never
-// heard; null while that's still unknown
+// What an earlier refund attempt came to, looked up by its key if we never
+// heard; null while that's still unknown. Never asked again: within the day
+// the provider replays its first reply, "made", even once that refund has
+// failed (#534, F7). One made and failed since is recorded as such
+// (failedAfterMade); one not found was never made once it can't still be
+// (mayStillBeMade), so the next try asks afresh
 const refundOutcomeOf = async (
   attempt: RefundAttempt,
 ): Promise<RefundResult | null> => {
   if (attempt.status === "made") {
     return { ok: true, refundId: attempt.gatewayRef! };
-  }
-  if (clock.now().getTime() - attempt.askedAt.getTime() < DAY_MS) {
-    return askRefund(attempt);
   }
   const found = await paymentGateway
     .refundOutcome({
@@ -1171,7 +1176,47 @@ const refundOutcomeOf = async (
     })
     .catch(() => undefined);
   if (found === undefined) return null;
-  return keepRefund(attempt, found ?? { ok: false, reason: "never_made" });
+  if (found === null) {
+    if (mayStillBeMade(attempt.askedAt)) return null;
+    return keepRefund(attempt, { ok: false, reason: "never_made" });
+  }
+  if (!found.ok && found.refundId) {
+    await failedAfterMade(attempt, found.refundId);
+    return found;
+  }
+  return keepRefund(attempt, found);
+};
+
+// why the Office is told a refund failed, when the provider made it first
+const FAILED_AFTER_MADE = "failed at the provider after it was made";
+
+// the urgent refund_failed signal for a Refund recorded, then failed: the
+// Office gives the money back another way (ADR-0023)
+const tellFailedAfterMade = (refund: typeof refunds.$inferSelect) =>
+  monitoring.signal("refund_failed", {
+    chargeId: refund.chargeId,
+    cents: refund.amountCents,
+    atProvider: refund.atProvider,
+    reason: FAILED_AFTER_MADE,
+  });
+
+// A refund of ours the provider made, and failed since, that no Refund
+// records yet: its reply was lost, or its transaction rolled back (#534,
+// F7). Its attempt is made, and its Refund recorded as failed, so it counts
+// for nothing and its Charge isn't refunded again (ADR-0023); the write
+// that records it tells the Office, so told twice it's one failure. Kept
+// outside the caller's transaction, as what the provider said is
+const failedAfterMade = async (attempt: RefundAttempt, refundId: string) => {
+  await apart
+    .update(refundAttempts)
+    .set({ status: "made", gatewayRef: refundId })
+    .where(eq(refundAttempts.id, attempt.id));
+  const [recorded] = await apart
+    .insert(refunds)
+    .values({ ...refundOf(attempt, refundId), failedAt: clock.now() })
+    .onConflictDoNothing({ target: refunds.gatewayRef })
+    .returning();
+  if (recorded) tellFailedAfterMade(recorded);
 };
 
 // a refund attempt we never heard the end of, or that gave back money no
@@ -1198,21 +1243,23 @@ const openRefundAttempts = (tx: Tx | typeof db, forId: string) =>
     .where(and(eq(refundAttempts.forId, forId), isOpenRefund(tx)))
     .orderBy(refundAttempts.askedAt);
 
-// a Refund of one from a Charge: every kind but a Deposit's, which has none
+// the Refund a refund attempt made: every kind's but a Deposit's, as an
+// unbooked Deposit has no Charge
+const refundOf = (attempt: RefundAttempt, refundId: string) => ({
+  chargeId: attempt.chargeId!,
+  item: attempt.item,
+  jobId: attempt.jobId,
+  creditBillId: attempt.creditBillId,
+  amountCents: attempt.amountCents,
+  gatewayRef: refundId,
+  refundedAt: attempt.askedAt,
+});
+
 const recordRefund = (
   tx: Tx | typeof db,
   attempt: RefundAttempt,
   refundId: string,
-) =>
-  tx.insert(refunds).values({
-    chargeId: attempt.chargeId!,
-    item: attempt.item,
-    jobId: attempt.jobId,
-    creditBillId: attempt.creditBillId,
-    amountCents: attempt.amountCents,
-    gatewayRef: refundId,
-    refundedAt: attempt.askedAt,
-  });
+) => tx.insert(refunds).values(refundOf(attempt, refundId));
 
 /**
  * What earlier refunds for something gave back that no Refund records yet,
@@ -1381,14 +1428,20 @@ export const refundedAtProvider = (
   given.filter((r) => r.atProvider).reduce((sum, r) => sum + r.amountCents, 0);
 
 /**
- * A refund the provider made, then failed (#241): it counts for nothing
- * from now on, as the money wasn't given back. One made in the dashboard
- * was a discount, now undone; one of ours leaves the Job (or the Bill's
- * credit) owed back again, which the urgent refund_failed signal tells the
- * Office to give another way, as settling won't refund that Charge again.
- * Told twice, it's one failure.
+ * A refund of Charge `chargeRef` the provider made, then failed (#241): it
+ * counts for nothing from now on, as the money wasn't given back. One made
+ * in the dashboard was a discount, now undone; one of ours leaves the Job
+ * (or the Bill's credit) owed back again, which the urgent refund_failed
+ * signal tells the Office to give another way, as settling won't refund
+ * that Charge again. Told twice, it's one failure. One of ours no Refund
+ * records yet is found by its attempt: by the refund's id, or, its reply
+ * lost, by looking up those still open on that Charge (#534, F7); one
+ * whose lookup can't be made yet is left to the Clock's, which tells it.
  */
-export const recordRefundFailed = async (gatewayRefundId: string) => {
+export const recordRefundFailed = async (
+  gatewayRefundId: string,
+  chargeRef: string,
+) => {
   const [failed] = await db
     .update(refunds)
     .set({ failedAt: clock.now() })
@@ -1401,8 +1454,9 @@ export const recordRefundFailed = async (gatewayRefundId: string) => {
       .select({ id: refunds.id })
       .from(refunds)
       .where(eq(refunds.gatewayRef, gatewayRefundId));
+    if (known || (await failedOfOurs(gatewayRefundId, chargeRef))) return;
     // not one we recorded: for us to look into
-    if (!known) monitoring.signal("refund_failed", { ref: gatewayRefundId });
+    monitoring.signal("refund_failed", { ref: gatewayRefundId });
     return;
   }
   if (failed.creditBillId) {
@@ -1414,12 +1468,37 @@ export const recordRefundFailed = async (gatewayRefundId: string) => {
       })
       .where(eq(bills.id, failed.creditBillId));
   }
-  monitoring.signal("refund_failed", {
-    chargeId: failed.chargeId,
-    cents: failed.amountCents,
-    atProvider: failed.atProvider,
-    reason: "failed at the provider after it was made",
-  });
+  tellFailedAfterMade(failed);
+};
+
+// whether refund `refundId`, failed, is one of our attempts on that Charge
+// that no Refund records, and if so records it (failedAfterMade); true too
+// while one of them can't be looked up yet
+const failedOfOurs = async (refundId: string, chargeRef: string) => {
+  const [made] = await db
+    .select()
+    .from(refundAttempts)
+    .where(eq(refundAttempts.gatewayRef, refundId));
+  if (made) {
+    await failedAfterMade(made, refundId);
+    return true;
+  }
+  const pending = await db
+    .select()
+    .from(refundAttempts)
+    .where(
+      and(
+        eq(refundAttempts.chargeRef, chargeRef),
+        eq(refundAttempts.status, "pending"),
+      ),
+    );
+  let unknown = false;
+  for (const attempt of pending) {
+    const outcome = await refundOutcomeOf(attempt);
+    if (outcome === null) unknown = true;
+    else if (!outcome.ok && outcome.refundId === refundId) return true;
+  }
+  return unknown;
 };
 
 /**

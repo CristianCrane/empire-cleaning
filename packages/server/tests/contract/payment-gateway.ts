@@ -767,11 +767,12 @@ export const paymentGatewayContract = (
         async () => {
           const t = await setup();
           const chargeId = await charged(t, "refundFails");
+          const idempotencyKey = `refund:${run}:${chargeId}`;
 
           const refund = await t.gateway.refund({
             chargeId,
             amount: 2000,
-            idempotencyKey: `refund:${run}:${chargeId}`,
+            idempotencyKey,
           });
 
           // made, as far as anyone can tell yet
@@ -784,6 +785,14 @@ export const paymentGatewayContract = (
           expect(t.gateway.parseEvent(body, headers)).toEqual({
             kind: "refund_failed",
             chargeId,
+            refundId: refund.refundId,
+          });
+          // looked up, it's failed, and says which it was (#534, F7)
+          expect(
+            await t.gateway.refundOutcome({ chargeId, idempotencyKey }),
+          ).toEqual({
+            ok: false,
+            reason: expect.any(String),
             refundId: refund.refundId,
           });
         },
