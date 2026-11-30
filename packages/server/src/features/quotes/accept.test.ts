@@ -1417,7 +1417,9 @@ describe("while the Client's bank is approving the Deposit", () => {
     expect((await scheduleOn(office, MONDAY)).jobs).toHaveLength(1);
   });
 
-  test("an approved payment that couldn't be booked or refunded is refunded by the Clock", async () => {
+  // #534, N6: a refusal is asked again by each sweep, and the Office was
+  // told again each time, for good
+  test("an approved payment that couldn't be booked or refunded is refunded by the Clock, and the Office is told once", async () => {
     // 8 hours on Monday
     await cleaners(2, 4);
     const office = await signInAsOffice();
@@ -1431,6 +1433,21 @@ describe("while the Client's bank is approving the Deposit", () => {
     expect(testPayments().refunds).toEqual([]);
     // not on the Office's record until it's back
     expect((await quoteOf(office, quote.id)).unbookedPayments).toEqual([]);
+    // two sweeps refused again
+    for (let sweep = 0; sweep < 2; sweep++) {
+      testClock().advance({ minutes: 15 });
+      await settleOpenPayments();
+    }
+    const [charge] = testPayments().charges;
+    expect(testMonitoring().signalled("refund_failed")).toEqual([
+      expect.objectContaining({
+        urgency: "urgent",
+        context: expect.objectContaining({
+          chargeId: charge!.chargeId,
+          quoteId: quote.id,
+        }),
+      }),
+    ]);
     testPayments().failRefunds(null);
 
     // the webhook, after, books nothing
@@ -1443,7 +1460,6 @@ describe("while the Client's bank is approving the Deposit", () => {
     testClock().advance({ minutes: 15 });
     await settleOpenPayments();
 
-    const [charge] = testPayments().charges;
     expect(testPayments().refunds).toEqual([
       expect.objectContaining({ chargeId: charge!.chargeId }),
     ]);
@@ -1456,41 +1472,9 @@ describe("while the Client's bank is approving the Deposit", () => {
     expect(sent.unbookedPayments).toEqual([
       {
         amountCents: charge!.amount,
-        endedAt: "2026-01-05T09:15:00.000Z",
+        endedAt: "2026-01-05T09:45:00.000Z",
         why: "no_room",
       },
-    ]);
-  });
-
-  // #534, N6: a refusal left the Deposit open, so each sweep asked again
-  // and told the Office again, for good
-  test("a Deposit whose refund is refused is tried again by the Clock, and the Office is told once", async () => {
-    // 8 hours on Monday
-    await cleaners(2, 4);
-    const office = await signInAsOffice();
-    const quote = await sentQuote(office);
-    const client = await signIn(casey.email);
-    testPayments().requireApproval("approved");
-    await payNow(client, quote).expect(200);
-    await bookedJob({ startsAt: "2026-01-12T19:00:00Z", labourHours: 7 });
-    testPayments().failRefunds();
-    await finalize(client, quote).expect(409);
-
-    // three sweeps, each asking again
-    for (let sweep = 0; sweep < 3; sweep++) {
-      testClock().advance({ minutes: 15 });
-      await settleOpenPayments();
-    }
-
-    const [charge] = testPayments().charges;
-    expect(testMonitoring().signalled("refund_failed")).toEqual([
-      expect.objectContaining({
-        urgency: "urgent",
-        context: expect.objectContaining({
-          chargeId: charge!.chargeId,
-          quoteId: quote.id,
-        }),
-      }),
     ]);
   });
 

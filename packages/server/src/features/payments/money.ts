@@ -943,11 +943,11 @@ export const takeDepositOnce = async (
           return { status: "approved", ref: earlier.gatewayRef! };
         }
         if (
-          (await giveBackDeposit(
+          !(await giveBackDeposit(
             earlier.gatewayRef,
             earlier.amountCents,
             quoteId,
-          )) !== "given"
+          ))
         ) {
           return { status: "failed", reason: UNREACHABLE };
         }
@@ -982,11 +982,11 @@ export const takeDepositOnce = async (
       };
     }
     if (
-      (await giveBackDeposit(
+      !(await giveBackDeposit(
         outcome.attempt.gatewayRef!,
         outcome.attempt.amountCents,
         quoteId,
-      )) !== "given"
+      ))
     ) {
       return { status: "failed", reason: UNREACHABLE };
     }
@@ -1013,10 +1013,6 @@ export const takeDepositOnce = async (
   }
 };
 
-// what giving a Deposit back came to: given back, not known yet (its reply
-// lost, or the provider out of reach), or refused
-export type GivenBack = "given" | "unknown" | "refused";
-
 /**
  * A Deposit was taken but nothing was booked: give it back, by the ref of
  * the attempt that took it, which is its charge's. One that only saved a
@@ -1031,20 +1027,21 @@ export type GivenBack = "given" | "unknown" | "refused";
  * so holds the Quote (isOpen), till the money's given back; one refused is
  * asked again by the next try, and the Office told the first time (N6).
  * One made and failed since isn't asked again (ADR-0023): failedAfterMade
- * told the Office.
+ * told the Office. Whether it's given back: not yet when its reply isn't
+ * known, as when it's refused.
  */
 export const giveBackDeposit = async (
   ref: string | null,
   amount: number,
   quoteId: string,
-): Promise<GivenBack> => {
-  if (!ref) return "given";
+): Promise<boolean> => {
+  if (!ref) return true;
   const givenBack = async () => {
     await apart
       .update(chargeAttempts)
       .set({ status: "given_back", givenBackAt: clock.now() })
       .where(eq(chargeAttempts.gatewayRef, ref));
-    return "given" as const;
+    return true;
   };
   if (amount === 0) return givenBack();
   const earlier = await apart
@@ -1057,13 +1054,13 @@ export const giveBackDeposit = async (
       ),
     )
     .orderBy(desc(refundAttempts.askedAt));
-  if (earlier.some((a) => a.reason === FAILED_AFTER_MADE)) return "refused";
+  if (earlier.some((a) => a.reason === FAILED_AFTER_MADE)) return false;
   const open = earlier.find((a) => a.status !== "refused");
   if (open) {
     const outcome = await refundOutcomeOf(open);
-    if (outcome === null) return "unknown";
+    if (outcome === null) return false;
     if (outcome.ok) return givenBack();
-    if (outcome.refundId) return "refused";
+    if (outcome.refundId) return false;
     // never made: asked afresh
   }
   const [attempt] = await apart
@@ -1078,21 +1075,16 @@ export const giveBackDeposit = async (
     // another try is giving it back this moment, and finds how it went
     .onConflictDoNothing()
     .returning();
-  if (!attempt) return "unknown";
+  if (!attempt) return false;
   const refunded = await askRefund(attempt);
-  if (!refunded) return "unknown";
+  if (!refunded) return false;
   if (refunded.ok) return givenBack();
   // taken but not booked: refund it by hand, if it's still refused. Told
   // once, however often it's tried again
   if (!earlier.some((a) => a.status === "refused" && a.reason !== NEVER_MADE)) {
-    monitoring.signal("refund_failed", {
-      chargeId: ref,
-      quoteId,
-      cents: amount,
-      reason: refunded.reason,
-    });
+    tellDepositNotGivenBack(ref, quoteId, amount, refunded.reason);
   }
-  return "refused";
+  return false;
 };
 
 /**
@@ -1136,7 +1128,7 @@ export const giveBackUnbookedDeposits = async (
           earlier.gatewayRef,
           earlier.amountCents,
           quoteId,
-        )) === "given"
+        ))
       ) {
         givenBack.push(earlier.gatewayRef!);
       }
@@ -1239,6 +1231,17 @@ const NEVER_MADE = "never_made";
 // a Deposit's give-back attempt keeps it, so it's never asked again
 const FAILED_AFTER_MADE = "failed at the provider after it was made";
 
+// the urgent refund_failed signal for a Deposit taken for a Quote that
+// booked nothing and not given back, refused or failed since: the Office
+// gives it back another way, knowing whose it was
+const tellDepositNotGivenBack = (
+  ref: string,
+  quoteId: string,
+  cents: number,
+  reason: string,
+) =>
+  monitoring.signal("refund_failed", { chargeId: ref, quoteId, cents, reason });
+
 // the urgent refund_failed signal for a Refund recorded, then failed: the
 // Office gives the money back another way (ADR-0023)
 const tellFailedAfterMade = (refund: typeof refunds.$inferSelect) =>
@@ -1276,24 +1279,26 @@ const failedAfterMade = async (attempt: RefundAttempt, refundId: string) => {
       )
       .returning();
     if (changed) {
-      monitoring.signal("refund_failed", {
-        chargeId: attempt.chargeRef,
-        quoteId: attempt.forId,
-        cents: attempt.amountCents,
-        reason: FAILED_AFTER_MADE,
-      });
+      tellDepositNotGivenBack(
+        attempt.chargeRef,
+        attempt.forId,
+        attempt.amountCents,
+        FAILED_AFTER_MADE,
+      );
     }
     return;
   }
-  await apart
-    .update(refundAttempts)
-    .set({ status: "made", gatewayRef: refundId })
-    .where(eq(refundAttempts.id, attempt.id));
+  // its failed Refund first: an attempt made with no Refund yet would read
+  // as given back to a try between the two writes (#534 review F7)
   const [recorded] = await apart
     .insert(refunds)
     .values({ ...refundOf(attempt, refundId), failedAt: clock.now() })
     .onConflictDoNothing({ target: refunds.gatewayRef })
     .returning();
+  await apart
+    .update(refundAttempts)
+    .set({ status: "made", gatewayRef: refundId })
+    .where(eq(refundAttempts.id, attempt.id));
   if (recorded) tellFailedAfterMade(recorded);
 };
 

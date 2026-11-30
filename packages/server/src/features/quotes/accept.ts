@@ -980,9 +980,7 @@ export const finalizeDeposit = async (ref: string): Promise<Finalized> => {
     // marked so, and they're told as one given back is: the only word for
     // one who approved in their bank's app and never came back to the page
     // (#534 critical review C5)
-    if (
-      (await giveBackDeposit(ref, pending.depositCents, quote.id)) === "given"
-    ) {
+    if (await giveBackDeposit(ref, pending.depositCents, quote.id)) {
       await tellUnbooked(
         pending,
         result.unbookable.reason,

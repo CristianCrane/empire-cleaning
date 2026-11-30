@@ -45,6 +45,17 @@ const bookedJob = async (byAccountId: string) => {
   return acceptedJob({ startsAt: "2026-01-12T14:00:00Z", byAccountId });
 };
 
+// the Office cancels the Job at the Client's word, for no fee, so all its
+// Deposit is refunded
+const cancelledFree = (jobId: string, byAccountId: string) =>
+  cancelJob(jobId, {
+    by: "client",
+    feeCents: 0,
+    reason: null,
+    byAccountId,
+    byClient: false,
+  });
+
 // someone refunds `amount` of a Charge in the provider's dashboard, and the
 // provider tells us
 const refundAtProvider = async (chargeId: string, amount: number) => {
@@ -119,13 +130,7 @@ describe("a refund made in the provider's dashboard", () => {
       feeCents: 0,
       refundCents: deposit.amount - 1000,
     });
-    await cancelJob(job.id, {
-      by: "client",
-      feeCents: 0,
-      reason: null,
-      byAccountId: me.id,
-      byClient: false,
-    });
+    await cancelledFree(job.id, me.id);
 
     expect(testPayments().refunds.map((r) => r.amount)).toEqual([
       deposit.amount - 1000,
@@ -136,13 +141,7 @@ describe("a refund made in the provider's dashboard", () => {
     const me = await officeAccount();
     const job = await bookedJob(me.id);
     const deposit = testPayments().charges[0]!;
-    await cancelJob(job.id, {
-      by: "client",
-      feeCents: 0,
-      reason: null,
-      byAccountId: me.id,
-      byClient: false,
-    });
+    await cancelledFree(job.id, me.id);
 
     await webhook({ kind: "charge_refunded", chargeId: deposit.chargeId });
 
@@ -197,13 +196,7 @@ describe("a refund that fails after it's made", () => {
     const me = await officeAccount();
     const job = await bookedJob(me.id);
     const deposit = testPayments().charges[0]!;
-    await cancelJob(job.id, {
-      by: "client",
-      feeCents: 0,
-      reason: null,
-      byAccountId: me.id,
-      byClient: false,
-    });
+    await cancelledFree(job.id, me.id);
     const [refund] = testPayments().refunds;
 
     await failed(refund!.refundId);
@@ -234,17 +227,12 @@ describe("a refund that fails after it's made", () => {
     const job = await bookedJob(me.id);
     const deposit = testPayments().charges[0]!;
     testPayments().loseNextReply();
-    await cancelJob(job.id, {
-      by: "client",
-      feeCents: 0,
-      reason: null,
-      byAccountId: me.id,
-      byClient: false,
-    });
+    await cancelledFree(job.id, me.id);
     const [refund] = testPayments().refunds;
 
     await failed(refund!.refundId);
-    // the retry finds the refund the lost reply was for
+    // the event found the refund the lost reply was for, so settling again
+    // gives nothing back again
     await settleJob(job.id);
 
     expect(testPayments().refunds).toHaveLength(1);
@@ -267,13 +255,7 @@ describe("a refund that fails after it's made", () => {
     const job = await bookedJob(me.id);
     const deposit = testPayments().charges[0]!;
     testPayments().loseNextReply();
-    await cancelJob(job.id, {
-      by: "client",
-      feeCents: 0,
-      reason: null,
-      byAccountId: me.id,
-      byClient: false,
-    });
+    await cancelledFree(job.id, me.id);
     const [refund] = testPayments().refunds;
 
     // it fails at the provider, and the Clock looks it up before the
