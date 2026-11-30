@@ -29,7 +29,7 @@ type FormPrice = { line: string; short: string } | { missing: string };
 
 // The Form page type's layout (docs/ux.md, Screen types, Form page; #434): a
 // form with a page of its own. Its PageHeader, a single page action at the
-// end of the title row; its alerts; what the page needs explained, folded
+// header's end; its alerts; what the page needs explained, folded
 // (`about`); then the whole form in one Card, its parts open where they're
 // what the person came for and folded to a line where they aren't
 // (FormPart), the card ending with what's said before its buttons and the
@@ -39,7 +39,7 @@ type FormPrice = { line: string; short: string } | { missing: string };
 // `note` (whether it's saved) beside it, and the header that sticks
 // carrying the price too while the aside isn't beside the form; on a phone
 // an ActionFooter with the price in a line, the note and the button, the
-// rest on the title row (#493 D1: a bar at the foot is a phone's). A
+// rest at the header's end (#493 D1: a bar at the foot is a phone's). A
 // next step beside a form, not its own button (Your card's Try this card
 // again, once their bank turned a payment down), is the page's next the
 // same way, the form's buttons staying at its card's foot. What
@@ -69,7 +69,7 @@ export function FormPage({
   title: string;
   status?: ReactNode;
   subtitle?: ReactNode;
-  // a single one, at the end of the title row (Retire); with a `next`,
+  // a single one, at the header's end (Retire); with a `next`,
   // the rest behind its arrow (Delete draft)
   actions?: PageActions;
   // those that apply now, the rest false, null or undefined
@@ -149,7 +149,7 @@ export function FormPage({
   return (
     <PageFrame width={aside ? "wide" : "form"} account={account}>
       {/* the next step the header's from md; on a phone the foot's, the
-          rest left on the title row */}
+          rest left at its end */}
       <PageHeader
         trail={trail}
         title={title}

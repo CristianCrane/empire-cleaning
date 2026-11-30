@@ -10,14 +10,16 @@ import { List } from "../List.tsx";
 import { ShortcutTile } from "../ShortcutTile.tsx";
 import { Alerts, type Alert } from "./Alerts.tsx";
 import { listRowItem, type ListRow } from "./ListPage.tsx";
-import type { PageActions } from "./PageActions.tsx";
+import { PhoneFoot, type PageActions } from "./PageActions.tsx";
 import { PageHeader } from "./PageHeader.tsx";
 
 // The Home type's layout (docs/ux.md, Screen types, Home; #435): where an
 // area starts. The person greeted, why the card says what it does when
 // it needs a reason (an alert, #493), one card answering what's next
 // or what's owed with the page's one primary, then two to four tiles; no
-// row shows until a tile is pressed
+// row shows until a tile is pressed. Its one page action besides the card
+// (Request a quote) is at the header's end from md, and pinned at a
+// phone's foot, as a Record's is
 
 // on a wider screen, a column a tile, up to four, so fewer fill the row
 const wideColumns = [
@@ -159,11 +161,13 @@ export function HomePage({
         title={greet ? words.hi(firstNameOf(greet)) : (title ?? "")}
         inBar={!greet}
         actions={actions}
+        pinned
       />
       <Alerts alerts={alerts} />
       {answer}
       {notices}
       <HomeTiles label={tilesLabel} tiles={tiles} open={open} onOpen={onOpen} />
+      <PhoneFoot actions={actions} />
     </div>
   );
 }

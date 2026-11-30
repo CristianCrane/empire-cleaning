@@ -219,7 +219,7 @@ test("a Form page's aside sticks under the header that sticks for a rare action"
 });
 
 // a phone keeps its bar: the price, Saved and the button pinned at the
-// foot, the rest on the title row
+// foot, the rest at the header's end
 test("a priced Form page on a phone pins its price, Saved and button at the foot", async () => {
   await page.viewport(390, 844);
   await render(priced);

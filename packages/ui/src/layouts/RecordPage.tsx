@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
-import { ActionFooter } from "../ActionFooter.tsx";
 import type { Crumb } from "../Breadcrumbs.tsx";
 import { Card } from "../Card.tsx";
 import { useUiWords } from "../language.ts";
 import { Section } from "../Section.tsx";
 import { Alerts, type Alert } from "./Alerts.tsx";
 import {
-  SplitButton,
+  PhoneFoot,
   type PageAction,
   type PageActions,
 } from "./PageActions.tsx";
@@ -19,7 +18,8 @@ import { PageHeader } from "./PageHeader.tsx";
 // the content's width, as a side column competed with the page (#493).
 // Its next step is the header's primary, and on a phone it's pinned at the
 // foot, read after the facts, the rest behind its arrow; greyed, with its
-// `why` above it there. Every other
+// `why` above it there. With nothing next, one action is pinned there the
+// same way, as the page's action (a ⋯ stays in the header). Every other
 // action is in the header, or on the part it acts on
 export function RecordPage({
   trail,
@@ -59,6 +59,7 @@ export function RecordPage({
         subtitle={subtitle}
         actions={actions}
         next={next}
+        pinned
       />
       <Alerts alerts={alerts} />
       {details}
@@ -68,19 +69,7 @@ export function RecordPage({
           <Card>{history}</Card>
         </Section>
       )}
-      {next && (
-        <ActionFooter
-          aria-label={words.whatToDo}
-          why={next.isDisabled ? next.why : undefined}
-          phone
-        >
-          <SplitButton
-            next={next}
-            more={(actions ?? []).filter((a) => !!a)}
-            opens="sheet"
-          />
-        </ActionFooter>
-      )}
+      <PhoneFoot next={next} actions={actions} />
     </div>
   );
 }

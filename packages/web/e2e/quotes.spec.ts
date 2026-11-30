@@ -210,7 +210,7 @@ test("a Quote waits on a proposed time to be sent, picked in a tap", async ({
 });
 
 // a bar at the foot is a phone's (#493 D1): there it holds the price,
-// whether it's saved and Send, Delete draft on the title row; from md Send
+// whether it's saved and Send, Delete draft at the header's end; from md Send
 // is the header's next step, Delete draft behind its arrow, "Saved" beside
 // it, and once scrolled the header that sticks keeps the price in view. The
 // price is the one asked for, named; the Deep Clean recommended for a first

@@ -631,9 +631,10 @@ eachTheme(() => {
 });
 
 // a home's page in the portal, a Record: what it is and how we get in, its
-// one action the Button in the menu's place (#432)
+// one action a Button where a page's action sits (#432): the header's end
+// from md, a phone's foot
 test(
-  "a Client's home has a page of its own, its one action in its header",
+  "a Client's home has a page of its own, with its one action",
   { tag: "@desktop" },
   async ({ page }) => {
     await requestQuoteAsGuest(casey);

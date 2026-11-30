@@ -52,8 +52,9 @@ test(
     await expect(page).toHaveURL(/\/office\/jobs\/[0-9a-f-]{36}$/);
     // a Job belongs to Jobs, whichever way it's reached
     const crumbs = page.getByLabel("Breadcrumbs");
-    // titled its Service, the trail ending at its day and time, the home
-    // in its card: each once (#518's U9)
+    // titled its Service, its day and time and the home in its card:
+    // each seen once, the trail read out to the Job, drawn to Jobs
+    // (#518's U9, #580's U2)
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Deep Clean",
     );

@@ -16,7 +16,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// the last crumb is the page you're on: marked current, not a link
+// the last crumb is the page you're on: marked current, not a link, and
+// read out but not drawn, as the page's title names it
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(

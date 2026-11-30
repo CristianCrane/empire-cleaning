@@ -6,6 +6,7 @@ import {
   Ellipsis,
   type LucideIcon,
 } from "lucide-react";
+import { ActionFooter } from "../ActionFooter.tsx";
 import { ActionSheet } from "../ActionSheet.tsx";
 import { Button } from "../Button.tsx";
 import type { DialogState } from "../Dialog.tsx";
@@ -184,7 +185,7 @@ function items(
 // arrow named "More actions" opening the rest, the destructive last after
 // a rule: a menu under it at the top of a wider screen, a sheet from a
 // phone's foot. With nothing more, the primary alone. Its dialogs are its
-// own, so each place it's drawn (the title row, the header that sticks, a
+// own, so each place it's drawn (the header, the header that sticks, a
 // phone's foot) stands alone. In a header it's named "What to do", as a
 // phone's foot holding it is, so a page with a next step says so at any
 // width, and one with nothing next has no such group
@@ -258,6 +259,9 @@ export function RareActions({ actions }: { actions: PageAction[] }) {
           <Button
             variant="quiet"
             size="icon"
+            // its dots, not its tap area, end at the column's edge, as a
+            // Button's border does beside it (its padding hangs outside)
+            className="-me-3.5"
             aria-label={words.moreActions}
             isPending={actions.some((a) => a.isPending)}
           >
@@ -269,5 +273,36 @@ export function RareActions({ actions }: { actions: PageAction[] }) {
       </Menu>
       {dialogs}
     </>
+  );
+}
+
+// A page's action pinned at a phone's foot, read after the facts (a
+// layout's, beside a PageHeader told it's `pinned`): its next step, the
+// rest behind its arrow in a sheet, greyed with its `why` above it, named
+// "What to do"; or with nothing next, its one action, named "Actions". A ⋯
+// stays in the header, and nothing is drawn here
+export function PhoneFoot({
+  next,
+  actions = [],
+}: {
+  next?: PageAction;
+  actions?: PageActions;
+}) {
+  const words = useUiWords();
+  const more = actions.filter((a) => !!a);
+  const pinned = next ?? (more.length === 1 ? more[0] : undefined);
+  if (!pinned) return null;
+  return (
+    <ActionFooter
+      aria-label={next ? words.whatToDo : words.actions}
+      why={pinned.isDisabled ? pinned.why : undefined}
+      phone
+    >
+      {next ? (
+        <SplitButton next={next} more={more} opens="sheet" />
+      ) : (
+        <ActionButton action={pinned} variant="secondary" />
+      )}
+    </ActionFooter>
   );
 }

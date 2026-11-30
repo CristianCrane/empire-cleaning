@@ -549,7 +549,7 @@ export const showInMenu = async (page: Page, wanted: Locator) => {
 // what holds a page's actions besides its next step (docs/ux.md, Page
 // structure), in either language: its split button's arrow, a menu under
 // it from md and a sheet from a phone's foot, or a quiet ⋯ when nothing is
-// next. One copy is there to press at a time (the title row's, the header
+// next. One copy is there to press at a time (the header's, the header
 // that sticks once scrolled, or a phone's foot)
 const moreActions = (page: Page) =>
   page.getByRole("button", { name: /^(More actions|Más acciones)$/ });
