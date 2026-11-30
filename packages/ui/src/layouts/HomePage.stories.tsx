@@ -212,7 +212,7 @@ export const Mixed: Story = {
             headline="Nothing"
           />
         }
-        notices={<Notice>Your bank payment of $230.00 is on its way.</Notice>}
+        notices={<Notice>Your $230.00 deposit is going through.</Notice>}
         tilesLabel="Your payments"
         tiles={[
           {
