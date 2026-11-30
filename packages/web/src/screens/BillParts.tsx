@@ -28,7 +28,7 @@ import {
   type PageAction,
 } from "@empire-cleaning/ui";
 import { useRouter } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { type AppHref, linkTo } from "../links.ts";
 import { clientName, lineOf } from "./format.ts";
 import { type Said, saidWith, useSaid } from "./words.ts";
@@ -269,13 +269,13 @@ const howPaidFact = (
   t: T,
   bill: BillView,
   forClient: boolean,
-  address: string,
+  address: ReactNode,
 ) => {
   const { w } = t;
   const fact = (value: ReactNode, line?: ReactNode, icon = CreditCard) => (
     <Fact key="paid" icon={icon} label={w.howPaid} value={value} line={line} />
   );
-  const screenOrPaper = (screen: string, paper: string) => (
+  const screenOrPaper = (screen: string, paper: ReactNode) => (
     <>
       <span className="print:hidden">{screen}</span>
       <span className="hidden print:inline">{paper}</span>
@@ -336,12 +336,24 @@ export function BillDetail({
   // where it's paid, for its page on paper: its page by the number printed
   // large above, as its own address carries a 36-character id to type
   // exactly, and Payments names only the soonest Bill due (#562's UX
-  // review U6; the route goes on to its page)
-  const address = `${window.location.host}${
+  // review U6; the route goes on to its page). Too long for its line (the
+  // real host, printed from a phone), it breaks after a slash, never inside
+  // the number
+  const folders = `${window.location.host}${
     useRouter().buildLocation(
       linkTo({ to: "/portal/bills/$billId", params: { billId: bill.number } }),
     ).href
-  }`;
+  }`.split("/");
+  const address = (
+    <>
+      {folders.slice(0, -1).map((folder, i) => (
+        <Fragment key={i}>
+          {folder}/<wbr />
+        </Fragment>
+      ))}
+      <span className="whitespace-nowrap">{folders.at(-1)}</span>
+    </>
+  );
   // the week, when made, where when said, how it's paid, and how it stands
   // when said
   const facts = [
