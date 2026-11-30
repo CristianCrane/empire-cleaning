@@ -161,7 +161,7 @@ Seven types, each drawn by its layout in `packages/ui/src/layouts/` (ADR-0031): 
 ## Status and colour
 
 - A status is the same colour everywhere: info; success, done or running as it should; warning, needs someone; danger, went wrong; neutral, not going ahead.
-- A status a screen doesn't know, as from a server deployed apart, reads as pending, never done: a Bill's badge says Paid only for `paid` (#562).
+- A Bill status a screen doesn't know, as from a server deployed apart, reads Payment pending, never Paid: its badge says Paid only for `paid` (#562).
 - One icon per concept, in `screens/icons.ts` (a Quote is `ClipboardPenLine`).
 
 ## The logo

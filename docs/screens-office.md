@@ -40,7 +40,7 @@ Their files are in `packages/web/src/screens/office/`.
 
 ## Office > Client
 
-`/office/clients/$clientId` (`ClientDetail.tsx`), Record: contact details, homes, Condition correction; for a business, weekly billing and Bills. Keeps: the title outside the Card (#119); a Google review fact only once one's asked for (#175).
+`/office/clients/$clientId` (`ClientDetail.tsx`), Record: contact details, homes, Condition correction; for a business, weekly billing and Bills. Keeps: the title outside the Card (#119); a Google review fact only once one's asked for (#175); Pays gives the terms, where as its line, not "by card", as both are (#562).
 
 ## Office > Property
 
