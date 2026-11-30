@@ -1,8 +1,8 @@
 # A city is typed, not looked up
 
-Every address asks for its City beside its ZIP code and keeps it as typed, so a Cleaner reads "Forest Hills, 11375" before Confirming (ADR-0019, #139). The user's calls on 2026-11-27: "A plain City field, not a ZIP-to-town table: a table needs upkeep as ZIP codes change, and a City field costs Clients almost nothing." and "Typos are accepted for now."
+Every address asks for its City beside its ZIP code and keeps it as typed, so a Cleaner reads "Forest Hills, 11375" before Confirming (ADR-0019, #139). The user, on 2026-11-27: "We'll accept the typos for now and think about integrating Google Places … later down the road. In fact we should probably do a survey of existing services, price/cost analysis, etc."
 
-This rules out **a ZIP-to-town table** and **checking a city against a list**. Catching typos and duplicate addresses is #579's, an address autocomplete service.
+This rules out **a ZIP-to-town table**, which needs upkeep as ZIP codes change while a City field costs Clients almost nothing, and **checking a city against a list**. Catching typos and duplicate addresses is #579's: a survey of address autocomplete services and their cost.
 
 ## Consequences
 
