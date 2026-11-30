@@ -104,7 +104,7 @@ export function PortalBill() {
 
   return (
     <>
-      <BillLetterhead />
+      <BillLetterhead client={bill.client} />
       <RecordPage
         trail={[
           { label: t.p.payments, href: linkTo({ to: "/portal/payments" }) },

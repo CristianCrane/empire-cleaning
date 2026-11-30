@@ -492,13 +492,13 @@ export class FakePaymentGateway implements PaymentGateway {
     );
   }
 
-  // A payment made with the Client there, from a card they entered just
-  // now, saved by it when `saves`, or from a card they saved before, which asks them to approve it only
-  // when it always does (alwaysApproval), as their bank does then
-  // (requireApproval). A saved card's is `again`, a Charge their bank
-  // wanted approved, while it's for the same payment, as Stripe confirms
-  // that PaymentIntent. Each one asked for is kept by its key in `made`,
-  // for chargeOutcome to find, as the provider's metadata keeps it
+  // A payment made with the Client there, from a card they entered just now,
+  // saved by it when `saves`, or from a card they saved before, which asks them
+  // to approve it only when it always does (alwaysApproval), as their bank does
+  // then (requireApproval). A saved card's is `again`, a Charge their bank
+  // wanted approved, while it's for the same payment, as Stripe confirms that
+  // PaymentIntent. Each one asked for is kept by its key in `made`, for
+  // chargeOutcome to find, as the provider's metadata keeps it
   private payWithClient(
     input: Payment & { idempotencyKey: string },
     source: PaymentSource,

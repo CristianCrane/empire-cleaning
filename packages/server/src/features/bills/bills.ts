@@ -811,15 +811,15 @@ const nothingTaken = (reason: string, typed: boolean) => {
 };
 
 /**
- * The Client pays a Bill on its page, with the card they entered (`token`), or with none their saved card, there for their bank to
- * ask them to approve it (#534 Q7), as a Charge attempt, so the one ledger
- * reads and
- * finishes it and nothing else that moves money on the Bill starts
- * meanwhile (ADR-0022's one rule; #534). A payment of theirs their bank
- * still asks them to approve is called off first, as they're starting over,
- * and one that took money counts. Paid: a receipt. Their bank asking them to
- * approve it: `secret`, for the browser, then finishBillPayment. Not known
- * yet: going through, pending. Refused: why, as an error; nothing taken.
+ * The Client pays a Bill on its page, with the card they entered (`token`), or
+ * with none, their saved card, there for their bank to ask them to approve it
+ * (#534 Q7), as a Charge attempt, so the one ledger reads and finishes it and
+ * nothing else that moves money on the Bill starts meanwhile (ADR-0022's one
+ * rule; #534). A payment of theirs their bank still asks them to approve is
+ * called off first, as they're starting over, and one that took money counts.
+ * Paid: a receipt. Their bank asking them to approve it: `secret`, for the
+ * browser, then finishBillPayment. Not known yet: going through, pending.
+ * Refused: why, as an error; nothing taken.
  */
 export const payBillOnPage = async (
   client: Client,

@@ -119,7 +119,7 @@ const words = catalog({
       `Su banco aún no ha aprobado su pago de la factura ${n}`,
     banksWaiting: (n: number) =>
       `Su banco aún no ha aprobado sus pagos de ${n} facturas`,
-    onPage: "Paga cada factura en su página",
+    onPage: "Cada factura se paga en su propia página",
     noCard: "Aún no hay tarjeta guardada",
     refundOnBill: (n: string) => `Devolución de la factura ${n}`,
     range: (from: string, to: string) => `${from} – ${to}`,

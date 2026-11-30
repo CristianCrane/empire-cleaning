@@ -26,8 +26,10 @@ import {
   factColumns,
   type PageAction,
 } from "@empire-cleaning/ui";
-import type { AppHref } from "../links.ts";
-import { lineOf } from "./format.ts";
+import { useRouter } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { type AppHref, linkTo } from "../links.ts";
+import { clientName, lineOf } from "./format.ts";
 import { type Said, saidWith, useSaid } from "./words.ts";
 
 // in the screen's language: the Office's English, the portal's its
@@ -43,13 +45,11 @@ const words = catalog({
     weekOf: (day: string) => `Week of ${day}`,
     creditOf: (amount: string) => `${amount} credit`,
     dueBy: (day: string) => `due by ${day}`,
-    chargedToYour: "Charged to your card",
     fromYourCard: "From your card, automatically",
     // while their bank wants them to approve it, or once they turned it
     // down there: it's taken only when they do (#534's UX review U10)
     onceApproved: "From your card, once you approve it",
     paidOn: (day: string) => `Paid ${day}`,
-    paidAnother: "Paid another way",
     creditOffYour: "Nothing to pay: the credit comes off your next bill",
     wasCancelled: "Nothing to pay: it was cancelled",
     notPaidBy: (day: string) => `Not paid by ${day}`,
@@ -73,6 +73,13 @@ const words = catalog({
     // only where, true of one paid by bank debit before #562 too
     onThisPage: "On this page, by card",
     paidHere: "On this page",
+    // a payment Office Staff recorded with no note of how (U5)
+    another: "Another way",
+    // on paper, where "this page" is the sheet in hand: the Bill's address,
+    // and what's done there (#562's UX review U1)
+    online: "Online",
+    payOnline: "Pay online, by card",
+    billedTo: "Billed to",
     whatFor: "What it's for",
     taxIncluded: "Tax included",
     print: "Print",
@@ -88,11 +95,9 @@ const words = catalog({
     weekOf: (day: string) => `Semana del ${day}`,
     creditOf: (amount: string) => `${amount} de crédito`,
     dueBy: (day: string) => `vence el ${day}`,
-    chargedToYour: "Cobrada a su tarjeta",
     fromYourCard: "De su tarjeta, automáticamente",
     onceApproved: "De su tarjeta, una vez que lo apruebe",
     paidOn: (day: string) => `Pagada el ${day}`,
-    paidAnother: "Pagada de otra forma",
     creditOffYour:
       "Nada que pagar: el crédito se descuenta de su próxima factura",
     wasCancelled: "Nada que pagar: se canceló",
@@ -113,6 +118,10 @@ const words = catalog({
     howPaid: "Cómo se paga",
     onThisPage: "En esta página, con tarjeta",
     paidHere: "En esta página",
+    another: "De otra forma",
+    online: "En línea",
+    payOnline: "Pague en línea, con tarjeta",
+    billedTo: "Facturada a",
     whatFor: "Para qué es",
     taxIncluded: "Impuestos incluidos",
     print: "Imprimir",
@@ -190,26 +199,17 @@ export const billLine = (lang: Language, bill: BillSummary) => {
   ]);
 };
 
-// how it was paid, for whoever is looking
-const paidHow = (t: T, bill: BillView, forClient: boolean) => {
+// when it was paid, however it was, as its How it's paid fact says how
+// (#562's UX review U5); or, with nothing to pay, why
+const paidWhen = (t: T, bill: BillView, forClient: boolean) => {
   const { w } = t;
-  const on = bill.paidAt ? `, ${t.dayOf(bill.paidAt)}` : "";
-  switch (bill.paidVia) {
-    case "charge":
-      return `${forClient ? w.chargedToYour : "Charged to their card"}${on}`;
-    case "page":
-      return bill.paidAt ? w.paidOn(t.dayOf(bill.paidAt)) : w.paid;
-    case "outside":
-      return `${bill.paymentNote ?? w.paidAnother}${on}`;
-    case "nothing_due":
-      return bill.totalCents < 0
-        ? forClient
-          ? w.creditOffYour
-          : "Nothing to pay: the credit comes off their next bill"
-        : w.nothingToPay;
-    default:
-      return null;
-  }
+  if (bill.paidVia === "nothing_due")
+    return bill.totalCents < 0
+      ? forClient
+        ? w.creditOffYour
+        : "Nothing to pay: the credit comes off their next bill"
+      : w.nothingToPay;
+  return bill.paidAt ? w.paidOn(t.dayOf(bill.paidAt)) : w.paid;
 };
 
 // where it stands now, in a line under its total
@@ -246,7 +246,7 @@ const nowLine = (t: T, bill: BillView, forClient: boolean) => {
   if (bill.status !== "paid") return null;
   if (bill.totalCents < 0)
     return forClient ? w.offYourNext : "Comes off their next bill";
-  return paidHow(t, bill, forClient) ?? w.nothingToPay;
+  return paidWhen(t, bill, forClient);
 };
 
 // the last fact, on a cancelled Bill: when and why. Where any other
@@ -259,6 +259,60 @@ const cancelledFact = (t: T, bill: BillView) =>
     value: t.w.cancelledOn(t.dayOf(bill.voidedAt!)),
     line: bill.voidReason ?? t.w.cancelled,
   };
+
+// how it's paid, or once paid, how it was; none with nothing to pay, as
+// the line under its total says why. On paper "this page" is the sheet in
+// hand, so one still to pay on its page gives its address, and one paid
+// there says online (#562's UX review U1)
+const howPaidFact = (
+  t: T,
+  bill: BillView,
+  forClient: boolean,
+  address: string,
+) => {
+  const { w } = t;
+  const fact = (value: ReactNode, line?: ReactNode) => (
+    <Fact
+      key="paid"
+      icon={CreditCard}
+      label={w.howPaid}
+      value={value}
+      line={line}
+    />
+  );
+  const screenOrPaper = (screen: string, paper: string) => (
+    <>
+      <span className="print:hidden">{screen}</span>
+      <span className="hidden print:inline">{paper}</span>
+    </>
+  );
+  const automatic = forClient
+    ? w.fromYourCard
+    : "From their card, automatically";
+  if (bill.status === "paid")
+    switch (bill.paidVia) {
+      case "page":
+        return fact(
+          screenOrPaper(forClient ? w.paidHere : "On its page", w.online),
+        );
+      case "charge":
+        return fact(automatic);
+      case "outside":
+        return fact(bill.paymentNote ?? w.another);
+      default:
+        return false;
+    }
+  if (bill.unpaid && onItsPage(bill.unpaid.kind))
+    return fact(
+      forClient ? w.onceApproved : "From their card, once they approve it",
+    );
+  if (bill.paidVia === "charge" || bill.payment !== "on_page")
+    return fact(automatic);
+  return fact(
+    screenOrPaper(forClient ? w.onThisPage : "On its page, by card", address),
+    screenOrPaper(w.howPaid, w.payOnline),
+  );
+};
 
 /**
  * A Bill in full, its details card, read like an invoice (UX pass, #96):
@@ -282,6 +336,13 @@ export function BillDetail({
   const credit = bill.totalCents < 0;
   const standing = cancelledFact(t, bill);
   const row = "flex items-start justify-between gap-6";
+  // where it's paid, for its page on paper: the Client's, as the emails
+  // link it, whoever prints it
+  const address = `${window.location.host}${
+    useRouter().buildLocation(
+      linkTo({ to: "/portal/bills/$billId", params: { billId: bill.id } }),
+    ).href
+  }`;
   // the week, when made, where when said, how it's paid, and how it stands
   // when said
   const facts = [
@@ -303,35 +364,7 @@ export function BillDetail({
     bill.home && (
       <Fact key="where" icon={MapPin} label={p.where} value={bill.home} />
     ),
-    // once paid, the way it was, not its plan's: one Jen marked paid by
-    // cheque, or with nothing to pay, has none, as the line under its total
-    // says how (#562's design review, a state not drawn)
-    (bill.status !== "paid" ||
-      bill.paidVia === "page" ||
-      bill.paidVia === "charge") && (
-      <Fact
-        key="paid"
-        icon={CreditCard}
-        label={w.howPaid}
-        value={
-          bill.unpaid && onItsPage(bill.unpaid.kind)
-            ? forClient
-              ? w.onceApproved
-              : "From their card, once they approve it"
-            : bill.status === "paid" && bill.paidVia === "page"
-              ? forClient
-                ? w.paidHere
-                : "On its page"
-              : bill.paidVia === "charge" || bill.payment !== "on_page"
-                ? forClient
-                  ? w.fromYourCard
-                  : "From their card, automatically"
-                : forClient
-                  ? w.onThisPage
-                  : "On its page, by card"
-        }
-      />
-    ),
+    howPaidFact(t, bill, forClient, address),
     standing && (
       <Fact
         key="standing"
@@ -407,11 +440,16 @@ export function BillDetail({
 }
 
 // the Empire Cleaning name heading a Bill on paper, where the app's own is
-// left off; nothing on screen
-export function BillLetterhead() {
+// left off, and whom it bills, as an invoice says (#562's UX review U2);
+// nothing on screen
+export function BillLetterhead({ client }: { client: BillSummary["client"] }) {
+  const { w } = useSaid(words);
   return (
     <div className="hidden print:block">
       <Logo className="w-32" />
+      <p className="mt-4">
+        <span className="text-fg-muted">{w.billedTo}</span> {clientName(client)}
+      </p>
     </div>
   );
 }

@@ -20,7 +20,7 @@ const cleansPaidBy = (how: BillPayment | "per_clean", forClient: boolean) =>
 const billPaidEs: Record<BillPayment, string> = {
   automatic: "que se hace el lunes siguiente y se cobra a su tarjeta",
   on_page:
-    "que se hace el lunes siguiente y usted paga en su página antes de la fecha de vencimiento",
+    "que se hace el lunes siguiente y usted paga en la página de la factura a más tardar el día en que vence",
 };
 
 export const bills = catalog({

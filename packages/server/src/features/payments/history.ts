@@ -45,16 +45,15 @@ const howWords = catalog({
 });
 
 /**
- * Every payment between a Client and us, newest first, for their Payments
- * page: each Charge (a Job's Deposit, Balance and fees, a Service Plan's
- * Deposit, a Bill) and each refund from one. A Bill Office Staff recorded
- * as paid another way shows when it was paid. A Quote's Deposit taken, but given back as
+ * Every payment between a Client and us, newest first, for their Payments page:
+ * each Charge (a Job's Deposit, Balance and fees, a Service Plan's Deposit, a
+ * Bill) and each refund from one. A Bill Office Staff recorded as paid another
+ * way shows when it was paid. A Quote's Deposit taken, but given back as
  * nothing could be booked, has no Charge, as it was for no Job or plan: it
- * shows by its Quote, taken and given back (#534's UX design, Screen 4);
- * and so does one their bank is still finishing, pending, as the money's
- * left their bank (#534's UX review U3). A
- * Charge that failed moved no money, so it isn't here: what's owed is on
- * the page above it.
+ * shows by its Quote, taken and given back (#534's UX design, Screen 4); and so
+ * does one their bank is still finishing, pending, as the money's left their
+ * bank (#534's UX review U3). A Charge that failed moved no money, so it isn't
+ * here: what's owed is on the page above it.
  */
 export const paymentHistoryFor = async (
   clientId: string,

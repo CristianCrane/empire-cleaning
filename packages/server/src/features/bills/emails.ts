@@ -217,7 +217,7 @@ const words = catalog({
     forBill: (total: string, number: string) =>
       `${total} de la factura ${number}`,
     payOnPage: (retry: string) =>
-      `Por favor, ${retry}, o páguela en su página.`,
+      `Por favor, ${retry}, o páguela en la página de la factura.`,
     approveSubject: (number: string) =>
       `Por favor, apruebe su pago de la factura ${number}`,
     creditSubject: (number: string) => `Su factura ${number}: un crédito`,

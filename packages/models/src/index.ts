@@ -2386,8 +2386,9 @@ export type BillView = BillSummary & {
 };
 
 // POST /api/bills/mine/:id/payment: what the Client entered in the payment
-// form (/api/payment-methods/form), a card, as its token; nothing is saved for later. None, their saved card, as when their
-// bank wants them to approve it (#534 Q7)
+// form (/api/payment-methods/form), a card, as its token; nothing is saved
+// for later. None, their saved card, as when their bank wants them to
+// approve it (#534 Q7)
 export type PayBillInput = { token?: string };
 
 // what paying a Bill on its page came to: the Bill as it now stands (paid,

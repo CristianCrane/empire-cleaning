@@ -78,9 +78,8 @@ test(
 
     await expect(dialog).toBeHidden();
     await expect(billing).toContainText("Weekly, from the week of Mon, Jan 5");
-    await expect(billing).toContainText(
-      "On each bill's page within 7 days, by card",
-    );
+    await expect(billing).toContainText("Within 7 days");
+    await expect(billing).toContainText("On each bill's page");
     await expect(billing).toContainText("accounts@acme.example.com");
   },
 );
@@ -164,9 +163,10 @@ test(
 
     await expect(dialog).toBeHidden();
     await expect(titleBadge(page, "Paid")).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "Bill details" }),
-    ).toContainText("Cheque 1042");
+    // when under its total, how as its How it's paid fact (U5)
+    const details = page.getByRole("region", { name: "Bill details" });
+    await expect(details).toContainText(/Paid \w{3}, \w{3} \d+/);
+    await expect(details).toContainText("Cheque 1042");
     await expectNoPageAction(page, "Record a payment");
     expect((await emailsTo(casey.email)).at(-1)!.subject).toBe(
       "Your receipt for bill EC-000001",
@@ -672,7 +672,7 @@ test("a Bill whose Charge failed is under Needs attention, holds the plan, and p
   await expectNextStep(page, "Record a payment");
   await expect(
     page.getByRole("region", { name: "Bill details" }),
-  ).not.toContainText("Charged to their card");
+  ).not.toContainText(/Paid \w{3}, /);
 
   await page.goto(`/office/service-plans/${planId}`);
   const hold = page.getByRole("status").filter({ hasText: "Paused." });
@@ -1008,6 +1008,15 @@ test(
         .getByRole("button", { name: /^(Pay this bill|Print)$/ })
         .filter({ visible: true }),
     ).toHaveCount(0);
+    // on paper, whom it bills, and where it's paid: "this page" is the
+    // sheet in hand (#562's UX review U1, U2)
+    await expect(page.getByText(/^Billed to .*Casey Client/)).toBeVisible();
+    const details = page.getByRole("region", { name: "Bill details" });
+    await expect(details.getByText("Pay online, by card")).toBeVisible();
+    await expect(
+      details.getByText(`/portal/bills/${billId}`, { exact: false }),
+    ).toBeVisible();
+    await expect(details.getByText("On this page, by card")).toBeHidden();
   },
 );
 

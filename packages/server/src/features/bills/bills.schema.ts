@@ -19,8 +19,9 @@ import { billPayment, clients } from "../clients/clients.schema.ts";
 import type { ReportedChange } from "../completion/completion.schema.ts";
 import { jobs } from "../jobs/jobs.schema.ts";
 
-// due until it's paid, or voided by Office Staff. Unpaid is separate (unpaid_since): a due Bill whose
-// automatic Charge failed, or one paid on its page and not by its due date.
+// due until it's paid, or voided by Office Staff. Unpaid is separate
+// (unpaid_since): a due Bill whose automatic Charge failed, or one paid on its
+// page and not by its due date.
 export const billStatus = pgEnum("bill_status", ["due", "paid", "void"]);
 
 // how a paid Bill was paid: its automatic Charge, by the Client on its page

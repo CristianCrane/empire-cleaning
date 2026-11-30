@@ -95,7 +95,7 @@ export function BillScreen() {
 
   return (
     <>
-      <BillLetterhead />
+      <BillLetterhead client={bill.client} />
       <RecordPage
         trail={[...clientTrail(bill.client), { label: `Bill ${bill.number}` }]}
         title={`Bill ${bill.number}`}
