@@ -210,7 +210,7 @@ test("a Quote waits on a proposed time to be sent, picked in a tap", async ({
 });
 
 // a bar at the foot is a phone's (#493 D1): there it holds the price,
-// whether it's saved and Send, Delete draft at the header's end; from md Send
+// whether it's saved and Send, Delete draft behind its arrow; from md Send
 // is the header's next step, Delete draft behind its arrow, "Saved" beside
 // it, and once scrolled the header that sticks keeps the price in view. The
 // price is the one asked for, named; the Deep Clean recommended for a first
@@ -227,9 +227,11 @@ test(
     const next = page.getByRole("group", { name: "What to do" });
     if (isMobile) {
       await expect(next).toContainText(/^Standard Clean \$[\d,.]+Saved/);
-      await expect(
-        page.getByRole("button", { name: "Delete draft" }),
-      ).toBeVisible();
+      await pageAction(page, "Delete draft");
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "Keep it" })
+        .click();
       return;
     }
     await page.setViewportSize({ width: 1024, height: 768 });
@@ -837,7 +839,7 @@ test("deleting a first Draft whose Service was asked for again since leaves the 
   // the Standard Clean is free again, and Casey asks for it
   await requestQuoteAsGuest(casey);
 
-  await page.getByRole("button", { name: "Delete draft" }).click();
+  await pageAction(page, "Delete draft");
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText(
     `If ${casey.name} has asked for a Standard Clean again since`,

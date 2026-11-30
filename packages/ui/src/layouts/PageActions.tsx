@@ -193,10 +193,13 @@ export function SplitButton({
   next,
   more,
   opens,
+  fill = true,
 }: {
   next: NextAction;
   more: PageAction[];
   opens: "menu" | "sheet";
+  // a phone's foot's whole width, when nothing sits beside it there
+  fill?: boolean;
 }) {
   const words = useUiWords();
   const { press, dialogs } = useDialogs(more);
@@ -218,7 +221,7 @@ export function SplitButton({
     <div
       role={opens === "menu" ? "group" : undefined}
       aria-label={opens === "menu" ? words.whatToDo : undefined}
-      className="flex w-full md:w-auto"
+      className={`flex ${fill ? "w-full md:w-auto" : "shrink-0"}`}
     >
       <ActionButton
         action={next}
@@ -289,16 +292,22 @@ export function footAction(
 }
 
 // A page's action pinned at a phone's foot, read after the facts (a
-// layout's, beside a PageHeader told it's `pinned`): its next step, the
-// rest behind its arrow in a sheet, greyed with its `why` above it, named
-// "What to do"; or with nothing next, its one action, named "Actions". A ⋯
-// stays in the header, and nothing is drawn here
+// layout's, beside a PageHeader told it's `pinned`, or given no actions
+// there): its next step, the rest behind its arrow in a sheet, greyed with
+// its `why` above it, named "What to do", after what it rests on (a Form
+// page's price and whether it's saved); or with nothing next, its one
+// action, named "Actions". A ⋯ stays in the header, and nothing is drawn
+// here
 export function PhoneFoot({
   next,
   actions = [],
+  summary,
+  status,
 }: {
-  next?: PageAction;
+  next?: NextAction;
   actions?: PageActions;
+  summary?: ReactNode;
+  status?: ReactNode;
 }) {
   const words = useUiWords();
   const more = actions.filter((a) => !!a);
@@ -308,10 +317,17 @@ export function PhoneFoot({
     <ActionFooter
       aria-label={next ? words.whatToDo : words.actions}
       why={pinned.isDisabled ? pinned.why : undefined}
+      summary={summary}
+      status={status}
       phone
     >
       {next ? (
-        <SplitButton next={next} more={more} opens="sheet" />
+        <SplitButton
+          next={next}
+          more={more}
+          opens="sheet"
+          fill={!summary && !status}
+        />
       ) : (
         <ActionButton action={pinned} variant="secondary" />
       )}
