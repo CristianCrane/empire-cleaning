@@ -64,4 +64,4 @@ To release: in Render, open production's Blueprint, press Manual Sync if `render
 
 # Security headers
 
-Set (#225) in `packages/web/vite.config.ts` and `packages/landing/astro.config.ts` (the CSP, a `<meta>`), `render.yaml` and `render-production.yaml` (the static sites), and `packages/server/src/middleware/security-headers.ts`; each says what it's for. After a change to one, check the browser console on the test site, once the change has deployed there, while signing in (Google and email link), saving a card (and Link), paying a Bill by bank debit and sending the Quote form.
+Set (#225) in `packages/web/vite.config.ts` and `packages/landing/astro.config.ts` (the CSP, a `<meta>`), `render.yaml` and `render-production.yaml` (the static sites), and `packages/server/src/middleware/security-headers.ts`; each says what it's for. After a change to one, check the browser console on the test site, once the change has deployed there, while signing in (Google and email link), saving a card and sending the Quote form.
