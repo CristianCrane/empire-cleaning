@@ -9,6 +9,6 @@ We chose this over trying again on the next settling, which would most likely fa
 ## Consequences
 
 - Client portal > Payments no longer shows a refund that failed.
-- Told twice of the same failure, the app counts it once. A refund it never recorded is still signalled, to look into.
+- Told twice of the same failure, the app counts it once. One of ours whose reply was lost is found by its attempt, when `refund.failed` comes or the next try looks it up (ADR-0022). A Deposit's give-back that fails is never asked again, and the Office is told which Quote it was. Only a refund the app never asked for is signalled bare, to look into.
 - The provider may say a refund went through (`refund.updated`, or `charge.refunded`) before failing it. A dashboard refund is recorded as given, then marked failed. Asked again later, the provider leaves out a failed refund, so it isn't recorded a second time.
 - A refund still on its way (pending) is recorded as given, as before, and is marked failed if it fails.
