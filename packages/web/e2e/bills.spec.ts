@@ -1012,13 +1012,20 @@ test(
         .filter({ visible: true }),
     ).toHaveCount(0);
     // on paper, whom it bills, and where it's paid: "this page" is the
-    // sheet in hand, given as the Payments page that lists it by its
-    // number, not the Bill's own long address (#562's UX review U1, U2, U6)
+    // sheet in hand, given as its page by its number, not its own long
+    // address (#562's UX review U1, U2, U6)
     await expect(page.getByText(/^Billed to .*Casey Client/)).toBeVisible();
     const details = page.getByRole("region", { name: "Bill details" });
     await expect(details.getByText("Pay online, by card")).toBeVisible();
-    await expect(details.getByText(/^\S+\/portal\/payments$/)).toBeVisible();
+    await expect(
+      details.getByText(/^\S+\/portal\/bills\/EC-000001$/),
+    ).toBeVisible();
     await expect(details.getByText("On this page, by card")).toBeHidden();
+
+    // and that address, typed as it's read, leads to the Bill's page
+    await page.goto("/portal/bills/ec-000001");
+    await expect(page).toHaveURL(`/portal/bills/${billId}`);
+    await expect(heading(page)).toHaveText("Bill EC-000001");
   },
 );
 

@@ -333,11 +333,14 @@ export function BillDetail({
   const credit = bill.totalCents < 0;
   const standing = cancelledFact(t, bill);
   const row = "flex items-start justify-between gap-6";
-  // where it's paid, for its page on paper: the Client's Payments, which
-  // lists it by the number printed large above, as a Bill's own address
-  // carries a 36-character id to type exactly (#562's UX review U6)
+  // where it's paid, for its page on paper: its page by the number printed
+  // large above, as its own address carries a 36-character id to type
+  // exactly, and Payments names only the soonest Bill due (#562's UX
+  // review U6; the route goes on to its page)
   const address = `${window.location.host}${
-    useRouter().buildLocation(linkTo({ to: "/portal/payments" })).href
+    useRouter().buildLocation(
+      linkTo({ to: "/portal/bills/$billId", params: { billId: bill.number } }),
+    ).href
   }`;
   // the week, when made, where when said, how it's paid, and how it stands
   // when said

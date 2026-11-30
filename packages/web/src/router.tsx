@@ -832,11 +832,29 @@ const portalPaymentsRoute = createRoute({
   component: PortalPayments,
 });
 
-// where a weekly Bill's emails lead
+// where a weekly Bill's emails lead, and its printout, which gives it by
+// its number to type ("…/portal/bills/EC-000012"): a number among theirs
+// goes on to its page, as Payments names only the soonest of several due
+// (#562's UX review U6)
 const portalBillRoute = createRoute({
   getParentRoute: () => portalRoute,
   path: "/bills/$billId",
-  loader: ({ params }) => getJson<BillView>(`/api/bills/mine/${params.billId}`),
+  loader: async ({ params }) => {
+    try {
+      return await getJson<BillView>(`/api/bills/mine/${params.billId}`);
+    } catch (error) {
+      const typed = params.billId.toUpperCase();
+      const bill = (await getJson<BillSummary[]>("/api/bills/mine")).find(
+        (b) => b.number === typed,
+      );
+      if (!bill) throw error;
+      throw redirect({
+        to: "/portal/bills/$billId",
+        params: { billId: bill.id },
+        replace: true,
+      });
+    }
+  },
   component: PortalBill,
 });
 
