@@ -241,7 +241,8 @@ export const refundAttempts = pgTable(
     // the Payment Gateway's id for the refund, once made
     gatewayRef: text("gateway_ref"),
     reason: text("reason"),
-    // by the Clock: the provider forgets its key a day later
+    // not found a quarter hour after it was asked, it was never made
+    // (mayStillBeMade)
     askedAt: timestamp("asked_at", { withTimezone: true }).notNull(),
     ...timestamps,
   },

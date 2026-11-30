@@ -74,10 +74,11 @@ export const NO_CARD = "no Payment Method is saved";
 // Each payment is an attempt, committed before the provider is asked, with
 // its own idempotency key. If the reply never comes, or the transaction it
 // was taken in rolls back, the next try for the same thing finds the
-// attempt: asks again with its key within a day, while the provider still
-// replays it and it asks what the try would ask now (the amount, on the
-// card), or else looks the payment up; and records what was taken rather
-// than taking it again. A declined attempt is over, so the next try asks
+// attempt: a Charge's asks again with its key within a day, while the
+// provider still replays it and it asks what the try would ask now (the
+// amount, on the card), or else looks the payment up; a refund's is always
+// looked up (refundOutcomeOf); and records what was taken rather than
+// taking it again. A declined attempt is over, so the next try asks
 // the card afresh.
 
 // long enough after asking that a try still waiting on its reply has had it
