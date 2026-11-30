@@ -22,9 +22,13 @@ import { useUiWords } from "../language.ts";
 import { focusRing } from "../utils.ts";
 import { LoadingBar, useLoadingShown } from "./LoadingBar.tsx";
 
-// true inside AppLayout, which already gives a page its frame: a layout
-// in it (MessagePage) leaves out a frame of its own
-export const InAppLayout = createContext(false);
+// set inside AppLayout, which already gives a page its frame: a layout in
+// it (MessagePage) leaves out a frame of its own. `sectionTabbed`: the
+// section the phone's top bar names has a tab on its tab bar too, so a
+// trail's first crumb, that section, only repeats it there (Breadcrumbs)
+export const InAppLayout = createContext<{ sectionTabbed: boolean } | null>(
+  null,
+);
 
 export type NavItem = {
   // whatever link type the app's router declares (see RouterProvider)
@@ -172,7 +176,9 @@ export function AppLayout({
             stays live, so another section can still be pressed. Out of
             reach at once, faded only after the hold */}
         <div aria-busy={shown} inert={loading} className={staleFade(shown)}>
-          <InAppLayout value>{children}</InAppLayout>
+          <InAppLayout value={{ sectionTabbed: tabs.some((t) => t.isCurrent) }}>
+            {children}
+          </InAppLayout>
         </div>
       </main>
 

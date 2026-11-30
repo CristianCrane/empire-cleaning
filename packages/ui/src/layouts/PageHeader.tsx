@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Breadcrumbs, type Crumb } from "../Breadcrumbs.tsx";
+import { Breadcrumbs, useCrumbsOnAPhone, type Crumb } from "../Breadcrumbs.tsx";
 import { Heading } from "../Heading.tsx";
 import { useWide } from "../wide.ts";
 import { FrameColumn } from "./PageFrame.tsx";
@@ -31,7 +31,8 @@ import {
 // primary (New …). The actions never take a row of their own: on a phone
 // under crumbs they sit at the end of the crumbs' line, a phone's place for
 // a page's menu, so the title has the whole width below; from md, or with
-// no crumbs, at the end of the title's line, the title wrapping beside them.
+// no crumbs drawn (a phone may draw none: Breadcrumbs), at the end of the
+// title's line, the title wrapping beside them.
 // On a phone a layout that pins a page's action at the foot (`pinned`: a
 // Record, a Home) has it there, read after the facts, whether it's a next
 // step or the one action when nothing's next (PhoneFoot); the header holds
@@ -124,17 +125,29 @@ export function PageHeader({
   // on a phone the foot holds it, not the header: a next step, or a
   // pinning layout's one action
   const footed = !primary && !!footAction(next, more, pinned);
-  // where the actions sit: on a phone under crumbs, the crumbs' line;
+  // where the crumbs are drawn: at every width; from md alone, where a
+  // phone leaves out all but the page's own, read out still; or nowhere
+  const crumbsOnAPhone = useCrumbsOnAPhone(trail) > 0;
+  const crumbsFrom = !trail ? "none" : crumbsOnAPhone ? "all" : "md";
+  // where the actions sit: under crumbs, the crumbs' line on a phone;
   // otherwise the title's. The title takes the row's width where they don't
   // sit beside it: on a phone under crumbs, and on a phone whose foot holds
   // them
-  const actionsAt = trail
-    ? "col-start-2 row-start-1 self-center md:row-start-2 md:self-start"
-    : "col-start-2 row-start-1";
-  const titleAt = `${trail ? "row-start-2" : "row-start-1"} ${
+  const actionsAt = {
+    all: "col-start-2 row-start-1 self-center md:row-start-2 md:self-start",
+    md: "col-start-2 row-start-1 md:row-start-2 md:self-start",
+    none: "col-start-2 row-start-1",
+  }[crumbsFrom];
+  const titleAt = `${
+    {
+      all: "row-start-2",
+      md: "row-start-1 md:row-start-2",
+      none: "row-start-1",
+    }[crumbsFrom]
+  } ${
     !primary && !control
       ? "col-span-2"
-      : trail || footed
+      : crumbsFrom === "all" || footed
         ? "max-md:col-span-2"
         : ""
   }`;
@@ -143,14 +156,16 @@ export function PageHeader({
       className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-4 ${titleAlone ? "max-md:sr-only" : ""}`}
     >
       {trail && (
-        <div className="col-start-1 row-start-1 self-center print:hidden">
+        <div
+          className={`col-start-1 row-start-1 self-center print:hidden ${crumbsFrom === "md" ? "max-md:sr-only" : ""}`}
+        >
           <Breadcrumbs trail={trail} />
         </div>
       )}
       <div className={`col-start-1 flex flex-col gap-1 ${titleAt}`}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {/* the title's line as tall as a button, so one at its end (from
-              md, or with no crumbs) sits on it */}
+              md, or with no crumbs drawn) sits on it */}
           <Heading
             level={1}
             inBar={inBar}

@@ -20,6 +20,7 @@ import {
   expectNoPageAction,
   expectNextStep,
   expectNothingNext,
+  goTo,
 } from "./harness.ts";
 
 // the API's fake clock is at 4am on Monday 5 January 2026 in New York. The
@@ -315,7 +316,7 @@ test(
     await expect(
       page.getByRole("link", { name: "Directions" }).first(),
     ).toBeVisible();
-    await page.getByRole("link", { name: "Your jobs" }).first().click();
+    await goTo(page, "Your jobs");
     await expect(await openTile(page, "Coming up")).toContainText(
       "Thu 9:00 AM",
     );

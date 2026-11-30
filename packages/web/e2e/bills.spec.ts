@@ -32,6 +32,7 @@ import {
   setClock,
   settleOpenPayments,
   titleBadge,
+  goTo,
 } from "./harness.ts";
 
 // Weekly Bills for commercial Clients (ADR-0016), in the Office and the
@@ -260,7 +261,7 @@ test(
     await expectNoPageAction(page, "Pay this bill");
 
     // their Payments show it paid, and owe nothing
-    await page.getByRole("link", { name: "Payments" }).first().click();
+    await goTo(page, "Payments");
     await expect(page.getByText("Nothing", { exact: true })).toBeVisible();
     await openTile(page, "All payments");
     await expect(listRows(page, "All payments")).toContainText([
@@ -426,7 +427,7 @@ test("a Client's payment on a Bill's page that didn't go through says why, there
   ).toContainText("To pay by Mon, Jan 26");
   await expectNextStep(page, "Pay this bill");
 
-  await page.getByRole("link", { name: "Payments" }).first().click();
+  await goTo(page, "Payments");
   await expect(page.getByRole("main").getByRole("alert").first()).toHaveText(
     "Your payment didn't go through (there wasn't enough money in the account).",
   );

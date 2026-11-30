@@ -23,6 +23,7 @@ import {
   test,
   openTile,
   payAndBook,
+  goTo,
 } from "./harness.ts";
 
 const olive = { email: "olive@example.com", name: "Olive Owner" };
@@ -141,7 +142,7 @@ eachTheme(() => {
     await expect(page.getByText(/^You're booked: a /)).toBeVisible();
 
     // Home, once booked
-    await page.getByRole("link", { name: "Home" }).first().click();
+    await goTo(page, "Home");
     await walkTour(page, clientTours.en, "portal-home-booked");
 
     await expectEachSeen(page, clientTours.en);

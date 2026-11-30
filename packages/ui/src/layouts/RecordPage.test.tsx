@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   CalendarSync,
   CalendarX,
   CircleCheck,
@@ -299,6 +300,71 @@ test("a Record's header on a phone names the page once, its ⋯ at the crumbs' l
   // line does (#580's design review U4): the glyph sits 14 px in from its box
   expect(box(more).right).toBe(box(title).right + 14);
 });
+
+// on a phone the trail's first crumb, its section, is read out but not
+// drawn where that section has a tab: the top bar names it and the tab is
+// the way back, so the crumb would only repeat them (the user's ruling on
+// #580's design review U3). With none left, the title tops the header, its
+// ⋯ at the title's line's end. A section in the ☰ menu keeps its crumb
+test.each([
+  ["on the tab bar", false, 0],
+  ["in the ☰ menu", true, 1],
+])(
+  "a Record's section crumb on a phone, its section %s",
+  async (_, inMenu, drawn) => {
+    await page.viewport(390, 844);
+    await render(
+      <AppLayout
+        area="Client portal"
+        nav={[
+          { href: "#", label: "Your details", icon: LayoutDashboard },
+          { href: "#", label: "Payments", icon: Printer },
+          {
+            href: "#up",
+            label: "Homes",
+            icon: CalendarDays,
+            isCurrent: true,
+            inMenu,
+          },
+        ]}
+        foot={() => null}
+      >
+        <RecordPage
+          trail={[
+            { label: "Homes", href: "#up" },
+            { label: "41-12 Austin St" },
+          ]}
+          title="41-12 Austin St"
+          actions={[
+            { label: "Correct details", icon: Printer, onAction() {} },
+            {
+              label: "Remove home",
+              icon: CalendarX,
+              danger: true,
+              onAction() {},
+            },
+          ]}
+        />
+      </AppLayout>,
+    );
+    const crumbs = page.getByLabelText("Breadcrumbs");
+    const up = crumbs.getByRole("link", { name: "Homes" });
+    const title = box(page.getByRole("heading", { level: 1 }).element());
+    const more = box(button("More actions"));
+
+    // read out at any width, so the trail still says where the page sits
+    await expect.element(up).toHaveAttribute("href", "#up");
+    // its step, not its link, is what's drawn or left out
+    const step = up.element().closest("li")!;
+    expect(box(step).width > 1 ? 1 : 0).toBe(drawn);
+    // the ⋯ ends the crumbs' line where one is drawn, else the title's
+    if (drawn) expect(more.bottom).toBeLessThanOrEqual(title.top);
+    else {
+      expect(more.top).toBeLessThan(title.bottom);
+      expect(more.bottom).toBeGreaterThan(title.top);
+    }
+  },
+);
 
 // with nothing next, its one action is the page's: on a phone pinned at the
 // foot, read after the facts as a next step is, on a Record or a Home alike
