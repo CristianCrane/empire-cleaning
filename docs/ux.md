@@ -77,7 +77,7 @@ Seven types, each drawn by its layout in `packages/ui/src/layouts/` (ADR-0031): 
 
 ## Page structure
 
-- Breadcrumbs run from the area's nav section down, every step read out but drawn only to the page above, as the title names this one (#580 U2).
+- Breadcrumbs run from the area's nav section down, every step read out but drawn only to the page above, as the title names this one (#580 U2). On a phone the section's crumb isn't drawn either where that section has a tab on the tab bar, as the top bar names it and its tab leads back (Your details over a Client's home); an Office section in the ☰ menu keeps it (#580 U3).
 - The status badge says where it stands for this reader now; where two states hold, the one waiting on them (a Client's clean Needs your OK, Move asked; a visited Site Visit To record), in its rows' words (#493 G3.1, #507).
 - A subtitle only when nothing else says it (Client portal > Your quote: open until when), never the title, a crumb, a fact below (a Bill's week) or the Client again.
 - Page actions are one split button: the next step primary, the rest behind its arrow ("More actions": a menu from md, a sheet on a phone; the arrow outlined while the next step waits disabled). A quiet ⋯ when nothing's next, its dots at the column's edge; one action with nothing next stays a Button, on a phone pinned at a Record's or a Home's foot as a next step is. A page whose only action destroys has no primary: that action is `danger-outline`, in the same place. Destructive actions go last, in red, after a rule.
