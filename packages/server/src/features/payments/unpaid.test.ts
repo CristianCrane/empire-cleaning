@@ -21,7 +21,7 @@ describe("why a payment didn't go through", () => {
     }
   });
 
-  test("a card charge still processing says so, not that a bank payment clears", () => {
+  test("a card charge still processing says so", () => {
     expect(whyNotPaid("en", "processing")).toEqual({
       kind: "waiting",
       why: "it's still being processed",

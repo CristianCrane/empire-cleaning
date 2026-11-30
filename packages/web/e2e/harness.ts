@@ -319,13 +319,6 @@ export const chaseBills = () => control("/bills/chase", { method: "POST" });
 export const settleOpenPayments = () =>
   control("/payments/settle", { method: "POST" });
 
-// how the test payment form pays a Bill on its page from now on: by card
-// (the default), or by a bank debit that stays processing
-export const payBillsBy = (by: "card" | "bank") =>
-  control("/payments/bills-in-browser", {
-    method: "POST",
-    body: JSON.stringify({ by }),
-  });
 // moves the API's clock (it starts at 9:00 UTC on Monday 5 January 2026),
 // and every open browser's with it (control)
 export const setClock = (at: string) =>

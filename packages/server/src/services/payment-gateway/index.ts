@@ -41,9 +41,7 @@ export type DepositInput = {
 //   (e.g. 3D Secure) with `secret`; then paymentOutcome(ref) says how it
 //   ended. It can still be called off
 // - finishing: going through, with nothing more to ask of anyone, and too
-//   far on to call off: by "card", which settles soon, or by "bank", a bank
-//   debit, for days until it clears or fails. A Bill's page says the two
-//   apart (#534's critical review C6)
+//   far on to call off: rare for a card, whose bank settles it soon
 // - failed: never taken, and why. A Charge the Client's bank wants them
 //   there to approve (APPROVE) leaves its payment open for that, as `ref`,
 //   for an `again` to confirm with them on the page (#534 Q7)
@@ -56,7 +54,7 @@ export type PaymentResult =
       saved: SavedPaymentMethod | null;
     }
   | { status: "approving"; ref: string; secret: string }
-  | { status: "finishing"; ref: string; by: "card" | "bank" }
+  | { status: "finishing"; ref: string }
   | { status: "failed"; reason: string; ref?: string };
 
 // why a Charge to a saved card wasn't taken when the Client's bank wants
@@ -106,8 +104,8 @@ export type RefundLookup = { chargeId: string; idempotencyKey: string };
 // dashboard
 export type RefundElsewhere = { refundId: string; amount: number; at: Date };
 
-// a Bill the Client pays on its page (ADR-0016), by a card or bank account
-// entered just now in the browser's payment form, which saves neither, or
+// a Bill the Client pays on its page (ADR-0016), by a card entered just now
+// in the browser's payment form, which saves nothing, or
 // by their saved card, `again` as a Job's (JobInput); `reference` is ours
 // (the Bill), and comes back in its events
 export type BillInput = {
@@ -163,8 +161,7 @@ export interface PaymentGateway {
   }): Promise<SavedPaymentMethod>;
   // the Deposit, with the Client there to approve it if their bank asks
   takeDeposit(input: DepositInput): Promise<PaymentResult>;
-  // a Bill paid on its page, likewise; a bank debit is finishing until it
-  // clears or fails, days later, which its events tell
+  // a Bill paid on its page, likewise
   payBill(input: BillInput): Promise<PaymentResult>;
   // a Job's payment on its page, from the saved card, likewise
   payJob(input: JobInput): Promise<PaymentResult>;

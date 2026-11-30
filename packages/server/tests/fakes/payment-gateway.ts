@@ -55,9 +55,6 @@ const LAST4: Record<TestCard, string> = {
   refundPending: "7726",
 };
 
-// a bank account "entered" in the test payment form (bankToken())
-const BANK = "tok_test_bank_";
-
 // a token from paymentToken(card); any other test token is a Visa
 const cardOf = (token: string): TestCard => {
   const card = /^tok_test_([A-Za-z]+)_/.exec(token)?.[1];
@@ -79,18 +76,16 @@ const approving = (ref: string): PaymentResult => ({
   ref,
   secret: `${ref}_secret`,
 });
-const finishing = (ref: string, by: "card" | "bank"): PaymentResult => ({
+const finishing = (ref: string): PaymentResult => ({
   status: "finishing",
   ref,
-  by,
 });
 
 /**
  * Stands in for the payment provider, as the contract tests
  * (tests/contract/payment-gateway.ts) show Stripe behaves. Its browser form is
  * the web app's "test" one, which needs no card: a card "entered" there is any
- * token starting `tok_test` (paymentToken() makes one, of any test card), and
- * a bank account one bankToken() makes, which only a Bill takes. The
+ * token starting `tok_test` (paymentToken() makes one, of any test card). The
  * save-only card form's token is the form's own secret, and the form is
  * finished as soon as it's started, unless abandonCardForm() says otherwise.
  */
@@ -113,8 +108,6 @@ export class FakePaymentGateway implements PaymentGateway {
   // finishes before it's taken, from its first reply, until
   // finishCards(false) (#534's critical review C6, F21)
   private cardsFinishing = false;
-  // what the browser's test payment form enters for a Bill (payBillsBy())
-  private billsBy: "card" | "bank" = "card";
   private down = false;
   // the save-only card forms started, and the card each was finished with;
   // null if the Client left it unfinished
@@ -158,12 +151,6 @@ export class FakePaymentGateway implements PaymentGateway {
   private readonly madeRefunds = new Map<string, string>();
   // Charges still processing, by the key each was asked with
   private readonly processing = new Map<string, RecordedCharge>();
-  // bank debits paying a Bill, by ref: `ended` is null while processing,
-  // then "cleared", or why it failed, once clearBankDebit() ends it
-  private readonly debits = new Map<
-    string,
-    { key: string; charge: RecordedCharge; ended: string | null }
-  >();
   private replyLost = false;
   private held: { reached: () => void; gate: Promise<void> } | null = null;
   private nextId = 1;
@@ -289,41 +276,6 @@ export class FakePaymentGateway implements PaymentGateway {
   // a card "entered" in the test payment form
   paymentToken(card: TestCard = "visa") {
     return `tok_test_${card}_${this.nextId++}`;
-  }
-
-  // a bank account "entered" in the test payment form, linked at once: a
-  // Bill paid with it is processing until clearBankDebit()
-  bankToken() {
-    return `${BANK}${this.nextId++}`;
-  }
-
-  // the browser's test payment form, which enters a test card, pays a Bill
-  // from now on by that card, or as if a bank account had been entered
-  payBillsBy(by: "card" | "bank") {
-    this.billsBy = by;
-  }
-
-  // the newest bank debit paying a Bill, as its ref
-  lastBankDebit() {
-    const ref = [...this.debits.keys()].at(-1);
-    if (!ref) throw new Error("no bank debit made");
-    return ref;
-  }
-
-  // a bank debit paying a Bill clears, or fails as with too little in the
-  // account; the provider's webhook then tells the app
-  clearBankDebit(ref: string, cleared = true) {
-    const debit = this.debits.get(ref);
-    if (!debit || debit.ended)
-      throw new Error(`no bank debit ${ref} on its way`);
-    if (cleared) {
-      this.charges.push(debit.charge);
-      this.made.set(debit.key, taken(ref));
-      debit.ended = "cleared";
-    } else {
-      this.made.set(debit.key, failed("insufficient_funds"));
-      debit.ended = "insufficient_funds";
-    }
   }
 
   // a card the payer saved, as if they'd approved saving it with their bank
@@ -504,7 +456,6 @@ export class FakePaymentGateway implements PaymentGateway {
         this.payWithClient(input, input.source, {
           // a card entered now is saved by this payment
           saves: "token" in input.source,
-          banks: false,
         }),
       () => failed("idempotency_error"),
     );
@@ -513,20 +464,12 @@ export class FakePaymentGateway implements PaymentGateway {
   async payBill(input: BillInput): Promise<PaymentResult> {
     this.check();
     const { idempotencyKey, ...request } = input;
-    const { source } = input;
-    const paid =
-      "token" in source &&
-      this.billsBy === "bank" &&
-      !source.token.startsWith(BANK)
-        ? { token: this.bankToken() }
-        : source;
     return this.once(
       idempotencyKey,
       request,
       () =>
-        this.payWithClient(input, paid, {
+        this.payWithClient(input, input.source, {
           saves: false,
-          banks: true,
           again: input.again,
         }),
       () => failed("idempotency_error"),
@@ -543,35 +486,28 @@ export class FakePaymentGateway implements PaymentGateway {
         this.payWithClient(
           input,
           { paymentMethodId: input.paymentMethodId },
-          { saves: false, banks: false, again: input.again },
+          { saves: false, again: input.again },
         ),
       () => failed("idempotency_error"),
     );
   }
 
-  // A payment made with the Client there, from a card they entered just
-  // now (or, when it `banks`, a bank account), saved by it when `saves`,
-  // or from a card they saved before, which asks them to approve it only
-  // when it always does (alwaysApproval), as their bank does then
-  // (requireApproval). A saved card's is `again`, a Charge their bank
-  // wanted approved, while it's for the same payment, as Stripe confirms
-  // that PaymentIntent. Each one asked for is kept by its key in `made`,
-  // for chargeOutcome to find, as the provider's metadata keeps it
+  // A payment made with the Client there, from a card they entered just now,
+  // saved by it when `saves`, or from a card they saved before, which asks them
+  // to approve it only when it always does (alwaysApproval), as their bank does
+  // then (requireApproval). A saved card's is `again`, a Charge their bank
+  // wanted approved, while it's for the same payment, as Stripe confirms that
+  // PaymentIntent. Each one asked for is kept by its key in `made`, for
+  // chargeOutcome to find, as the provider's metadata keeps it
   private payWithClient(
     input: Payment & { idempotencyKey: string },
     source: PaymentSource,
-    {
-      saves,
-      banks,
-      again = null,
-    }: { saves: boolean; banks: boolean; again?: string | null },
+    { saves, again = null }: { saves: boolean; again?: string | null },
   ): PaymentResult {
     const { idempotencyKey: key } = input;
     if ("token" in source && !source.token.startsWith("tok_test")) {
       return failed("invalid_token");
     }
-    const bank = "token" in source && source.token.startsWith(BANK);
-    if (bank && !banks) return failed("payment_method_not_allowed");
     if (
       "paymentMethodId" in source &&
       !this.paymentMethods.some(
@@ -598,28 +534,10 @@ export class FakePaymentGateway implements PaymentGateway {
     // clearCharges(): Stripe never ends one "processing" at once
     // (#508 F26); it waits below, as one finishCards() leaves does
     // (critical review C18)
-    const processing =
-      this.chargeFailure === "processing" && input.amount > 0 && !bank;
+    const processing = this.chargeFailure === "processing" && input.amount > 0;
     if (this.chargeFailure && !processing) {
       if (input.amount > 0) this.made.set(key, failed(this.chargeFailure));
       return failed(this.chargeFailure);
-    }
-    // a bank debit is processing for days, until it clears or fails
-    if (bank) {
-      const ref = this.id("pi");
-      this.debits.set(ref, {
-        key,
-        charge: {
-          payerId: input.payerId,
-          paymentMethodId: null,
-          amount: input.amount,
-          description: input.description,
-          chargeId: ref,
-        },
-        ended: null,
-      });
-      this.made.set(key, finishing(ref, "bank"));
-      return finishing(ref, "bank");
     }
     const card =
       "token" in source
@@ -659,7 +577,7 @@ export class FakePaymentGateway implements PaymentGateway {
         saves,
         finishing: finishes,
       });
-      const said = finishes ? finishing(ref, "card") : approving(ref);
+      const said = finishes ? finishing(ref) : approving(ref);
       if (input.amount > 0) this.made.set(key, said);
       return said;
     }
@@ -683,11 +601,6 @@ export class FakePaymentGateway implements PaymentGateway {
     this.check();
     const atOnce = this.takenAtOnce.get(ref);
     if (atOnce) return atOnce;
-    const debit = this.debits.get(ref);
-    if (debit) {
-      if (!debit.ended) return finishing(ref, "bank");
-      return debit.ended === "cleared" ? taken(ref) : failed(debit.ended);
-    }
     const waiting = this.waiting.get(ref);
     if (!waiting) return failed("unknown_payment");
     if (this.canceled.has(ref)) return failed("canceled");
@@ -699,10 +612,10 @@ export class FakePaymentGateway implements PaymentGateway {
       (waiting.finishing === "cards" && this.cardsFinishing) ||
       waiting.finishing === "charges"
     ) {
-      return finishing(ref, "card");
+      return finishing(ref);
     }
     if (!waiting.byCard && this.approval === "processing") {
-      return finishing(ref, "card");
+      return finishing(ref);
     }
     if (waiting.byCard || this.approval === "pending") return approving(ref);
     // the bank answers once, and it's kept for the read above
@@ -781,7 +694,7 @@ export class FakePaymentGateway implements PaymentGateway {
         const chargeId = this.id("pi");
         if (declined === "processing") {
           this.processing.set(idempotencyKey, { ...input, chargeId });
-          this.made.set(idempotencyKey, finishing(chargeId, "card"));
+          this.made.set(idempotencyKey, finishing(chargeId));
         } else if (declined === APPROVE) {
           // left open for the Client to approve on its page
           this.toApprove.set(chargeId, {
@@ -810,9 +723,9 @@ export class FakePaymentGateway implements PaymentGateway {
     this.check();
     if (chargeId) {
       if ([...this.processing.values()].some((c) => c.chargeId === chargeId)) {
-        return finishing(chargeId, "card");
+        return finishing(chargeId);
       }
-      if (this.debits.has(chargeId) || this.waiting.has(chargeId)) {
+      if (this.waiting.has(chargeId)) {
         const said = await this.paymentOutcome(chargeId);
         return said.status === "taken" ? { ...said, saved: null } : said;
       }

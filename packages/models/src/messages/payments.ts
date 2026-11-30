@@ -161,13 +161,13 @@ export const payments = catalog({
     clientFix: {
       declined: `Por favor, ${UPDATE_AND_RETRY_ES}.`,
       approve:
-        "Su banco quiere que lo apruebe primero. Por favor, apruébelo en su página.",
+        "Su banco quiere que lo apruebe primero. Por favor, apruébelo en la página correspondiente.",
       refused:
-        "Por favor, vuelva a intentarlo en su página, o use otra tarjeta.",
+        "Por favor, vuelva a intentarlo en la página correspondiente, o use otra tarjeta.",
       no_card: `Por favor, ${SAVE_AND_RETRY_ES}.`,
       waiting:
         "Lo volveremos a intentar nosotros, así que usted no tiene que hacer nada.",
-      late: "Por favor, páguela en su página.",
+      late: "Por favor, páguela en la página de la factura.",
     },
     BOOKED_GO_AHEAD: BOOKED_GO_AHEAD_ES,
     PLAN_PAUSED: `${PAUSED_TILL_PAID_ES} ${BOOKED_GO_AHEAD_ES}`,

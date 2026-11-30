@@ -65,13 +65,13 @@ export const terms: LegalWords = {
     {
       title: "Facturas semanales para negocios",
       text: [
-        "Podemos facturar a un negocio una vez por semana: todo lo de la semana, de lunes a domingo, va en una factura que se hace el lunes siguiente. Se cobra a su tarjeta guardada o, si así lo acordamos, la paga en su página antes de su fecha límite, con tarjeta o desde su cuenta bancaria de EE. UU.",
+        "Podemos facturar a un negocio una vez por semana: todo lo de la semana, de lunes a domingo, va en una factura que se hace el lunes siguiente. Se cobra a su tarjeta guardada. O, si así lo acordamos, la paga con tarjeta en la página de la factura, a más tardar en su fecha de vencimiento.",
       ],
     },
     {
       title: "Reembolsos",
       text: [
-        `Lo que le debemos, como el depósito de una limpieza cancelada a tiempo, se le devuelve por donde pagó: a su tarjeta, o a su cuenta bancaria si pagó desde ella una factura semanal. ${said.REFUND_TAKES_DAYS}`,
+        `Lo que le debemos, como el depósito de una limpieza cancelada a tiempo, se le devuelve a la tarjeta con la que pagó. ${said.REFUND_TAKES_DAYS}`,
       ],
     },
     {

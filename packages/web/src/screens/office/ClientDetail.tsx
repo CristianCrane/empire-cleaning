@@ -200,14 +200,20 @@ function Billing({ client }: { client: OfficeClientView }) {
             }
           />
           {billing.weeklyFrom && (
+            // the value Jen sets, with where it's done as its line: both
+            // ways are by card (#562's UX review U3)
             <Fact
               icon={CreditCard}
               label="Pays"
-              value={
-                billing.payment === "automatic"
-                  ? "Charged to their card when each bill is made"
-                  : `On each bill's page within ${billing.termsDays} ${billing.termsDays === 1 ? "day" : "days"}, by card or bank`
-              }
+              {...(billing.payment === "automatic"
+                ? {
+                    value: "Charged to their card",
+                    line: "When each bill is made",
+                  }
+                : {
+                    value: `Within ${billing.termsDays} ${billing.termsDays === 1 ? "day" : "days"}`,
+                    line: "On each bill's page",
+                  })}
             />
           )}
           <Fact
@@ -288,7 +294,7 @@ function EditBilling({ client }: { client: OfficeClientView }) {
                     </Radio>
                     <Radio
                       value="on_page"
-                      description="They pay each bill on its page, by card or bank, by its due date."
+                      description="They pay each bill on its page, by card, by its due date."
                     >
                       On the bill's page
                     </Radio>

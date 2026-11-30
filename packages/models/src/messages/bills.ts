@@ -20,7 +20,7 @@ const cleansPaidBy = (how: BillPayment | "per_clean", forClient: boolean) =>
 const billPaidEs: Record<BillPayment, string> = {
   automatic: "que se hace el lunes siguiente y se cobra a su tarjeta",
   on_page:
-    "que se hace el lunes siguiente y usted paga en su página antes de la fecha de vencimiento",
+    "que se hace el lunes siguiente y usted paga en la página de la factura a más tardar el día en que vence",
 };
 
 export const bills = catalog({
@@ -38,9 +38,6 @@ export const bills = catalog({
     // for a sentence to end
     billNotPaid: (number: string) =>
       `We couldn't take payment for bill ${number}`,
-    // a bank payment on its way, as the Client is told, after a sentence
-    // that names it
-    BANK_CLEARING: "It usually takes a few working days to go through.",
     // the Client's last payment on a Bill's page, for a sentence to end,
     // as its page says it, and Payments' card when its line names the Bill:
     // `why` as whyNotPaid gives it (#534). No amount: a Bill is paid
@@ -53,7 +50,7 @@ export const bills = catalog({
     NOT_APPROVED: "Your payment wasn't approved, so nothing was taken.",
     // what to do once a payment on a Bill's page took nothing, true whichever
     // way they paid: the page's alert, and the server's refusal in its dialog
-    PAY_AGAIN: "Please try again, or use another card or bank account.",
+    PAY_AGAIN: "Please try again, or use another card.",
   },
   es: {
     ON_WEEKS_BILL: "va en su factura de esa semana",
@@ -65,10 +62,9 @@ export const bills = catalog({
         : `Las limpiezas de cada semana van en una sola factura, ${billPaidEs[how]}.`,
     billNotPaid: (number: string) =>
       `No pudimos cobrar el pago de la factura ${number}`,
-    BANK_CLEARING: "Normalmente tarda unos días hábiles en pasar.",
     payingFailed: (why: string | null) => `Su pago no pasó${because(why)}`,
     NOT_APPROVED: "Su pago no se aprobó, así que no se cobró nada.",
-    PAY_AGAIN: "Vuelva a intentarlo, o use otra tarjeta o cuenta bancaria.",
+    PAY_AGAIN: "Vuelva a intentarlo, o use otra tarjeta.",
   },
 });
 
@@ -110,12 +106,6 @@ export const paymentNotDone = {
   ...heldWhile(...GOING),
   page: cantWhile(...GOING)("cancel this bill or record a payment"),
 };
-
-// the Client's bank debit on it on its way (status processing), which takes
-// days; the page's alert says so in its own words (#534's UX review U14)
-export const bankPaymentOnWay = heldWhile(
-  "the client's bank payment is on its way",
-);
 
 // A Client paying a Bill on its page while their bank asks them to approve
 // it (#534), as Office Staff read it: nothing else that moves money on it

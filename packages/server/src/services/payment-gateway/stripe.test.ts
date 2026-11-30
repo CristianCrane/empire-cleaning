@@ -186,11 +186,11 @@ describe("Stripe's refusals", () => {
   });
 });
 
-// #241, finding 3: no test card does this off-session, so a bank debit's
-// PaymentIntent, as recorded processing, stands in for one; its payment
-// method unexpanded, it reads as the saved card an off-session Charge is to
+// #241, finding 3: no test card does this, so a bank debit's PaymentIntent,
+// recorded processing as only a bank debit is in test mode, stands in for a
+// card's
 describe("an off-session Charge still processing", () => {
-  test("isn't a decline: it's finishing by card, and says which payment to ask after", async () => {
+  test("isn't a decline: it's finishing, and says which payment to ask after", async () => {
     const { stripe, client } = gateway();
     const processing = recorded<{ id: string }>("processing-payment-intent");
     vi.spyOn(client.paymentIntents, "create").mockResolvedValue(
@@ -200,7 +200,6 @@ describe("an off-session Charge still processing", () => {
     expect(await charge(stripe)).toMatchObject({
       status: "finishing",
       ref: processing.id,
-      by: "card",
     });
   });
 });

@@ -2863,7 +2863,7 @@ describe("a Deposit their bank finishes from its first reply", () => {
   });
 });
 
-// "approved, and their bank finishing it" is kept as processing by card
+// "approved, and their bank finishing it" is kept as processing
 // (#534): a Deposit's is still the Client's pending one, which a second
 // press, the webhook and the Clock each read as it is, never as an
 // off-session Charge to look up, give back and ask again (#534's critical
@@ -2880,7 +2880,7 @@ describe("a Deposit their bank is finishing", () => {
     await payNow(client, quote).expect(200);
     // as the bank's reply, once approved, keeps it
     await db.execute(
-      sql`update charge_attempts set status = 'processing', processing_by = 'card' where kind = 'deposit' and status = 'approving'`,
+      sql`update charge_attempts set status = 'processing' where kind = 'deposit' and status = 'approving'`,
     );
     return { office, quote, client, ref: refOf(first.body) };
   };
@@ -3148,9 +3148,8 @@ describe("the Client's Deposit payment, as their pages read it", () => {
     ]);
   });
 
-  // the money's left their bank, so it's listed, pending, as a Bill's bank
-  // debit on its way is; once booked, it's the clean's Deposit, listed
-  // once (#534's UX review U3)
+  // the money's left their bank, so it's listed, pending; once booked,
+  // it's the clean's Deposit, listed once (#534's UX review U3)
   test("a Deposit their bank is finishing is in their payment history, pending, by its quote", async () => {
     await cleaners();
     const office = await signInAsOffice();

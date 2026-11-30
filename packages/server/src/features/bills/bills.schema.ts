@@ -1,7 +1,6 @@
 import {
   date,
   boolean,
-  check,
   index,
   integer,
   jsonb,
@@ -14,25 +13,19 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
 import { timestamps } from "../../db/timestamps.ts";
 import { accounts } from "../auth/auth.schema.ts";
 import { billPayment, clients } from "../clients/clients.schema.ts";
 import type { ReportedChange } from "../completion/completion.schema.ts";
 import { jobs } from "../jobs/jobs.schema.ts";
 
-// due until it's paid, or voided by Office Staff; processing while a bank
-// debit paying it clears. Unpaid is separate (unpaid_since): a due Bill whose
-// automatic Charge failed, or one paid on its page and not by its due date.
-export const billStatus = pgEnum("bill_status", [
-  "due",
-  "processing",
-  "paid",
-  "void",
-]);
+// due until it's paid, or voided by Office Staff. Unpaid is separate
+// (unpaid_since): a due Bill whose automatic Charge failed, or one paid on its
+// page and not by its due date.
+export const billStatus = pgEnum("bill_status", ["due", "paid", "void"]);
 
 // how a paid Bill was paid: its automatic Charge, by the Client on its page
-// (card or bank debit), a payment Office Staff recorded (a cheque, a bank
+// (by card), a payment Office Staff recorded (a cheque, a bank
 // transfer), or nothing to pay, as when it was a credit
 export const billPaidVia = pgEnum("bill_paid_via", [
   "charge",
@@ -82,11 +75,6 @@ export const bills = pgTable(
     // page, written with that reason and read only under it (#534's
     // critical review C14)
     refusedAt: timestamp("refused_at", { withTimezone: true }),
-    // since when, by the Clock, a bank debit the Client made on its page
-    // has been clearing: set while it's processing, which the check below
-    // holds, so its pages and payment history date it by this until it
-    // clears
-    clearingSince: timestamp("clearing_since", { withTimezone: true }),
     // when it went to the Client: once made, and charged if it's charged
     // automatically
     sentAt: timestamp("sent_at", { withTimezone: true }),
@@ -115,10 +103,6 @@ export const bills = pgTable(
     unique("bills_client_week").on(t.clientId, t.weekStart),
     index("bills_credit_from_idx").on(t.creditFromBillId),
     index("bills_unpaid_idx").on(t.unpaidSince),
-    check(
-      "bills_processing_since",
-      sql`${t.status} <> 'processing' OR ${t.clearingSince} IS NOT NULL`,
-    ),
   ],
 );
 

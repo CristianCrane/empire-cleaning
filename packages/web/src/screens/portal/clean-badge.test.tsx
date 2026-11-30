@@ -78,3 +78,22 @@ test("a Bill the Client's bank wants them to approve says so to each", async () 
   expect((await bill(true)).container.textContent).toBe("Needs approval");
   expect((await bill(false)).container.textContent).toBe("Client to approve");
 });
+
+// #562's critical review C2: the web and server deploy apart, so a Bill the
+// server still holds in a state this page doesn't know (a bank debit
+// clearing, which the migration's guard waits on) may reach it. It never
+// reads Paid, as that payment may yet fail
+test("a Bill in a state the page doesn't know isn't Paid", async () => {
+  const { container } = await render(
+    <BillStatusBadge
+      bill={{
+        status: "processing" as "due",
+        totalCents: 100,
+        unpaid: null,
+        paying: null,
+      }}
+      forClient
+    />,
+  );
+  expect(container.textContent).toBe("Payment pending");
+});

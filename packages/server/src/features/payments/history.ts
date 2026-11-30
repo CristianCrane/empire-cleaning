@@ -45,17 +45,15 @@ const howWords = catalog({
 });
 
 /**
- * Every payment between a Client and us, newest first, for their Payments
- * page: each Charge (a Job's Deposit, Balance and fees, a Service Plan's
- * Deposit, a Bill) and each refund from one. A Bill being paid by bank debit
- * shows while it clears, and one Office Staff recorded as paid another way
- * shows when it was paid. A Quote's Deposit taken, but given back as
+ * Every payment between a Client and us, newest first, for their Payments page:
+ * each Charge (a Job's Deposit, Balance and fees, a Service Plan's Deposit, a
+ * Bill) and each refund from one. A Bill Office Staff recorded as paid another
+ * way shows when it was paid. A Quote's Deposit taken, but given back as
  * nothing could be booked, has no Charge, as it was for no Job or plan: it
- * shows by its Quote, taken and given back (#534's UX design, Screen 4);
- * and so does one their bank is still finishing, pending, as a Bill's bank
- * debit does, as the money's left their bank (#534's UX review U3). A
- * Charge that failed moved no money, so it isn't here: what's owed is on
- * the page above it.
+ * shows by its Quote, taken and given back (#534's UX design, Screen 4); and so
+ * does one their bank is still finishing, pending, as the money's left their
+ * bank (#534's UX review U3). A Charge that failed moved no money, so it isn't
+ * here: what's owed is on the page above it.
  */
 export const paymentHistoryFor = async (
   clientId: string,
@@ -303,25 +301,20 @@ export const paymentHistoryFor = async (
       clearing: true,
       item: null,
     })),
-    // what hasn't a Charge (yet): a bank debit clearing, or paid another way
+    // what hasn't a Charge: paid another way
     ...ownBills
-      .filter(
-        (b) =>
-          b.status === "processing" ||
-          (b.status === "paid" && b.paidVia === "outside"),
-      )
+      .filter((b) => b.status === "paid" && b.paidVia === "outside")
       .map((b) => ({
         id: b.id,
-        // paid, or processing, which always has clearing_since (the
-        // bills table's check)
-        at: (b.paidAt ?? b.clearingSince)!.toISOString(),
+        // paid, which always sets paid_at
+        at: b.paidAt!.toISOString(),
         kind: "bill" as const,
         amountCents: b.totalCents,
         job: null,
         servicePlanId: null,
         bill: billOf(b.id),
         quote: null,
-        clearing: b.status === "processing",
+        clearing: false,
         item: null,
       })),
   ];

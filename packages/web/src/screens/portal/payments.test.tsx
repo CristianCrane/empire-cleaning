@@ -101,9 +101,7 @@ describe("what a Client owes now", () => {
     expect(moneyNow(data())).toEqual({
       owed: null,
       paying: "Visa ending 4242",
-      clearing: [],
       news: [],
-      cardsBill: null,
     });
   });
 
@@ -223,48 +221,6 @@ describe("what a Client owes now", () => {
     expect(
       moneyNow(data({ bills: [bill({ payment: "automatic" })] })).owed,
     ).toBeNull();
-  });
-
-  // #534's UX review U10
-  test("a bank debit on its way is pending, asking nothing, and said", () => {
-    const debit = bill({ status: "processing" });
-
-    expect(moneyNow(data({ bills: [debit] }))).toMatchObject({
-      owed: {
-        cents: 125350,
-        asks: false,
-        late: false,
-        line: "Bill EC-000041",
-        why: null,
-        action: { label: "See the bill" },
-      },
-      clearing: [debit],
-      // the card names it, so what's said under it needn't (U16)
-      cardsBill: "bill",
-    });
-  });
-
-  // #534's change review F25
-  test("a bank debit on its way under a card about two Bills: the card names neither alone", () => {
-    const debit = bill({ status: "processing" });
-    const waiting = bill({
-      id: "waiting",
-      number: "EC-000040",
-      payment: "automatic",
-      unpaid: { since: "", kind: "waiting", why: null },
-    });
-
-    expect(moneyNow(data({ bills: [waiting, debit] }))).toMatchObject({
-      owed: { asks: false, line: "Bill EC-000040, and 1 more" },
-      clearing: [debit],
-      cardsBill: null,
-    });
-    // and a Bill due under it, asking to be paid, is the card's alone
-    expect(
-      moneyNow(
-        data({ bills: [bill({ id: "due", number: "EC-000042" }), debit] }),
-      ).cardsBill,
-    ).toBe("due");
   });
 
   // #534's UX review U11
@@ -557,7 +513,6 @@ describe("a quote's Deposit going through", () => {
         action: { label: "See your quote", href: quoteHref },
       },
       news: [],
-      cardsBill: null,
     });
     expect(owedAnswer(data({ quotes: [going()] })).hero).toMatchObject({
       label: "Payment pending",
@@ -593,28 +548,13 @@ describe("a quote's Deposit going through", () => {
     ).toMatchObject({ owed: null, news: [] });
   });
 
-  test("two, or one beside a Bill's payment pending, are one calm card, the Deposit, newest, leading", () => {
+  test("two are one calm card, the Deposit, newest, leading", () => {
     const other = going({ id: "other", payingServiceName: "Deep Clean" });
     expect(moneyNow(data({ quotes: [going(), other] })).owed).toMatchObject({
       cents: 9744,
       line: "Deposit for Standard Clean, and 1 more",
       action: { href: quoteHref },
     });
-
-    const debit = bill({ status: "processing" });
-    expect(moneyNow(data({ bills: [debit], quotes: [going()] }))).toMatchObject(
-      {
-        owed: {
-          cents: 4872 + 125350,
-          asks: false,
-          line: "Deposit for Standard Clean, and 1 more",
-          action: { label: "See your quote", href: quoteHref },
-        },
-        clearing: [debit],
-        // so the bank debit's notice names its Bill
-        cardsBill: null,
-      },
-    );
   });
 
   test("under a card that asks, it's News, in Home's words", () => {

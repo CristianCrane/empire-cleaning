@@ -52,7 +52,6 @@ export {
 } from "./deposits.ts";
 export {
   paymentNotDone,
-  bankPaymentOnWay,
   clientPayingBill,
   cleansPaidForOffice,
   ON_THAT_WEEKS_BILL,

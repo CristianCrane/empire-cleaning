@@ -6,7 +6,6 @@ import type {
   BillSummary,
   BillView,
   ClientBillingSaved,
-  ClientPayment,
   OfficeClientView,
   CompletionInput,
   NeedsAttentionItem,
@@ -376,105 +375,6 @@ describe("making Bills", () => {
     expect(testPayments().refunds).toEqual([]);
   });
 
-  test("a bank debit on its way is in the Client's history from when they paid, by the server's Clock", async () => {
-    const { clientId, office } = await billedJob({ payment: "on_page" });
-    testClock().set(NEXT_MONDAY);
-    await makeDueBills();
-    const [{ id }] = (await billsOf(office, clientId)) as [BillSummary];
-    const client = await signIn(casey.email);
-    const paid = (
-      await client
-        .post(`/api/bills/mine/${id}/payment`)
-        .send({ token: testPayments().bankToken() })
-        .expect(200)
-    ).body as BillPayOutcome;
-    expect(paid).toMatchObject({
-      status: "done",
-      bill: { status: "processing", payable: false },
-    });
-    testClock().advance({ hours: 2 });
-
-    const history = (await client.get("/api/payments/mine").expect(200))
-      .body as ClientPayment[];
-
-    expect(history.find((p) => p.bill?.id === id)).toMatchObject({
-      clearing: true,
-      at: NEXT_MONDAY.toISOString(),
-    });
-  });
-
-  test("a bank debit is processing until it clears, or due again if it fails, which the Client is told", async () => {
-    const { office, clientId } = await billedJob({ payment: "on_page" });
-    testClock().set(NEXT_MONDAY);
-    await makeDueBills();
-    const [{ id }] = (await billsOf(office, clientId)) as [BillSummary];
-    const client = await signIn(casey.email);
-    const pay = (token: string) =>
-      client.post(`/api/bills/mine/${id}/payment`).send({ token });
-
-    await pay(testPayments().bankToken()).expect(200);
-    expect((await billOf(office, id)).status).toBe("processing");
-    // it can't be voided, or paid again, meanwhile, in the words its
-    // page's greyed Cancel bill gives (#534's UX review U14)
-    expect(await billOf(office, id)).toMatchObject({
-      canCancelOrRecord: false,
-    });
-    expect(
-      (
-        await office
-          .post(`/api/bills/${id}/void`)
-          .send({ reason: "x" })
-          .expect(409)
-      ).body.message,
-    ).toBe(
-      "You can't cancel this bill while the client's bank payment is on its way.",
-    );
-    expect(
-      (await pay(testPayments().paymentToken()).expect(409)).body.message,
-    ).toBe("Your bank payment for this bill is on its way.");
-
-    // days later, there wasn't enough in the account
-    testClock().advance({ days: 3 });
-    const first = testPayments().lastBankDebit();
-    testPayments().clearBankDebit(first, false);
-    await webhook({
-      kind: "bill_payment_failed",
-      ref: first,
-      reference: id,
-    }).expect(200);
-    expect(await billOf(office, id)).toMatchObject({
-      status: "due",
-      payable: true,
-      canCancelOrRecord: true,
-      paying: {
-        status: "failed",
-        at: testClock().now().toISOString(),
-        why: "there wasn't enough money in the account",
-      },
-    });
-    const told = testEmail().lastTo(BILLING_EMAIL);
-    expect(told.subject).toBe(
-      "Your payment for bill EC-000001 didn't go through",
-    );
-    expect(told.text).toContain(
-      "didn't go through (there wasn't enough money in the account). Please try again on its page, or use another card or bank account.",
-    );
-
-    await pay(testPayments().bankToken()).expect(200);
-    const second = testPayments().lastBankDebit();
-    testPayments().clearBankDebit(second);
-    await webhook({
-      kind: "bill_payment_succeeded",
-      ref: second,
-      reference: id,
-    }).expect(200);
-    expect(await billOf(office, id)).toMatchObject({
-      status: "paid",
-      paidVia: "page",
-      paying: null,
-    });
-  });
-
   // #241, finding 2: a webhook names the Bill, but only the payments the
   // Client made on it count
   test("a webhook naming a Bill settles only the payments made on it", async () => {
@@ -515,7 +415,7 @@ describe("making Bills", () => {
       .send({ token: testPayments().paymentToken() })
       .expect(409);
     expect(refused.body.message).toBe(
-      "Your payment didn't go through (the card has expired), so nothing was taken. Please try again, or use another card or bank account.",
+      "Your payment didn't go through (the card has expired), so nothing was taken. Please try again, or use another card.",
     );
     expect(await billOf(office, id)).toMatchObject({
       status: "due",
@@ -674,7 +574,7 @@ describe("a Bill payment the Client's bank asks them to approve", () => {
     // of kind "approve", for the page to offer it again
     expect((await finish(false).expect(409)).body).toEqual({
       message:
-        "Your payment wasn't approved, so nothing was taken. Please try again, or use another card or bank account.",
+        "Your payment wasn't approved, so nothing was taken. Please try again, or use another card.",
       kind: "approve",
     });
     const notApproved = { status: "notApproved" };
@@ -771,8 +671,8 @@ describe("a Bill payment the Client's bank asks them to approve", () => {
 // a payment on a Bill's page whose end isn't known yet: going through,
 // with nothing to do but wait, then settled by the Clock
 describe("a Bill payment going through", () => {
-  // #534's critical review C6: a card isn't a bank debit, which takes days
-  test("by a card its bank finishes is pending, not a bank payment on its way", async () => {
+  // #534's critical review C6
+  test("by a card its bank finishes is pending, then paid once", async () => {
     const { office, clientId } = await billedJob({ payment: "on_page" });
     testClock().set(NEXT_MONDAY);
     await makeDueBills();
@@ -793,7 +693,6 @@ describe("a Bill payment going through", () => {
       status: "done",
       bill: {
         status: "due",
-        clearingSince: null,
         payable: false,
         unpaid: { kind: "waiting", since: NEXT_MONDAY.toISOString() },
         paying: null,
@@ -916,87 +815,12 @@ describe("a Bill payment going through", () => {
       payable: true,
       paying: { status: "failed" },
     });
-    expect(testEmail().lastTo(BILLING_EMAIL).subject).toBe(
+    const told = testEmail().lastTo(BILLING_EMAIL);
+    expect(told.subject).toBe(
       "Your payment for bill EC-000001 didn't go through",
     );
-  });
-
-  // critical review C4: a bank debit on an automatic Bill whose card was
-  // declined fails; the Clock doesn't try the declined card again
-  test("a failed bank debit on a Bill whose card was declined doesn't charge that card again", async () => {
-    const { office, clientId } = await billedJob();
-    testPayments().failCharges();
-    testClock().set(NEXT_MONDAY);
-    await makeDueBills();
-    testPayments().failCharges(null);
-    const [{ id }] = (await billsOf(office, clientId)) as [BillSummary];
-    const client = await signIn(casey.email);
-    await client
-      .post(`/api/bills/mine/${id}/payment`)
-      .send({ token: testPayments().bankToken() })
-      .expect(200);
-    expect((await billOf(office, id)).status).toBe("processing");
-
-    testPayments().clearBankDebit(testPayments().lastBankDebit(), false);
-    const asked = testPayments().paymentAttempts.length;
-    testClock().advance({ hours: 1 });
-    await settleOpenPayments();
-    await settleOpenPayments();
-
-    expect(testPayments().paymentAttempts).toHaveLength(asked);
-    expect(await billOf(office, id)).toMatchObject({
-      status: "due",
-      // Unpaid again, for the card declined
-      unpaid: { kind: "declined" },
-      paying: { status: "failed" },
-    });
-  });
-
-  // #534's critical review C7: the attempt's end is written apart from the
-  // Bill's, so a run that fails between them leaves the Bill processing
-  // with its debit ended, for the next run to settle
-  test("a failed bank debit is told the Client though the run that found it failed", async () => {
-    const { office, clientId } = await billedJob({ payment: "on_page" });
-    testClock().set(NEXT_MONDAY);
-    await makeDueBills();
-    const [{ id }] = (await billsOf(office, clientId)) as [BillSummary];
-    const client = await signIn(casey.email);
-    await client
-      .post(`/api/bills/mine/${id}/payment`)
-      .send({ token: testPayments().bankToken() })
-      .expect(200);
-    testPayments().clearBankDebit(testPayments().lastBankDebit(), false);
-    testClock().advance({ days: 3 });
-
-    // the first run's write of the Bill fails, once (a sequence, as it
-    // isn't rolled back with it)
-    await db.execute(sql`create sequence c7_runs`);
-    await db.execute(sql`
-      create function c7_fail_once() returns trigger language plpgsql as $$
-      begin
-        if nextval('c7_runs') = 1 then raise exception 'the run failed'; end if;
-        return new;
-      end $$`);
-    await db.execute(sql`
-      create trigger c7_fail_once before update on bills for each row
-      when (old.status = 'processing' and new.status = 'due')
-      execute function c7_fail_once()`);
-    try {
-      await settleOpenPayments().catch(() => undefined);
-      expect((await billOf(office, id)).status).toBe("processing");
-      await settleOpenPayments();
-    } finally {
-      await db.execute(sql`drop trigger c7_fail_once on bills`);
-      await db.execute(sql`drop function c7_fail_once`);
-      await db.execute(sql`drop sequence c7_runs`);
-    }
-
-    expect(await billOf(office, id)).toMatchObject({
-      status: "due",
-      paying: { status: "failed" },
-    });
-    expect(testEmail().lastTo(BILLING_EMAIL).subject).toBe(
-      "Your payment for bill EC-000001 didn't go through",
+    expect(told.text).toContain(
+      "Please try again on its page, or use another card.",
     );
   });
 });
@@ -1866,7 +1690,7 @@ describe("reminders and late Bills", () => {
     const theirs = testEmail().lastTo(BILLING_EMAIL);
     expect(theirs.subject).toBe("La factura EC-000001 está vencida");
     expect(theirs.html).toMatch(/<html[^>]* lang="es"/);
-    expect(theirs.text).toContain("vencía el lunes, 26 de enero");
+    expect(theirs.text).toContain("venció el lunes, 26 de enero");
     const ours = testEmail().lastTo("office@example.com");
     expect(ours.subject).toBe("Bill EC-000001 is overdue");
     expect(ours.html).toMatch(/<html[^>]* lang="en"/);
@@ -1956,27 +1780,6 @@ describe("reminders and late Bills", () => {
           .body as OfficeServicePlan
       ).unpaidBills,
     ).toHaveLength(1);
-    expect(testEmail().lastTo(BILLING_EMAIL).text).toContain(
-      "Until it's paid, we won't book more cleans on your plan.",
-    );
-
-    // a bank debit on its way lifts On Hold; failing, it holds again
-    const agent = await signIn(casey.email);
-    await agent
-      .post(`/api/bills/mine/${id}/payment`)
-      .send({ token: testPayments().bankToken() })
-      .expect(200);
-    const debit = testPayments().lastBankDebit();
-    expect(await planStatus()).toBe("active");
-    testClock().set(at("2026-02-02"));
-    expect(await chaseBills()).toBe(0);
-    testPayments().clearBankDebit(debit, false);
-    await webhook({
-      kind: "bill_payment_failed",
-      ref: debit,
-      reference: id,
-    }).expect(200);
-    expect(await planStatus()).toBe("on_hold");
     expect(testEmail().lastTo(BILLING_EMAIL).text).toContain(
       "Until it's paid, we won't book more cleans on your plan.",
     );
@@ -2754,8 +2557,7 @@ describe("a weekly Client's retry and next Bill", () => {
   });
 
   // a saved card declined again says so in a card's words, as Your card
-  // and a clean's page say it: no bank account to use instead was tried
-  // (#508's review F27)
+  // and a clean's page say it (#508's review F27)
   test("a saved card declined again says what to do with the card", async () => {
     const { id } = await declinedBill();
     const client = await signIn(casey.email);
@@ -2866,27 +2668,5 @@ describe("a weekly Client's retry and next Bill", () => {
     const [bill] = await billsOf(office, found.id);
     expect(bill).toMatchObject({ weekStart: "2026-01-12" });
     expect((await billOf(office, bill!.id)).lines[0]!.jobId).toBe(job.id);
-  });
-
-  // a declined automatic Bill the Client is paying by bank on its page
-  // reads, to the Client, as still Unpaid and declined, but no longer due:
-  // Your card leaves it out (its page's own refusal to take it twice is
-  // tested above, "…bank debit is processing…")
-  test("a Bill whose bank payment is on its way isn't one Your card offers to retry", async () => {
-    const { id } = await declinedBill();
-    const client = await signIn(casey.email);
-    await client
-      .post(`/api/bills/mine/${id}/payment`)
-      .send({ token: testPayments().bankToken() })
-      .expect(200);
-
-    const mine = (await client.get("/api/bills/mine").expect(200))
-      .body as BillSummary[];
-    expect(mine.find((b) => b.id === id)).toMatchObject({
-      status: "processing",
-      payment: "automatic",
-      unpaid: { kind: "declined" },
-      paying: null,
-    });
   });
 });

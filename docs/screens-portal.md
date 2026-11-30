@@ -44,4 +44,4 @@ Their files are in `packages/web/src/screens/portal/`.
 
 ## Client portal > Bill
 
-`/portal/bills/$billId` (`PortalBill.tsx`), Record: printing and paying it. Keeps: one card, read like an invoice (#157); "Paid on this page" only for a card or account typed there, as a printed Bill is their record, else "Charged to your card"; a refused saved card offered a card's fix only (#508).
+`/portal/bills/$billId` (`PortalBill.tsx`), Record: printing and paying it. Keeps: one invoice-like card (#157); How it's paid says how, any way, the line under the total when; printed, its page by number (the path takes one) or "Online", and its Client (#562); a refused saved card offered a card's fix only (#508).

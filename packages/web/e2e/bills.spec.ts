@@ -11,7 +11,6 @@ import {
   emailsTo,
   expect,
   failCharges,
-  payBillsBy,
   requestQuoteAsGuest,
   requestQuoteForPremises,
   signUp,
@@ -79,9 +78,8 @@ test(
 
     await expect(dialog).toBeHidden();
     await expect(billing).toContainText("Weekly, from the week of Mon, Jan 5");
-    await expect(billing).toContainText(
-      "On each bill's page within 7 days, by card or bank",
-    );
+    await expect(billing).toContainText("Within 7 days");
+    await expect(billing).toContainText("On each bill's page");
     await expect(billing).toContainText("accounts@acme.example.com");
   },
 );
@@ -165,9 +163,10 @@ test(
 
     await expect(dialog).toBeHidden();
     await expect(titleBadge(page, "Paid")).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "Bill details" }),
-    ).toContainText("Cheque 1042");
+    // when under its total, how as its How it's paid fact (U5)
+    const details = page.getByRole("region", { name: "Bill details" });
+    await expect(details).toContainText(/Paid \w{3}, \w{3} \d+/);
+    await expect(details).toContainText("Cheque 1042");
     await expectNoPageAction(page, "Record a payment");
     expect((await emailsTo(casey.email)).at(-1)!.subject).toBe(
       "Your receipt for bill EC-000001",
@@ -249,14 +248,17 @@ test(
     await expectNextStep(page, "Pay this bill");
     // the fake's form, in the part a card goes in
     const { form, pay } = await payThisBill(page);
-    await expect(form).toContainText("Test payments: no card or bank account");
+    await expect(form).toContainText(
+      "Test payments: no card is needed. Paying uses a test card ending 4242.",
+    );
     await pay.click();
 
     await expect(page.getByText("Thank you, your bill is paid")).toBeVisible();
     await expect(titleBadge(page, "Paid")).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "Bill details" }),
-    ).toContainText("Paid on this page");
+    // when, under its total; where, as how it's paid, no longer "by card"
+    const paid = page.getByRole("region", { name: "Bill details" });
+    await expect(paid).toContainText("Paid Mon, Jan 12");
+    await expect(paid.getByText("On this page", { exact: true })).toBeVisible();
     await expectNoPageAction(page, "Pay this bill");
 
     // their Payments show it paid, and owe nothing
@@ -347,48 +349,6 @@ test("a Bill's dialog opened before its card payment started says why it can't b
   ).toHaveValue("Sent in error");
 });
 
-test("a Bill paid from a bank account is processing until it clears", async ({
-  page,
-}) => {
-  const { billId } = await billed({ payment: "on_page" });
-  await payBillsBy("bank");
-  await signedInAs(page, casey.email);
-  await page.goto(`/portal/bills/${billId}`);
-  await (await payThisBill(page)).pay.click();
-
-  // one word for the wait, since when, and what it is and how long it takes
-  // (#534's UX review U1-U3)
-  await expect(titleBadge(page, "Payment pending")).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Bill details" }),
-  ).toContainText("Payment started Mon, Jan 12");
-  // paid from their bank now, not on the page (UX review U17)
-  await expect(
-    page.getByRole("region", { name: "Bill details" }),
-  ).toContainText("From your bank account");
-  await expect(
-    page
-      .getByRole("main")
-      .getByText(
-        "Your bank payment is on its way. It usually takes a few working days to go through. We'll email you once it has.",
-        { exact: true },
-      ),
-  ).toBeVisible();
-  await expectNoPageAction(page, "Pay this bill");
-
-  // Payments' card names the Bill and its amount, so its alert needn't
-  // (UX review U16)
-  await page.goto("/portal/payments");
-  await expect(
-    page
-      .getByRole("main")
-      .getByText(
-        "Your bank payment is on its way. It usually takes a few working days to go through.",
-        { exact: true },
-      ),
-  ).toBeVisible();
-});
-
 // a payment on a Bill's page that took nothing, seen in the dialog (#534):
 // the dialog says why and what to do; once it's closed, the Bill's page
 // says it too, before its due date, as do their Payments and the Office's
@@ -405,7 +365,7 @@ test("a Client's payment on a Bill's page that didn't go through says why, there
   await pay.click();
   await expect(
     form.getByText(
-      "Your payment didn't go through (there wasn't enough money in the account), so nothing was taken. Please try again, or use another card or bank account.",
+      "Your payment didn't go through (there wasn't enough money in the account), so nothing was taken. Please try again, or use another card.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -416,7 +376,7 @@ test("a Client's payment on a Bill's page that didn't go through says why, there
     page
       .getByRole("main")
       .getByText(
-        "Your payment didn't go through (there wasn't enough money in the account). Please try again, or use another card or bank account.",
+        "Your payment didn't go through (there wasn't enough money in the account). Please try again, or use another card.",
         { exact: true },
       ),
   ).toBeVisible();
@@ -474,7 +434,7 @@ test("a Client's payment their bank asks them to approve: refused, left waiting 
   await pay.click();
   await expect(
     form.getByText(
-      "Your payment wasn't approved, so nothing was taken. Please try again, or use another card or bank account.",
+      "Your payment wasn't approved, so nothing was taken. Please try again, or use another card.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -485,7 +445,7 @@ test("a Client's payment their bank asks them to approve: refused, left waiting 
     page
       .getByRole("main")
       .getByText(
-        "Your payment wasn't approved, so nothing was taken. Please try again, or use another card or bank account.",
+        "Your payment wasn't approved, so nothing was taken. Please try again, or use another card.",
         { exact: true },
       ),
   ).toBeVisible();
@@ -529,7 +489,7 @@ test("a Client's payment their bank asks them to approve: refused, left waiting 
     page
       .getByRole("main")
       .getByText(
-        "Your payment wasn't approved, so nothing was taken. Please try again, or use another card or bank account.",
+        "Your payment wasn't approved, so nothing was taken. Please try again, or use another card.",
         { exact: true },
       ),
   ).toBeVisible();
@@ -712,7 +672,7 @@ test("a Bill whose Charge failed is under Needs attention, holds the plan, and p
   await expectNextStep(page, "Record a payment");
   await expect(
     page.getByRole("region", { name: "Bill details" }),
-  ).not.toContainText("Charged to their card");
+  ).not.toContainText(/Paid \w{3}, /);
 
   await page.goto(`/office/service-plans/${planId}`);
   const hold = page.getByRole("status").filter({ hasText: "Paused." });
@@ -806,8 +766,11 @@ test("a Bill Your card's retry paid reads charged to the card", async ({
   await expect(page.getByText(/^Paid\. We took /)).toBeVisible();
   await page.goto(`/portal/bills/${billId}`);
   await expect(titleBadge(page, "Paid")).toBeVisible();
-  // charged to their card, not paid "on this page" (#508's UX review U16)
-  await expect(page.getByText(/^Charged to your card, /)).toBeVisible();
+  // when, under the total, and from their card, not "on this page"
+  // (#508's UX review U16)
+  await expect(page.getByText(/^Paid \w{3}, \w{3} \d+$/)).toBeVisible();
+  await expect(page.getByText("From your card, automatically")).toBeVisible();
+  await expect(page.getByText("On this page")).toHaveCount(0);
 });
 
 // one that fails again keeps the alert, which says it was tried and why,
@@ -1048,6 +1011,21 @@ test(
         .getByRole("button", { name: /^(Pay this bill|Print)$/ })
         .filter({ visible: true }),
     ).toHaveCount(0);
+    // on paper, whom it bills, and where it's paid: "this page" is the
+    // sheet in hand, given as its page by its number, not its own long
+    // address (#562's UX review U1, U2, U6)
+    await expect(page.getByText(/^Billed to .*Casey Client/)).toBeVisible();
+    const details = page.getByRole("region", { name: "Bill details" });
+    await expect(details.getByText("Pay online, by card")).toBeVisible();
+    await expect(
+      details.getByText(/^\S+\/portal\/bills\/EC-000001$/),
+    ).toBeVisible();
+    await expect(details.getByText("On this page, by card")).toBeHidden();
+
+    // and that address, typed as it's read, leads to the Bill's page
+    await page.goto("/portal/bills/ec-000001");
+    await expect(page).toHaveURL(`/portal/bills/${billId}`);
+    await expect(heading(page)).toHaveText("Bill EC-000001");
   },
 );
 

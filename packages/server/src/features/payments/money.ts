@@ -119,14 +119,11 @@ export const waitOf = (attempt: Pick<ChargeAttempt, "status" | "askedAt">) => ({
 });
 
 // An attempt approvalOf reads: made with the Client there, and waiting on
-// their bank, or approved and their card's bank finishing it. A bank debit
-// on its way, or a Charge processing, chargeOutcome reads till it ends
-const readByApproval = (
-  attempt: Pick<ChargeAttempt, "status" | "processingBy" | "request">,
-) =>
+// their bank, or approved and their card's bank finishing it. A Charge
+// processing, made without them, chargeOutcome reads till it ends
+const readByApproval = (attempt: Pick<ChargeAttempt, "status" | "request">) =>
   attempt.status === "approving" ||
   (attempt.status === "processing" &&
-    attempt.processingBy === "card" &&
     (attempt.request as Asked).call !== "charge");
 
 // why a payment made with the Client there wasn't taken, when it's because
@@ -182,8 +179,8 @@ const savedCardOf = (asked: Asked) => {
   }
 };
 
-// whether a payment asked for was with a card or bank account typed in on
-// its page, not their saved card: only that reads "Paid on this page"; one
+// whether a payment asked for was with a card typed in on its page, not
+// their saved card: only that reads as paid on its page; one
 // with their saved card is charged to it, wherever they pressed (#508's UX
 // review U16)
 export const typedIn = (request: unknown) =>
@@ -230,12 +227,7 @@ const update = async (
   set: Partial<
     Pick<
       ChargeAttempt,
-      | "status"
-      | "gatewayRef"
-      | "reason"
-      | "sentAt"
-      | "givenBackAt"
-      | "processingBy"
+      "status" | "gatewayRef" | "reason" | "sentAt" | "givenBackAt"
     >
   >,
 ) => {
@@ -270,15 +262,11 @@ const keep = async (
       await update(attempt, { status: "approving", gatewayRef: said.ref });
       return said;
     // not taken yet, nor declined, and too far on to call off: a card
-    // whose bank finishes it, or a bank debit, which clears or fails days
-    // later (readByApproval says which reads it till it ends). A Deposit's
-    // is the Client's, with nothing to approve (#534's F21)
+    // whose bank finishes it (readByApproval says which reads it till it
+    // ends). A Deposit's is the Client's, with nothing to approve (#534's
+    // F21)
     case "finishing":
-      await update(attempt, {
-        status: "processing",
-        gatewayRef: said.ref,
-        processingBy: said.by,
-      });
+      await update(attempt, { status: "processing", gatewayRef: said.ref });
       return said;
     // one the Client's bank wants them to approve keeps the payment it
     // left open (toApprove)
@@ -589,7 +577,7 @@ export const approvalOf = async (
     // Bill till it ends, saying so (payingOf, paymentOn)
     case "finishing":
       if (attempt?.status === "approving") {
-        await update(attempt, { status: "processing", processingBy: said.by });
+        await update(attempt, { status: "processing" });
       }
       return { status: "finishing" };
     case "taken":
@@ -721,7 +709,7 @@ export const recordTakenEarlier = async (
 };
 
 // what's charged: a Client's saved Payment Method; or, on a Bill's page,
-// the card or bank account they just entered (`token`)
+// the card they just entered (`token`)
 export type PaySource = PaymentMethodRow | { token: string };
 
 // a payment on a Job's or Bill's page whose bank wants the Client to
@@ -768,7 +756,7 @@ const toApprove = async (
 
 // what's asked of the provider for `paying`: a saved card charged without
 // the Client there, or with them on the Job's or Bill's page, or a card
-// or bank account they entered on a Bill's page
+// they entered on a Bill's page
 const askFor = async (
   tx: Tx,
   chargeFor: ChargeFor,
@@ -813,7 +801,7 @@ const askFor = async (
  * owed. An earlier one waiting on the Client's bank is called off as
  * `callOff` says, or else waits (approving). Never throws for money that
  * couldn't be taken: no Payment Method saved, a decline, the provider
- * unreachable (or an earlier try still unknown), or a bank debit processing
+ * unreachable (or an earlier try still unknown), or a card still processing
  * each come back as why, for the caller to make what it charged for Unpaid.
  * A saved card is charged without the Client there, unless `withClient`:
  * they're paying on the Job's or Bill's page, there for their bank to ask

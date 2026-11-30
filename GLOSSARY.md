@@ -216,10 +216,10 @@ _Spanish_: trabajo disponible; in a Job's crew, Falta ("1 de 2 confirmados, falt
 ## Payment
 
 **Payment Method**:
-A Client's saved means of payment: a card, or a bank account where one can pay.
+A Client's saved means of payment, always a card (ADR-0008).
 _Avoid_: Card, billing details
-_On screen_: card; card or bank where a bank account can pay too
-_Spanish_: tarjeta; tarjeta o banco where a bank account can pay too
+_On screen_: card
+_Spanish_: tarjeta
 
 **Deposit**:
 A partial payment taken when a Quote is accepted, before anything is booked; it counts towards a Job's price, and a Service Plan holds one for its whole life (ADR-0001, ADR-0013).

@@ -144,16 +144,16 @@ const words = catalog({
     charged: (total: string, card: string) =>
       `Here's your bill for the week. We've charged ${total} to your ${card}.`,
     due: (total: string, by: string) =>
-      `Here's your bill for the week: ${total}, due by ${by}. You can pay it by card or bank transfer on its page.`,
+      `Here's your bill for the week: ${total}, due by ${by}. You can pay it by card on its page.`,
     dueOnSubject: (number: string, by: string) => `Bill ${number} is due ${by}`,
     remindDueOn: (number: string, total: string, by: string) =>
-      `A reminder that bill ${number}, ${total}, is due by ${by}. You can pay it by card or bank transfer on its page.`,
+      `A reminder that bill ${number}, ${total}, is due by ${by}. You can pay it by card on its page.`,
     dueTodaySubject: (number: string) => `Bill ${number} is due today`,
     remindDueToday: (number: string, total: string) =>
-      `A reminder that bill ${number}, ${total}, is due today. You can pay it by card or bank transfer on its page.`,
+      `A reminder that bill ${number}, ${total}, is due today. You can pay it by card on its page.`,
     overdueSubject: (number: string) => `Bill ${number} is overdue`,
     overdue: (number: string, total: string, by: string) =>
-      `Bill ${number}, ${total}, was due by ${by} and hasn't been paid yet. Please pay it on its page, by card or bank transfer.`,
+      `Bill ${number}, ${total}, was due by ${by} and hasn't been paid yet. Please pay it by card on its page.`,
     received: (total: string, number: string) =>
       `We've received your payment of ${total} for bill ${number}. Thank you.`,
     paid: (number: string, total: string) =>
@@ -168,7 +168,7 @@ const words = catalog({
     notThroughSubject: (number: string) =>
       `Your payment for bill ${number} didn't go through`,
     notThrough: (total: string, number: string, because: string) =>
-      `Your payment of ${total} for bill ${number} didn't go through${because}. Please try again on its page, or use another card or bank account.`,
+      `Your payment of ${total} for bill ${number} didn't go through${because}. Please try again on its page, or use another card.`,
     INSTEAD: "Here's what we've done about each clean on it instead:",
     PAUSES_IF_LATE:
       "If it isn't paid by then, your cleaning plan is paused until it is.",
@@ -217,7 +217,7 @@ const words = catalog({
     forBill: (total: string, number: string) =>
       `${total} de la factura ${number}`,
     payOnPage: (retry: string) =>
-      `Por favor, ${retry}, o páguela en su página.`,
+      `Por favor, ${retry}, o páguela en la página de la factura.`,
     approveSubject: (number: string) =>
       `Por favor, apruebe su pago de la factura ${number}`,
     creditSubject: (number: string) => `Su factura ${number}: un crédito`,
@@ -229,17 +229,17 @@ const words = catalog({
     charged: (total: string, card: string) =>
       `Esta es su factura de la semana. Cobramos ${total} a su ${card}.`,
     due: (total: string, by: string) =>
-      `Esta es su factura de la semana: ${total}, a pagar antes del ${by}. Puede pagarla con tarjeta o transferencia bancaria en su página.`,
+      `Esta es su factura de la semana: ${total}, que vence el ${by}. Puede pagarla con tarjeta en la página de la factura.`,
     dueOnSubject: (number: string, by: string) =>
       `La factura ${number} vence el ${by}`,
     remindDueOn: (number: string, total: string, by: string) =>
-      `Le recordamos que la factura ${number}, de ${total}, vence el ${by}. Puede pagarla con tarjeta o transferencia bancaria en su página.`,
+      `Le recordamos que la factura ${number}, de ${total}, vence el ${by}. Puede pagarla con tarjeta en la página de la factura.`,
     dueTodaySubject: (number: string) => `La factura ${number} vence hoy`,
     remindDueToday: (number: string, total: string) =>
-      `Le recordamos que la factura ${number}, de ${total}, vence hoy. Puede pagarla con tarjeta o transferencia bancaria en su página.`,
+      `Le recordamos que la factura ${number}, de ${total}, vence hoy. Puede pagarla con tarjeta en la página de la factura.`,
     overdueSubject: (number: string) => `La factura ${number} está vencida`,
     overdue: (number: string, total: string, by: string) =>
-      `La factura ${number}, de ${total}, vencía el ${by} y todavía no se ha pagado. Por favor, páguela en su página, con tarjeta o transferencia bancaria.`,
+      `La factura ${number}, de ${total}, venció el ${by} y todavía no se ha pagado. Por favor, páguela con tarjeta en la página de la factura.`,
     received: (total: string, number: string) =>
       `Recibimos su pago de ${total} de la factura ${number}. Gracias.`,
     paid: (number: string, total: string) =>
@@ -253,7 +253,7 @@ const words = catalog({
     notThroughSubject: (number: string) =>
       `Su pago de la factura ${number} no pasó`,
     notThrough: (total: string, number: string, because: string) =>
-      `Su pago de ${total} de la factura ${number} no pasó${because}. Vuelva a intentarlo en su página, o use otra tarjeta o cuenta bancaria.`,
+      `Su pago de ${total} de la factura ${number} no pasó${because}. Vuelva a intentarlo en la página de la factura, o use otra tarjeta.`,
     INSTEAD:
       "Esto es lo que hicimos en cambio con cada limpieza de la factura:",
     PAUSES_IF_LATE:

@@ -27,7 +27,6 @@ import type {
 import {
   because,
   addDays,
-  bankPaymentOnWay,
   clientPayingBill,
   DAY_MS,
   dayOf,
@@ -756,14 +755,13 @@ export const retryUnpaidBillsFor = async (clientId: string) => {
 // ---- on its page ----
 
 // why the Client can't pay a Bill on its page now, or null when they can:
-// a bank debit of theirs on its way, or a payment going through, or one we
-// try again ourselves (ADR-0022); or nothing owed. One their bank asks
-// them to approve they may start over, as that calls it off
+// a payment going through, or one we try again ourselves (ADR-0022); or
+// nothing owed. One their bank asks them to approve they may start over, as
+// that calls it off
 const notPayable = (
   bill: Bill,
   on: PaymentOn,
-): "onItsWay" | "ours" | "nothingToPay" | null => {
-  if (bill.status === "processing") return "onItsWay";
+): "ours" | "nothingToPay" | null => {
   if (bill.status !== "due" || bill.totalCents <= 0) return "nothingToPay";
   const waiting =
     bill.unpaidReason !== null && unpaidKind(bill.unpaidReason) === "waiting";
@@ -783,7 +781,6 @@ const clientBill = async (clientId: string, billId: string) => {
 // (ADR-0025): each refusal what happened, then what to do
 const payWords = catalog({
   en: {
-    onItsWay: "Your bank payment for this bill is on its way.",
     ours: `This bill's payment is pending. ${messages.en.NOTHING_TO_DO}`,
     nothingToPay: "There's nothing to pay on this bill.",
     notThrough: (because: string) =>
@@ -791,7 +788,6 @@ const payWords = catalog({
     notApproved: `${messages.en.NOT_APPROVED} ${messages.en.PAY_AGAIN}`,
   },
   es: {
-    onItsWay: "Su pago bancario de esta factura ya está en camino.",
     ours: `El pago de esta factura está pendiente. ${messages.es.NOTHING_TO_DO}`,
     nothingToPay: "No hay nada que pagar en esta factura.",
     notThrough: (because: string) =>
@@ -802,8 +798,8 @@ const payWords = catalog({
 
 // a payment on a Bill's page that took nothing, as the dialog says it: never
 // approved (kind "approve", for the page to offer it again), or why it didn't
-// go through when that's known. One with their saved card, not a card or
-// bank account `typed` in, in a card's words, as Your card tries it too
+// go through when that's known. One with their saved card, not a card
+// `typed` in, in a card's words, as Your card tries it too
 // (#508's review F27)
 const nothingTaken = (reason: string, typed: boolean) => {
   const lang = currentLanguage();
@@ -814,30 +810,16 @@ const nothingTaken = (reason: string, typed: boolean) => {
   return new ConflictError(payWords[lang].notThrough(because(why)));
 };
 
-// a bank debit on a Bill's page on its way, from now: not due meanwhile, so
-// its plans book again while it clears. Why it was Unpaid stays, for if it
-// fails, so the Clock never charges a card that was declined (#534 critical
-// review C4)
-const clears = async (tx: Tx, billId: string) => {
-  await tx
-    .update(bills)
-    .set({ status: "processing", clearingSince: clock.now() })
-    .where(eq(bills.id, billId));
-  await holdOrResumePlansOf(billId, tx);
-};
-
 /**
- * The Client pays a Bill on its page, with the card or US bank account they
- * entered (`token`), or with none their saved card, there for their bank to
- * ask them to approve it (#534 Q7), as a Charge attempt, so the one ledger
- * reads and
- * finishes it and nothing else that moves money on the Bill starts
- * meanwhile (ADR-0022's one rule; #534). A payment of theirs their bank
- * still asks them to approve is called off first, as they're starting over,
- * and one that took money counts. Paid by card: a receipt. A bank debit: on
- * its way, the Bill processing until it clears. Their bank asking them to
- * approve it: `secret`, for the browser, then finishBillPayment. Not known
- * yet: going through, pending. Refused: why, as an error; nothing taken.
+ * The Client pays a Bill on its page, with the card they entered (`token`), or
+ * with none, their saved card, there for their bank to ask them to approve it
+ * (#534 Q7), as a Charge attempt, so the one ledger reads and finishes it and
+ * nothing else that moves money on the Bill starts meanwhile (ADR-0022's one
+ * rule; #534). A payment of theirs their bank still asks them to approve is
+ * called off first, as they're starting over, and one that took money counts.
+ * Paid: a receipt. Their bank asking them to approve it: `secret`, for the
+ * browser, then finishBillPayment. Not known yet: going through, pending.
+ * Refused: why, as an error; nothing taken.
  */
 export const payBillOnPage = async (
   client: Client,
@@ -883,7 +865,6 @@ export const payBillOnPage = async (
             charged.recorded,
             await attemptsFor("bill", [bill.id], tx),
           ),
-          clearingSince: null,
           unpaidSince: null,
           unpaidReason: null,
         })
@@ -896,15 +877,10 @@ export const payBillOnPage = async (
     if ("secret" in charged) {
       return { kind: "approve", secret: charged.secret } as const;
     }
-    // a bank debit on its way, which the attempt says (keep): a card
-    // whose bank finishes it is going through, but not on its way
+    // still open, it may yet take the money: going through
     const open = (await attemptsFor("bill", [bill.id], tx)).filter(
       (a) => a.open,
     );
-    if (open.some((a) => a.attempt.processingBy === "bank")) {
-      await clears(tx, bill.id);
-    }
-    // still open, it may yet take the money: going through
     return open.length > 0
       ? ({ kind: "going" } as const)
       : ({ kind: "refused", reason: charged.reason } as const);
@@ -942,7 +918,7 @@ export const finishBillPayment = async (
 type Attempted = Awaited<ReturnType<typeof attemptsFor>>[number];
 
 // how a Bill was paid by the Charges that paid it: on its page with a
-// card or bank account typed in there; with their saved card, charged to
+// card typed in there; with their saved card, charged to
 // it, wherever they pressed (#508's UX review U16), and whichever press
 // recorded it (critical review C17)
 const paidViaOf = (taken: Charge[], attempts: Attempted[]) =>
@@ -960,10 +936,8 @@ const paidViaOf = (taken: Charge[], attempts: Attempted[]) =>
  * webhook, the Client's browser after their bank's check, the Clock, or
  * Office Staff about to cancel it or record a payment ask: each open
  * attempt is read, or called off as `callOff` says (approving), and what
- * one took is recorded. Enough taken pays a due Bill, or one whose bank
- * debit was on its way; taken for a Bill paid another way or cancelled,
- * it's given back. A bank debit started on its page makes it processing,
- * and one that failed makes it due again. A payment on its page the Client
+ * one took is recorded. Enough taken pays a due Bill; taken for a Bill paid
+ * another way or cancelled, it's given back. A payment on its page the Client
  * left going through, which then failed, is emailed to them (#534 critical
  * review C3). `finish`, the Client's word as their bank's check finished
  * in their browser, if that's what settles it. Returns how the Client's
@@ -982,15 +956,10 @@ export const settleBill = async (
       .where(eq(bills.id, billId))
       .for("update");
     if (!bill) return null;
-    const all = await attemptsFor("bill", [billId], tx);
-    const before = all.filter((a) => a.open);
-    // a bank debit on its page that ended, while the Bill still reads
-    // processing (the attempt's end is written apart from the transaction
-    // that would have made it due): settled below. One processing from
-    // before Bills were paid as attempts has none, and waits on its webhook
-    const stale =
-      bill.status === "processing" && all.some((a) => a.call === "bill");
-    if (before.length === 0 && !stale && !finish) return null;
+    const before = (await attemptsFor("bill", [billId], tx)).filter(
+      (a) => a.open,
+    );
+    if (before.length === 0 && !finish) return null;
     const { recorded: taken, unknown } = await recordTakenEarlier(
       tx,
       { billId, kind: "bill" },
@@ -1035,19 +1004,14 @@ export const settleBill = async (
     // one they were told was going through, or left with their bank
     // finishing it, that failed: not one they saw refused in the dialog,
     // nor one never approved, nor called off as the Bill was paid
-    // another way or cancelled. A stale Bill's is its debit, which ended
-    // in a run that failed before it told them: the newest that ended
-    // (#534's critical review C7)
-    const failing = (was: Attempted, now: Attempted) =>
-      now.call === "bill" &&
-      !waitOf(was.attempt).onClient &&
-      now.attempt.status === "failed" &&
-      !NOT_APPROVED(now.attempt.reason);
-    const debit = [...after.values()].find((a) => a.call === "bill" && !a.open);
-    const failed = (
-      ended.find(({ before: was, now }) => failing(was, now))?.now ??
-      (stale && debit && failing(debit, debit) ? debit : undefined)
-    )?.attempt.reason;
+    // another way or cancelled
+    const failed = ended.find(
+      ({ before: was, now }) =>
+        now.call === "bill" &&
+        !waitOf(was.attempt).onClient &&
+        now.attempt.status === "failed" &&
+        !NOT_APPROVED(now.attempt.reason),
+    )?.now.attempt.reason;
 
     if (!unknown && taken.length > 0) {
       if (bill.status === "paid" || bill.status === "void") {
@@ -1061,7 +1025,6 @@ export const settleBill = async (
             status: "paid",
             paidAt: clock.now(),
             paidVia: paidViaOf(taken, [...after.values()]),
-            clearingSince: null,
             unpaidSince: null,
             unpaidReason: null,
           })
@@ -1070,20 +1033,7 @@ export const settleBill = async (
         return { endedNow, next: { kind: "paid", plan } } as const;
       }
     }
-    const going = [...after.values()].some(
-      (a) => a.open && a.attempt.processingBy === "bank",
-    );
-    if (bill.status === "due" && going) await clears(tx, bill.id);
-    let status = bill.status;
-    if (bill.status === "processing" && !going) {
-      await tx
-        .update(bills)
-        .set({ status: "due", clearingSince: null })
-        .where(eq(bills.id, bill.id));
-      await holdOrResumePlansOf(bill.id, tx);
-      status = "due";
-    }
-    if (failed === undefined || status !== "due") {
+    if (failed === undefined || bill.status !== "due") {
       return { endedNow, next: null };
     }
     // its plans paused, as an Unpaid Bill pauses them
@@ -1121,10 +1071,8 @@ export const settleBill = async (
 
 // why Office Staff can't cancel a Bill, or record a payment on it, that
 // isn't due, as its page says beforehand
-const notDue = (bill: Pick<Bill, "status">, what: "cancel" | "record") =>
-  bill.status === "processing"
-    ? bankPaymentOnWay[what]
-    : `This bill is already ${bill.status === "void" ? "cancelled" : "paid"}.`;
+const notDue = (bill: Pick<Bill, "status">) =>
+  `This bill is already ${bill.status === "void" ? "cancelled" : "paid"}.`;
 
 // why Office Staff can't cancel a due Bill, or record a payment on it, yet:
 // a payment on it may still take the money (ADR-0022's one rule), ours to
@@ -1177,7 +1125,7 @@ export const voidBill = async (
       .for("update");
     if (!bill) throw new NotFoundError("Bill not found");
     if (bill.status !== "due") {
-      throw new ConflictError(notDue(bill, "cancel"));
+      throw new ConflictError(notDue(bill));
     }
     await refuseWhilePaying(bill, "cancel", tx);
     await tx
@@ -1232,7 +1180,7 @@ export const recordOutsidePayment = async (
       .for("update");
     if (!bill) throw new NotFoundError("Bill not found");
     if (bill.status !== "due") {
-      throw new ConflictError(notDue(bill, "record"));
+      throw new ConflictError(notDue(bill));
     }
     await refuseWhilePaying(bill, "record", tx);
     await tx
@@ -1483,8 +1431,7 @@ const reminderDayOf = (dueOn: string, today: string) => {
   return day;
 };
 
-// a Bill paid on its page with something still to pay, and no bank debit
-// paying it on its way
+// a Bill paid on its page with something still to pay
 const onPageToPay = () =>
   and(
     eq(bills.payment, "on_page"),
@@ -1643,9 +1590,6 @@ const toSummary = (
     totalCents: bill.totalCents,
     taxCents: bill.taxCents,
     ...standing(bill, on),
-    // set whenever it's processing (the bills table's check)
-    clearingSince:
-      bill.status === "processing" ? bill.clearingSince!.toISOString() : null,
     paidAt: bill.paidAt?.toISOString() ?? null,
     paidVia: bill.paidVia,
   };

@@ -1,15 +1,14 @@
 {
-  "id": "evt_3UXlxtLqGDuiGNnB2nmD1Hon",
+  "id": "evt_3UhaBhLqGDuiGNnB0zSzAWi7",
   "object": "event",
   "api_version": "2026-09-30.endive",
-  "created": 1793728666,
+  "created": 1796066674,
   "data": {
     "object": {
-      "id": "pi_3UXlxtLqGDuiGNnB2z9oczh6",
+      "id": "pi_3UhaBhLqGDuiGNnB02lOOdH7",
       "object": "payment_intent",
       "allowed_payment_method_types": [
-        "card",
-        "us_bank_account"
+        "card"
       ],
       "amount": 12000,
       "amount_capturable": 0,
@@ -25,25 +24,26 @@
       "capture_method": "automatic_async",
       "client_secret": "redacted_secret",
       "confirmation_method": "automatic",
-      "created": 1793728665,
+      "created": 1796066673,
       "currency": "usd",
-      "customer": "cus_VYtl5rAd6ae2dd",
+      "customer": "cus_Vj2Gj85lAPIe4X",
       "customer_account": null,
       "description": "Recording: Bill",
       "excluded_payment_method_types": null,
       "last_payment_error": null,
-      "latest_charge": "ch_3UXlxtLqGDuiGNnB22UTB9dJ",
+      "latest_charge": "ch_3UhaBhLqGDuiGNnB06wMVtEa",
       "livemode": false,
       "managed_payments": {
         "enabled": false
       },
       "metadata": {
+        "idempotency_key": "cards-only-1796066671838:bill:cus_Vj2Gj85lAPIe4X",
         "purpose": "bill",
         "reference": "bill-paid"
       },
       "next_action": null,
       "on_behalf_of": null,
-      "payment_method": "pm_1UXlxtLqGDuiGNnBOtQErk9t",
+      "payment_method": "pm_1UhaBhLqGDuiGNnBNzza69fT",
       "payment_method_configuration_details": null,
       "payment_method_options": {
         "card": {
@@ -51,16 +51,10 @@
           "mandate_options": null,
           "network": null,
           "request_three_d_secure": "automatic"
-        },
-        "us_bank_account": {
-          "mandate_options": {},
-          "transaction_purpose": "unspecified",
-          "verification_method": "automatic"
         }
       },
       "payment_method_types": [
-        "card",
-        "us_bank_account"
+        "card"
       ],
       "payment_record": null,
       "processing": null,
@@ -80,8 +74,8 @@
   "livemode": false,
   "pending_webhooks": 1,
   "request": {
-    "id": "req_PeskZgSmz9OlR6",
-    "idempotency_key": "stripe-node-retry-6bfbbd5c-f590-4a26-b6ab-de73dea78742"
+    "id": "req_9c1ivryiGSEzi3",
+    "idempotency_key": "cards-only-1796066671838:bill:cus_Vj2Gj85lAPIe4X"
   },
   "type": "payment_intent.succeeded"
 }

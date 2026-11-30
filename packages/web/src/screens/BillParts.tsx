@@ -7,6 +7,7 @@ import {
 } from "@empire-cleaning/models";
 import {
   Ban,
+  Banknote,
   CalendarDays,
   CalendarRange,
   CreditCard,
@@ -26,8 +27,10 @@ import {
   factColumns,
   type PageAction,
 } from "@empire-cleaning/ui";
-import type { AppHref } from "../links.ts";
-import { lineOf } from "./format.ts";
+import { useRouter } from "@tanstack/react-router";
+import { Fragment, type ReactNode } from "react";
+import { type AppHref, linkTo } from "../links.ts";
+import { clientName, lineOf } from "./format.ts";
 import { type Said, saidWith, useSaid } from "./words.ts";
 
 // in the screen's language: the Office's English, the portal's its
@@ -43,21 +46,18 @@ const words = catalog({
     weekOf: (day: string) => `Week of ${day}`,
     creditOf: (amount: string) => `${amount} credit`,
     dueBy: (day: string) => `due by ${day}`,
-    chargedToYour: "Charged to your card",
     fromYourCard: "From your card, automatically",
     // while their bank wants them to approve it, or once they turned it
     // down there: it's taken only when they do (#534's UX review U10)
     onceApproved: "From your card, once you approve it",
-    paidOnPage: "Paid on this page",
-    paidAnother: "Paid another way",
+    paidOn: (day: string) => `Paid ${day}`,
     creditOffYour: "Nothing to pay: the credit comes off your next bill",
     wasCancelled: "Nothing to pay: it was cancelled",
     notPaidBy: (day: string) => `Not paid by ${day}`,
     didntGo: (day: string) => `Payment didn't go through ${day}`,
     notPaidYet: "Not paid yet",
-    // one the payment service is trying again, which we see to, or a bank
-    // debit on its way: the badge says it's pending; "started", as "tried"
-    // reads as failed
+    // one the payment service is trying again, which we see to: the badge
+    // says it's pending; "started", as "tried" reads as failed
     notYet: (day: string) => `Payment started ${day}`,
     toPayBy: (day: string) => `To pay by ${day}`,
     toBeCharged: "To be charged to your card",
@@ -69,11 +69,18 @@ const words = catalog({
     covers: "The week it covers",
     made: "Made",
     howPaid: "How it's paid",
-    // the Client reads it on that page, as "Paid on this page" (#534's UX
-    // review U15); the Office reads where the Client pays it
-    onThisPage: "On this page, by card or bank account",
-    // while its bank debit is on its way (#534's UX review U17)
-    fromYourBank: "From your bank account",
+    // the Client reads it on that page (#534's UX review U15); the Office
+    // reads where the Client pays it. By card while it's to pay; once paid,
+    // only where, true of one paid by bank debit before #562 too
+    onThisPage: "On this page, by card",
+    paidHere: "On this page",
+    // a payment Office Staff recorded with no note of how (U5)
+    another: "Another way",
+    // on paper, where "this page" is the sheet in hand: the Bill's address,
+    // and what's done there (#562's UX review U1)
+    online: "Online",
+    payOnline: "Pay online, by card",
+    billedTo: "Billed to",
     whatFor: "What it's for",
     taxIncluded: "Tax included",
     print: "Print",
@@ -89,19 +96,18 @@ const words = catalog({
     weekOf: (day: string) => `Semana del ${day}`,
     creditOf: (amount: string) => `${amount} de crédito`,
     dueBy: (day: string) => `vence el ${day}`,
-    chargedToYour: "Cobrada a su tarjeta",
     fromYourCard: "De su tarjeta, automáticamente",
     onceApproved: "De su tarjeta, una vez que lo apruebe",
-    paidOnPage: "Pagada en esta página",
-    paidAnother: "Pagada de otra forma",
+    paidOn: (day: string) => `Pagada el ${day}`,
     creditOffYour:
       "Nada que pagar: el crédito se descuenta de su próxima factura",
     wasCancelled: "Nada que pagar: se canceló",
-    notPaidBy: (day: string) => `No se pagó antes del ${day}`,
+    notPaidBy: (day: string) => `Venció el ${day} sin pagarse`,
     didntGo: (day: string) => `El pago no pasó el ${day}`,
     notPaidYet: "Aún no se ha pagado",
     notYet: (day: string) => `Pago iniciado el ${day}`,
-    toPayBy: (day: string) => `A pagar antes del ${day}`,
+    // on the day is on time (a Bill is late once its due date has passed)
+    toPayBy: (day: string) => `Vence el ${day}`,
     toBeCharged: "Se cobrará a su tarjeta",
     offYourNext: "Se descuenta de su próxima factura",
     cancelledOn: (day: string) => `Cancelada el ${day}`,
@@ -111,8 +117,12 @@ const words = catalog({
     covers: "La semana que cubre",
     made: "Emitida",
     howPaid: "Cómo se paga",
-    onThisPage: "En esta página, con tarjeta o cuenta bancaria",
-    fromYourBank: "De su cuenta bancaria",
+    onThisPage: "En esta página, con tarjeta",
+    paidHere: "En esta página",
+    another: "De otra forma",
+    online: "En línea",
+    payOnline: "Pague en línea, con tarjeta",
+    billedTo: "Facturada a",
     whatFor: "Para qué es",
     taxIncluded: "Impuestos incluidos",
     print: "Imprimir",
@@ -132,11 +142,12 @@ export function BillStatusBadge({
 }) {
   const { w, p, unpaid, paymentPending } = useSaid(words);
   if (bill.status === "void") return <StatusBadge>{w.cancelled}</StatusBadge>;
-  // a bank debit on its way, and one we try again ourselves, wait on us
-  // (ADR-0022), as a clean's does: one word for one wait, however long it
-  // takes, as the Client does nothing in either (#534's UX review U1)
+  // one we try again ourselves waits on us (ADR-0022), as a clean's does,
+  // as the Client does nothing in it (#534's UX review U1). So does a state
+  // this page doesn't know, as from a server deployed apart: never Paid
+  // (#562's critical review C2)
   if (
-    bill.status === "processing" ||
+    (bill.status !== "due" && bill.status !== "paid") ||
     (bill.unpaid && !asksTheClient(bill.unpaid.kind))
   )
     return <StatusBadge tone="info">{paymentPending}</StatusBadge>;
@@ -189,35 +200,23 @@ export const billLine = (lang: Language, bill: BillSummary) => {
   ]);
 };
 
-// how it was paid, for whoever is looking
-const paidHow = (t: T, bill: BillView, forClient: boolean) => {
+// when it was paid, however it was, as its How it's paid fact says how
+// (#562's UX review U5); or, with nothing to pay, why
+const paidWhen = (t: T, bill: BillView, forClient: boolean) => {
   const { w } = t;
-  const on = bill.paidAt ? `, ${t.dayOf(bill.paidAt)}` : "";
-  switch (bill.paidVia) {
-    case "charge":
-      return `${forClient ? w.chargedToYour : "Charged to their card"}${on}`;
-    case "page":
-      return `${w.paidOnPage}${on}`;
-    case "outside":
-      return `${bill.paymentNote ?? w.paidAnother}${on}`;
-    case "nothing_due":
-      return bill.totalCents < 0
-        ? forClient
-          ? w.creditOffYour
-          : "Nothing to pay: the credit comes off their next bill"
-        : w.nothingToPay;
-    default:
-      return null;
-  }
+  if (bill.paidVia === "nothing_due")
+    return bill.totalCents < 0
+      ? forClient
+        ? w.creditOffYour
+        : "Nothing to pay: the credit comes off their next bill"
+      : w.nothingToPay;
+  return bill.paidAt ? w.paidOn(t.dayOf(bill.paidAt)) : w.paid;
 };
 
 // where it stands now, in a line under its total
 const nowLine = (t: T, bill: BillView, forClient: boolean) => {
   const { w } = t;
   if (bill.status === "void") return w.wasCancelled;
-  // since when, as its alert says how long it usually takes (U2)
-  if (bill.status === "processing")
-    return w.notYet(t.dayOf(bill.clearingSince!));
   if (bill.unpaid)
     return bill.unpaid.kind === "late"
       ? w.notPaidBy(t.formatDay(bill.dueOn))
@@ -244,9 +243,11 @@ const nowLine = (t: T, bill: BillView, forClient: boolean) => {
       : forClient
         ? w.toBeCharged
         : "To be charged to their card";
+  // a state this page doesn't know: its badge says pending (C2)
+  if (bill.status !== "paid") return null;
   if (bill.totalCents < 0)
     return forClient ? w.offYourNext : "Comes off their next bill";
-  return paidHow(t, bill, forClient) ?? w.nothingToPay;
+  return paidWhen(t, bill, forClient);
 };
 
 // the last fact, on a cancelled Bill: when and why. Where any other
@@ -259,6 +260,56 @@ const cancelledFact = (t: T, bill: BillView) =>
     value: t.w.cancelledOn(t.dayOf(bill.voidedAt!)),
     line: bill.voidReason ?? t.w.cancelled,
   };
+
+// how it's paid, or once paid, how it was; none with nothing to pay, as
+// the line under its total says why. On paper "this page" is the sheet in
+// hand, so one still to pay on its page gives its address, and one paid
+// there says online (#562's UX review U1)
+const howPaidFact = (
+  t: T,
+  bill: BillView,
+  forClient: boolean,
+  address: ReactNode,
+) => {
+  const { w } = t;
+  const fact = (value: ReactNode, line?: ReactNode, icon = CreditCard) => (
+    <Fact key="paid" icon={icon} label={w.howPaid} value={value} line={line} />
+  );
+  const screenOrPaper = (screen: string, paper: ReactNode) => (
+    <>
+      <span className="print:hidden">{screen}</span>
+      <span className="hidden print:inline">{paper}</span>
+    </>
+  );
+  const automatic = forClient
+    ? w.fromYourCard
+    : "From their card, automatically";
+  if (bill.status === "paid")
+    switch (bill.paidVia) {
+      case "page":
+        return fact(
+          screenOrPaper(forClient ? w.paidHere : "On its page", w.online),
+        );
+      case "charge":
+        return fact(automatic);
+      // a cheque or cash, as the Office's Record a payment draws it, not a
+      // card (#562's UX review U8)
+      case "outside":
+        return fact(bill.paymentNote ?? w.another, undefined, Banknote);
+      default:
+        return false;
+    }
+  if (bill.unpaid && onItsPage(bill.unpaid.kind))
+    return fact(
+      forClient ? w.onceApproved : "From their card, once they approve it",
+    );
+  if (bill.paidVia === "charge" || bill.payment !== "on_page")
+    return fact(automatic);
+  return fact(
+    screenOrPaper(forClient ? w.onThisPage : "On its page, by card", address),
+    screenOrPaper(w.howPaid, w.payOnline),
+  );
+};
 
 /**
  * A Bill in full, its details card, read like an invoice (UX pass, #96):
@@ -282,6 +333,27 @@ export function BillDetail({
   const credit = bill.totalCents < 0;
   const standing = cancelledFact(t, bill);
   const row = "flex items-start justify-between gap-6";
+  // where it's paid, for its page on paper: its page by the number printed
+  // large above, as its own address carries a 36-character id to type
+  // exactly, and Payments names only the soonest Bill due (#562's UX
+  // review U6; the route goes on to its page). Too long for its line (the
+  // real host, printed from a phone), it breaks after a slash, never inside
+  // the number
+  const folders = `${window.location.host}${
+    useRouter().buildLocation(
+      linkTo({ to: "/portal/bills/$billId", params: { billId: bill.number } }),
+    ).href
+  }`.split("/");
+  const address = (
+    <>
+      {folders.slice(0, -1).map((folder, i) => (
+        <Fragment key={i}>
+          {folder}/<wbr />
+        </Fragment>
+      ))}
+      <span className="whitespace-nowrap">{folders.at(-1)}</span>
+    </>
+  );
   // the week, when made, where when said, how it's paid, and how it stands
   // when said
   const facts = [
@@ -303,30 +375,7 @@ export function BillDetail({
     bill.home && (
       <Fact key="where" icon={MapPin} label={p.where} value={bill.home} />
     ),
-    <Fact
-      key="paid"
-      icon={CreditCard}
-      label={w.howPaid}
-      value={
-        bill.unpaid && onItsPage(bill.unpaid.kind)
-          ? forClient
-            ? w.onceApproved
-            : "From their card, once they approve it"
-          : bill.payment !== "on_page"
-            ? forClient
-              ? w.fromYourCard
-              : "From their card, automatically"
-            : // its bank debit on its way, from their bank, as there's
-              // no paying on its page meanwhile (#534's UX review U17)
-              bill.status === "processing"
-              ? forClient
-                ? w.fromYourBank
-                : "From their bank account"
-              : forClient
-                ? w.onThisPage
-                : "On its page, by card or bank account"
-      }
-    />,
+    howPaidFact(t, bill, forClient, address),
     standing && (
       <Fact
         key="standing"
@@ -402,11 +451,16 @@ export function BillDetail({
 }
 
 // the Empire Cleaning name heading a Bill on paper, where the app's own is
-// left off; nothing on screen
-export function BillLetterhead() {
+// left off, and whom it bills, as an invoice says (#562's UX review U2);
+// nothing on screen
+export function BillLetterhead({ client }: { client: BillSummary["client"] }) {
+  const { w } = useSaid(words);
   return (
     <div className="hidden print:block">
       <Logo className="w-32" />
+      <p className="mt-4">
+        <span className="text-fg-muted">{w.billedTo}</span> {clientName(client)}
+      </p>
     </div>
   );
 }

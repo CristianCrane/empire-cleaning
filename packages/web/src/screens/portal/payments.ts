@@ -119,7 +119,7 @@ const words = catalog({
       `Su banco aún no ha aprobado su pago de la factura ${n}`,
     banksWaiting: (n: number) =>
       `Su banco aún no ha aprobado sus pagos de ${n} facturas`,
-    onPage: "Paga cada factura en su página",
+    onPage: "Cada factura se paga en su propia página",
     noCard: "Aún no hay tarjeta guardada",
     refundOnBill: (n: string) => `Devolución de la factura ${n}`,
     range: (from: string, to: string) => `${from} – ${to}`,
@@ -211,12 +211,6 @@ export type MoneyNow = {
   owed: Owed | null;
   // how they pay: the card on file, or why there's none (Your card's hint)
   paying: string;
-  // a Bill's bank debit on its way, to say so
-  clearing: BillSummary[];
-  // the one Bill the card is about, alone, so what's said under it needn't
-  // name it again (#534's UX review U16); null for none, or for more than
-  // one ("Bill EC-000040, and 1 more")
-  cardsBill: string | null;
   // a quote's Deposit going through, as a sentence each, while the card
   // asks something else of them, as Home's News says it (#534's UX design,
   // Screen 4); none while the card is for it
@@ -301,8 +295,8 @@ export function moneyNow(data: PaymentsData, lang: Language): MoneyNow {
         };
       }),
     // a quote's Deposit going through, asking nothing, as Payment pending,
-    // as its quote's page says: first of what's on its way, as the newest,
-    // minutes old where a bank debit takes days (#534's UX design, Screen 4)
+    // as its quote's page says: first of what's on its way, as the newest
+    // (#534's UX design, Screen 4)
     ...going.map((q): Owing => {
       const named = namedFor(t, q, false);
       return {
@@ -313,18 +307,6 @@ export function moneyNow(data: PaymentsData, lang: Language): MoneyNow {
         action: { label: t.p.seeYourQuote, href: quoteLink(q.id) },
       };
     }),
-    // a Bill whose bank debit is on its way: owed till it clears, asking
-    // nothing, as Payment pending, as its page says (#534's UX review U10)
-    ...data.bills
-      .filter((b) => b.status === "processing")
-      .map((b): Owing => ({
-        cents: b.totalCents,
-        late: false,
-        asks: false,
-        bill: b.id,
-        line: t.p.bill(b.number),
-        action: { label: t.p.seeTheBill, href: billLink(b.id) },
-      })),
     // a clean, or its fee, that couldn't be charged
     ...data.pastJobs
       .filter((j) => j.unpaid)
@@ -440,8 +422,6 @@ export function moneyNow(data: PaymentsData, lang: Language): MoneyNow {
   return {
     owed,
     paying,
-    clearing: data.bills.filter((b) => b.status === "processing"),
-    cardsBill: (alike.length === 1 && first?.bill) || null,
     news: owed?.asks
       ? going.map((q) => t.depositPendingNews(namedFor(t, q, true)))
       : [],

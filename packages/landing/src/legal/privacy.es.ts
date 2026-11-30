@@ -26,7 +26,7 @@ export const privacy: LegalWords = {
         "Cómo entramos, por ejemplo dónde está la llave o un código de la puerta, como usted nos lo diga.",
         "Lo que pide en una cotización y las notas que agregue, con la página de nuestro sitio web desde la que la pidió y el enlace que lo trajo, para saber cómo nos encuentra la gente.",
         "Sus limpiezas: cuándo son, quién limpió, qué se hizo y cualquier cambio de precio.",
-        "Sus pagos, reembolsos y facturas, y la marca y los últimos 4 dígitos de su tarjeta. El número completo de su tarjeta o cuenta bancaria va directo a Stripe, nuestro servicio de pagos: nunca lo vemos.",
+        "Sus pagos, reembolsos y facturas, y la marca y los últimos 4 dígitos de su tarjeta. El número completo de su tarjeta va directo a Stripe, nuestro servicio de pagos: nunca lo vemos.",
         "Su idioma, para escribirle en inglés o en español.",
         "Cuando inicia sesión: su correo electrónico y, con Google, el nombre y la foto de su cuenta de Google. Cada inicio de sesión anota la dirección de internet y el navegador de su dispositivo, para proteger su cuenta.",
       ],
@@ -40,7 +40,7 @@ export const privacy: LegalWords = {
         "Estas empresas manejan partes de nuestro sitio web y de la aplicación por nosotros, y cada una recibe solo lo que su parte necesita:",
       ],
       list: [
-        "Stripe recibe los pagos con tarjeta y desde el banco, y guarda su tarjeta.",
+        "Stripe recibe los pagos con tarjeta, y guarda su tarjeta.",
         "Resend envía nuestros correos.",
         "Twilio envía nuestros mensajes de texto.",
         "Render aloja nuestro sitio web, la aplicación y sus registros.",

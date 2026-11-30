@@ -28,20 +28,12 @@ import { useSaid } from "../words.ts";
 // in the Client's language (ADR-0025)
 const words = catalog({
   en: {
-    bankOnWay: (bill: string | null) =>
-      bill
-        ? `Your bank payment for bill ${bill} is on its way.`
-        : "Your bank payment is on its way.",
     yourPayments: "Your payments",
     allPayments: "All payments",
     nothingPaid: "Nothing paid yet",
     paymentsIn: (month: string) => `All payments, ${month}`,
   },
   es: {
-    bankOnWay: (bill: string | null) =>
-      bill
-        ? `Su pago bancario de la factura ${bill} está en camino.`
-        : "Su pago bancario está en camino.",
     yourPayments: "Sus pagos",
     allPayments: "Todos los pagos",
     nothingPaid: "Aún no hay pagos",
@@ -66,7 +58,7 @@ export function PortalPayments() {
   const data = useLoaderData({ from: "/portal/payments" });
   const home = useHomeUrl();
   const money = moneyNow(data, t.lang);
-  const { owed, clearing, cardsBill, news } = money;
+  const { owed, news } = money;
   const owing = owed && owedAnswer(owed, t.lang, data.plans);
   const { history } = data;
 
@@ -79,19 +71,11 @@ export function PortalPayments() {
       answer={
         <HeroCard hero={owing ? owing.hero : nextAnswer(data.next, t.lang)} />
       }
-      // a bank debit on its way names its Bill only when the card above
-      // doesn't, as it names it with its amount (#534's UX review U16); a
-      // quote's Deposit going through, under a card that asks something
+      // a quote's Deposit going through, under a card that asks something
       // else, as Home's News says it
-      notices={[
-        ...clearing.map((bill) => (
-          <Notice key={bill.id}>
-            {t.w.bankOnWay(bill.id === cardsBill ? null : bill.number)}{" "}
-            {t.BANK_CLEARING}
-          </Notice>
-        )),
-        ...news.map((sentence) => <Notice key={sentence}>{sentence}</Notice>),
-      ]}
+      notices={news.map((sentence) => (
+        <Notice key={sentence}>{sentence}</Notice>
+      ))}
       tilesLabel={t.w.yourPayments}
       tiles={[
         {

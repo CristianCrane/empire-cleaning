@@ -1538,8 +1538,7 @@ export type ClientPayment = {
   // for, and the Service it was to book: null for a Service Plan Quote's,
   // named as the plan's (#534)
   quote: { id: string; serviceName: string | null } | null;
-  // a Bill's bank debit, or a Quote's Deposit, on its way but not yet
-  // cleared
+  // a Quote's Deposit on its way but not yet cleared
   clearing: boolean;
   // the one change to the price it was for, by name ("Inside the fridge",
   // "1 more hour, price corrected"), when it was for one
@@ -2294,9 +2293,8 @@ export type ClientBillingSaved = {
   settled: SettledJobView[];
 };
 
-// due until paid, or voided by Office Staff; processing while a bank debit
-// paying it clears
-export type BillStatus = "due" | "processing" | "paid" | "void";
+// due until paid, or voided by Office Staff
+export type BillStatus = "due" | "paid" | "void";
 
 // how a paid Bill was paid: its automatic Charge, on its page, a payment
 // Office Staff recorded, or nothing to pay
@@ -2336,9 +2334,6 @@ export type BillSummary = {
   // `at`, and why (a clause, as Unpaid's, or null), or which they never
   // approved with their bank, so it took nothing; null when none
   paying: BillPaying | null;
-  // since when a bank debit on it has been on its way, while one is
-  // (status processing); else null
-  clearingSince: string | null;
   paidAt: string | null;
   paidVia: BillPaidVia | null;
 };
@@ -2383,7 +2378,7 @@ export type BillView = BillSummary & {
   // whether Office Staff can cancel it or record a payment made another way
   // now: due, and no payment on it may still take the money, going through
   // or the Client's bank asking them to approve it (ADR-0022's one rule;
-  // paymentNotDone, clientPayingBill and bankPaymentOnWay say why not)
+  // paymentNotDone and clientPayingBill say why not)
   canCancelOrRecord: boolean;
   // the Client's Service Plans with Jobs on it, oldest first: each On Hold
   // while it's Unpaid (ADR-0016), unless Ended
@@ -2391,13 +2386,13 @@ export type BillView = BillSummary & {
 };
 
 // POST /api/bills/mine/:id/payment: what the Client entered in the payment
-// form (/api/payment-methods/form), a card or a US bank account, as its
-// token; nothing is saved for later. None, their saved card, as when their
-// bank wants them to approve it (#534 Q7)
+// form (/api/payment-methods/form), a card, as its token; nothing is saved
+// for later. None, their saved card, as when their bank wants them to
+// approve it (#534 Q7)
 export type PayBillInput = { token?: string };
 
-// what paying a Bill on its page came to: the Bill as it now stands (paid, a
-// bank payment on its way, or its payment pending), or waiting on their
+// what paying a Bill on its page came to: the Bill as it now stands (paid,
+// or its payment pending), or waiting on their
 // bank's approval (e.g. 3D Secure) in the browser with `secret`, then POST
 // .../payment/finish
 export type BillPayOutcome =

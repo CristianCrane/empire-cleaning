@@ -142,7 +142,7 @@ export function HomePage({
   alerts?: (Alert | false | null | undefined)[];
   // an AnswerCard
   answer: ReactNode;
-  // news under the card, never an action (a bank payment on its way)
+  // news under the card, never an action (a deposit going through)
   notices?: ReactNode;
   tilesLabel: string;
   tiles: HomeTile[];
