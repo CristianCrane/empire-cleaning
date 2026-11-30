@@ -1013,6 +1013,22 @@ export const takeDepositOnce = async (
   }
 };
 
+// a Deposit's charge attempt given back: it no longer holds its Quote, and
+// no sweep reads it again. One whose refund failed since reads given back
+// too, on the Client's Payments and Quote page and the Office's
+// unbooked-payment line, till #534's next step (Q4) gives it its own words
+const markGivenBack = async (ref: string) => {
+  await apart
+    .update(chargeAttempts)
+    .set({ status: "given_back", givenBackAt: clock.now() })
+    .where(
+      and(
+        eq(chargeAttempts.gatewayRef, ref),
+        ne(chargeAttempts.status, "given_back"),
+      ),
+    );
+};
+
 /**
  * A Deposit was taken but nothing was booked: give it back, by the ref of
  * the attempt that took it, which is its charge's. One that only saved a
@@ -1027,23 +1043,10 @@ export const takeDepositOnce = async (
  * so holds the Quote (isOpen), till the money's given back; one refused is
  * asked again by the next try, and the Office told the first time (N6).
  * One made and failed since isn't asked again (ADR-0023): failedAfterMade
- * told the Office. Whether it's given back: not yet when its reply isn't
+ * told the Office, and its charge attempt is closed, so the Client can pay
+ * the Quote again (#534 critical review C6). Whether it's given back: not yet when its reply isn't
  * known, as when it's refused.
  */
-// a Deposit's charge attempt given back: it no longer holds its Quote, and
-// no sweep reads it again
-const markGivenBack = async (ref: string) => {
-  await apart
-    .update(chargeAttempts)
-    .set({ status: "given_back", givenBackAt: clock.now() })
-    .where(
-      and(
-        eq(chargeAttempts.gatewayRef, ref),
-        ne(chargeAttempts.status, "given_back"),
-      ),
-    );
-};
-
 export const giveBackDeposit = async (
   ref: string | null,
   amount: number,
