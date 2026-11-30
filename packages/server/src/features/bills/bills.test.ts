@@ -1690,7 +1690,7 @@ describe("reminders and late Bills", () => {
     const theirs = testEmail().lastTo(BILLING_EMAIL);
     expect(theirs.subject).toBe("La factura EC-000001 está vencida");
     expect(theirs.html).toMatch(/<html[^>]* lang="es"/);
-    expect(theirs.text).toContain("vencía el lunes, 26 de enero");
+    expect(theirs.text).toContain("venció el lunes, 26 de enero");
     const ours = testEmail().lastTo("office@example.com");
     expect(ours.subject).toBe("Bill EC-000001 is overdue");
     expect(ours.html).toMatch(/<html[^>]* lang="en"/);
@@ -2557,8 +2557,7 @@ describe("a weekly Client's retry and next Bill", () => {
   });
 
   // a saved card declined again says so in a card's words, as Your card
-  // and a clean's page say it: no bank account to use instead was tried
-  // (#508's review F27)
+  // and a clean's page say it (#508's review F27)
   test("a saved card declined again says what to do with the card", async () => {
     const { id } = await declinedBill();
     const client = await signIn(casey.email);
