@@ -7,6 +7,7 @@ import {
 } from "@empire-cleaning/models";
 import {
   Ban,
+  Banknote,
   CalendarDays,
   CalendarRange,
   CreditCard,
@@ -271,14 +272,8 @@ const howPaidFact = (
   address: string,
 ) => {
   const { w } = t;
-  const fact = (value: ReactNode, line?: ReactNode) => (
-    <Fact
-      key="paid"
-      icon={CreditCard}
-      label={w.howPaid}
-      value={value}
-      line={line}
-    />
+  const fact = (value: ReactNode, line?: ReactNode, icon = CreditCard) => (
+    <Fact key="paid" icon={icon} label={w.howPaid} value={value} line={line} />
   );
   const screenOrPaper = (screen: string, paper: string) => (
     <>
@@ -297,8 +292,10 @@ const howPaidFact = (
         );
       case "charge":
         return fact(automatic);
+      // a cheque or cash, as the Office's Record a payment draws it, not a
+      // card (#562's UX review U8)
       case "outside":
-        return fact(bill.paymentNote ?? w.another);
+        return fact(bill.paymentNote ?? w.another, undefined, Banknote);
       default:
         return false;
     }
@@ -336,12 +333,11 @@ export function BillDetail({
   const credit = bill.totalCents < 0;
   const standing = cancelledFact(t, bill);
   const row = "flex items-start justify-between gap-6";
-  // where it's paid, for its page on paper: the Client's, as the emails
-  // link it, whoever prints it
+  // where it's paid, for its page on paper: the Client's Payments, which
+  // lists it by the number printed large above, as a Bill's own address
+  // carries a 36-character id to type exactly (#562's UX review U6)
   const address = `${window.location.host}${
-    useRouter().buildLocation(
-      linkTo({ to: "/portal/bills/$billId", params: { billId: bill.id } }),
-    ).href
+    useRouter().buildLocation(linkTo({ to: "/portal/payments" })).href
   }`;
   // the week, when made, where when said, how it's paid, and how it stands
   // when said
