@@ -40,8 +40,8 @@ export const labels = catalog({
     // a Bill that asks nothing of its reader: the Office's, or one we try
     // again ourselves
     seeBill: (n: string) => `See bill ${n}`,
-    // a payment we try again ourselves (Unpaid, waiting), or a bank payment
-    // on its way, however long it takes: started and pending, not failed,
+    // a payment we try again ourselves (Unpaid, waiting), however long it
+    // takes: started and pending, not failed,
     // with nothing for the Client to do (#534's UX review U1). "Payment",
     // so beside a clean it doesn't read as the clean not done
     paymentPending: "Payment pending",

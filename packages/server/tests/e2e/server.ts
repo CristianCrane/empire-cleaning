@@ -261,14 +261,6 @@ control.post("/payments/settle", async (_req, res) => {
   res.json({ status: "ok" });
 });
 
-// how the test payment form pays a Bill: by card, or a bank debit that stays
-// processing
-control.post("/payments/bills-in-browser", (req, res) => {
-  const { by } = req.body as { by: "card" | "bank" };
-  testPayments().payBillsBy(by);
-  res.json({ status: "ok" });
-});
-
 // every Charge is declined with this reason from now on, or left
 // processing with "processing", as the provider does; null to stop
 control.post("/payments/fail", (req, res) => {

@@ -16,7 +16,7 @@ const { phone, email } = business;
 // it isn't legal advice. Its Spanish is terms.es.ts
 export const terms: LegalPage = {
   key: "terms",
-  effective: "2026-11-17",
+  effective: "2026-11-30",
   description:
     "How quotes, deposits, moving and cancelling a clean, fees, payments and refunds work at Empire Cleaning.",
   sections: [
@@ -71,13 +71,13 @@ export const terms: LegalPage = {
     {
       title: "Weekly bills for businesses",
       text: [
-        "We can bill a business once a week instead: everything for the week, Monday to Sunday, goes on one bill made the following Monday. It's charged to your saved card, or, if we've agreed so, you pay it on its page by its due date, by card or from your US bank account.",
+        "We can bill a business once a week instead: everything for the week, Monday to Sunday, goes on one bill made the following Monday. It's charged to your saved card. Or, if we agree, you pay it by card on its page, on or before its due date.",
       ],
     },
     {
       title: "Refunds",
       text: [
-        `What we owe you back, such as a deposit for a clean cancelled in time, goes back the way you paid it: to your card, or to your bank account for a weekly bill paid from it. ${said.REFUND_TAKES_DAYS}`,
+        `What we owe you back, such as a deposit for a clean cancelled in time, goes back to the card you paid with. ${said.REFUND_TAKES_DAYS}`,
       ],
     },
     {

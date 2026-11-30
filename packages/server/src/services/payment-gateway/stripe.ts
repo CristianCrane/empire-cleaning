@@ -28,9 +28,10 @@ export const API_VERSION = "2026-09-30.endive";
 
 // Cards only, deliberately not Stripe's dynamic payment methods: slower
 // methods such as bank debits settle days later, which would break "the
-// Deposit succeeds before anything is booked" (ADR-0001, ADR-0008). Link is
-// left out too, as it also offers bank payments. The web app's Payment
-// Element allows the same.
+// Deposit succeeds before anything is booked" (ADR-0001, ADR-0008); a Bill
+// is paid by card too, as few Clients paid by bank (#562). Link is left out
+// too, as it also offers bank payments. The web app's Payment Element allows
+// the same.
 const ALLOWED: "card"[] = ["card"];
 
 // marks our Deposits, so webhooks can tell them from anything else
@@ -42,16 +43,6 @@ const BILL = "bill";
 const KEY = "idempotency_key";
 // on every refund we make, so one made in the dashboard can be told apart
 const MADE_HERE = { made_by: "app" };
-
-// A Bill is paid on its page by card or ACH Direct Debit (ADR-0016): nothing
-// waits on a Bill payment clearing, so a bank debit's days are no matter.
-// A bank account is linked instantly, by signing in to the bank, never by
-// microdeposits, whose code takes a day or two to arrive and runs a weekly
-// Bill past its due date; the web app's Payment Element asks the same
-const BILL_ALLOWED: ("card" | "us_bank_account")[] = [
-  "card",
-  "us_bank_account",
-];
 
 // Stripe behind our Payment Gateway (ADR-0004, ADR-0008). Nothing Stripe-shaped
 // leaves this file: its ids are opaque strings to everyone else, and its
@@ -69,9 +60,7 @@ const BILL_ALLOWED: ("card" | "us_bank_account")[] = [
 //   Client to approve stays open (requires_payment_method), and is confirmed
 //   on-session when they approve it on their clean's or Bill's page.
 // - A Bill paid on its page is a PaymentIntent confirmed here the same way,
-//   by card or bank debit, saving neither, or by the saved card; a bank
-//   debit is processing until it clears or fails, days later, which a
-//   webhook tells us.
+//   by a card entered there, saving nothing, or by the saved card.
 // - Our charge ids are PaymentIntent ids.
 export class StripePaymentGateway implements PaymentGateway {
   private readonly stripe: Stripe;
@@ -217,13 +206,10 @@ export class StripePaymentGateway implements PaymentGateway {
         again,
         amount,
         description,
-        allowed: BILL_ALLOWED,
+        allowed: ALLOWED,
         saves: false,
         metadata: { purpose: BILL, reference },
         idempotencyKey,
-        options: {
-          us_bank_account: { verification_method: "instant" },
-        },
       }),
     );
   }
@@ -270,7 +256,6 @@ export class StripePaymentGateway implements PaymentGateway {
     saves,
     metadata,
     idempotencyKey,
-    options,
   }: {
     payerId: string;
     confirmFrom: { confirmation_token: string } | { payment_method: string };
@@ -281,7 +266,6 @@ export class StripePaymentGateway implements PaymentGateway {
     saves: boolean;
     metadata: Record<string, string>;
     idempotencyKey: string;
-    options?: Stripe.PaymentIntentCreateParams.PaymentMethodOptions;
   }): Promise<PaymentResult> {
     if (again && "payment_method" in confirmFrom) {
       const open = await this.stripe.paymentIntents.retrieve(again);
@@ -310,7 +294,6 @@ export class StripePaymentGateway implements PaymentGateway {
         confirm: true,
         ...confirmFrom,
         ...(saves && { setup_future_usage: "off_session" }),
-        ...(options && { payment_method_options: options }),
         description,
         metadata: { ...metadata, [KEY]: idempotencyKey },
         expand: ["payment_method"],
@@ -595,19 +578,10 @@ const outcomeOf = (
         ref: intent.id,
         secret: intent.client_secret!,
       };
-    // rare for cards, which settle soon; days for a bank debit. Neither can
-    // be called off (https://docs.stripe.com/api/payment_intents/cancel).
-    // Which it is by is the payment method's type
-    // (https://docs.stripe.com/api/payment_methods/object#payment_method_object-type)
+    // rare for a card, which settles soon, and can't be called off
+    // (https://docs.stripe.com/api/payment_intents/cancel)
     case "processing":
-      return {
-        status: "finishing",
-        ref: intent.id,
-        by:
-          typeof method !== "string" && method?.type === "us_bank_account"
-            ? "bank"
-            : "card",
-      };
+      return { status: "finishing", ref: intent.id };
     // called off by us (cancelPayment), whatever the bank had said before
     case "canceled":
       return { status: "failed", reason: "canceled" };

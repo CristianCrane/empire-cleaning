@@ -38,7 +38,6 @@ import {
 // in the Client's language (ADR-0025)
 const words = catalog({
   en: {
-    emailOnce: "We'll email you once it has.",
     // its due date is in the line under its total
     late: "This bill wasn't paid by its due date.",
     forBill: (amount: string) => `${amount} for this bill`,
@@ -47,31 +46,29 @@ const words = catalog({
     // pressing the page's next step (`press`) calls the first off (#534)
     approving: (press: string) =>
       `Your bank hasn't approved your payment yet. Approve it in your bank's app, or press ${press} to start over: the first payment is called off, so you're only charged once.`,
-    bankOnWay: "Your bank payment is on its way",
     paid: "Thank you, your bill is paid",
     payThis: "Pay this bill",
-    // beside Approve payment: by card or bank debit, in its dialog
-    payAnother: "Pay another way",
+    // beside Approve payment: another card, in its dialog, as the saved one
+    // is the one their bank holds
+    payAnother: "Use another card",
     pay: (amount: string) => `Pay ${amount}`,
   },
   es: {
-    emailOnce: "Le avisaremos por correo cuando se acredite.",
-    late: "Esta factura no se pagó antes de su fecha de vencimiento.",
+    late: "Esta factura no se pagó a tiempo.",
     forBill: (amount: string) => `${amount} de esta factura`,
     payOr: (fix: string) => `Páguela, o ${fix}.`,
     approving: (press: string) =>
       `Su banco aún no ha aprobado su pago. Apruébelo en la aplicación de su banco, o pulse ${press} para empezar de nuevo: el primer pago se cancela, así que solo se le cobra una vez.`,
-    bankOnWay: "Su pago bancario está en camino",
     paid: "Gracias, su factura está pagada",
     payThis: "Pagar esta factura",
-    payAnother: "Pagar de otra forma",
+    payAnother: "Usar otra tarjeta",
     pay: (amount: string) => `Pagar ${amount}`,
   },
 });
 
 // one of the Client's weekly Bills (ADR-0016), a Record (docs/ux.md),
 // where its emails lead: the whole Bill, which prints cleanly, and paying it
-// here by card or bank debit while the server says it can be (`payable`),
+// here by card while the server says it can be (`payable`),
 // the page's next step (the `ui` skill), its form in a dialog so the page
 // has one Pay; none while it's a payment of ours, which asks nothing of
 // them (ADR-0022, #533). One their bank wants them to approve leads with
@@ -142,15 +139,6 @@ function useStanding(
   const t = useSaid(words);
   const isPaused = pausedPlans(bill.plans).length > 0;
   const paused = isPaused ? ` ${t.noMoreCleans(true)}` : "";
-  if (bill.status === "processing") {
-    // its badge says it's pending and the line under its total since
-    // when; this says what it is, first, and how long it takes (#534's UX
-    // review U2, U3)
-    return {
-      key: "processing",
-      children: `${t.w.bankOnWay}. ${t.BANK_CLEARING} ${t.w.emailOnce}`,
-    };
-  }
   if (bill.status !== "due") return null;
   // theirs to do: approve it with their bank, or start over
   if (bill.paying?.status === "approving") {
@@ -244,18 +232,13 @@ function useStanding(
   return null;
 }
 
-// what paying it came to, as a toast: paid, a bank debit on its way, or
-// pending while the payment service hasn't said
+// what paying it came to, as a toast: paid, or pending while the payment
+// service hasn't said
 const paidToast =
   (t: Said & { w: (typeof words)["en"] }) => (paid: BillView) =>
-    paid.status === "paid"
-      ? t.w.paid
-      : paid.status === "processing"
-        ? t.w.bankOnWay
-        : t.p.pending;
+    paid.status === "paid" ? t.w.paid : t.p.pending;
 
-// paying it here, by card or bank debit: a card pays at once, a bank debit
-// is processing until it clears
+// paying it here, by card
 function PayBill({ bill, ...state }: { bill: BillView } & DialogState) {
   const t = useSaid(words);
   return (
@@ -274,7 +257,6 @@ function PayForm({ bill, close }: { bill: BillView; close: () => void }) {
   const t = useSaid(words);
   const payment = usePaymentForm({
     amountCents: bill.totalCents,
-    methods: "cardOrBank",
     saves: false,
   });
   const action = useAction(t.p.didntWork, { reloadOnFailure: true });

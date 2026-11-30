@@ -206,7 +206,7 @@ function Billing({ client }: { client: OfficeClientView }) {
               value={
                 billing.payment === "automatic"
                   ? "Charged to their card when each bill is made"
-                  : `On each bill's page within ${billing.termsDays} ${billing.termsDays === 1 ? "day" : "days"}, by card or bank`
+                  : `On each bill's page within ${billing.termsDays} ${billing.termsDays === 1 ? "day" : "days"}, by card`
               }
             />
           )}
@@ -288,7 +288,7 @@ function EditBilling({ client }: { client: OfficeClientView }) {
                     </Radio>
                     <Radio
                       value="on_page"
-                      description="They pay each bill on its page, by card or bank, by its due date."
+                      description="They pay each bill on its page, by card, by its due date."
                     >
                       On the bill's page
                     </Radio>

@@ -54,8 +54,7 @@ export const planOnHold = async (tx: Tx, jobId: string) =>
 
 /**
  * Puts a Service Plan On Hold while any of its Jobs, or a Bill with any of
- * its Jobs on it (ADR-0016), is Unpaid, and back to active once none is. A
- * Bill with a bank debit paying it on its way holds nothing while it clears.
+ * its Jobs on it (ADR-0016), is Unpaid, and back to active once none is.
  */
 export const holdOrResumePlan = async (
   tx: Tx,
@@ -90,7 +89,7 @@ export const holdOrResumePlan = async (
       and(
         eq(servicePlanVisits.servicePlanId, planId),
         isNotNull(bills.unpaidSince),
-        // not while a bank debit paying it clears
+        // only while it's owed
         eq(bills.status, "due"),
       ),
     )) as [{ unpaidBills: number }];

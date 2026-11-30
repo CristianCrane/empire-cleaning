@@ -49,9 +49,6 @@ export type GatewayUnderTest = {
   // a card the payer saved, as if they'd approved saving it with their bank,
   // which the save-only form can't do here for a card whose bank asks
   approvedCard(payerId: string, card: TestCard): Promise<SavedPaymentMethod>;
-  // the token the browser's payment form hands over for a bank account,
-  // linked at once, whose debit stays processing
-  enterBank(): Promise<string>;
   // every payment the provider was asked to take from this payer, declined
   // ones included
   paymentAttempts(payerId: string): Promise<number>;
@@ -835,29 +832,6 @@ export const paymentGatewayContract = (
           chargeId: expect.any(String),
           saved: null,
         });
-      });
-
-      test("by bank debit, it stays processing until the bank clears it", async () => {
-        const t = await setup();
-        const { payerId } = await payer(t);
-
-        const paid = await t.gateway.payBill({
-          payerId,
-          source: { token: await t.enterBank() },
-          again: null,
-          amount: 12000,
-          description: "Contract check: Bill by bank debit",
-          reference: `bill-${run}`,
-          idempotencyKey: `bill:${run}:${payerId}`,
-        });
-
-        expect(paid).toEqual({
-          status: "finishing",
-          ref: expect.any(String),
-          by: "bank",
-        });
-        if (paid.status !== "finishing") return;
-        expect(await t.gateway.paymentOutcome(paid.ref)).toEqual(paid);
       });
     });
 

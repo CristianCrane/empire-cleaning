@@ -11,7 +11,6 @@ import {
   emailsTo,
   expect,
   failCharges,
-  payBillsBy,
   requestQuoteAsGuest,
   requestQuoteForPremises,
   signUp,
@@ -80,7 +79,7 @@ test(
     await expect(dialog).toBeHidden();
     await expect(billing).toContainText("Weekly, from the week of Mon, Jan 5");
     await expect(billing).toContainText(
-      "On each bill's page within 7 days, by card or bank",
+      "On each bill's page within 7 days, by card",
     );
     await expect(billing).toContainText("accounts@acme.example.com");
   },
@@ -249,14 +248,17 @@ test(
     await expectNextStep(page, "Pay this bill");
     // the fake's form, in the part a card goes in
     const { form, pay } = await payThisBill(page);
-    await expect(form).toContainText("Test payments: no card or bank account");
+    await expect(form).toContainText(
+      "Test payments: no card is needed. Paying uses a test card ending 4242.",
+    );
     await pay.click();
 
     await expect(page.getByText("Thank you, your bill is paid")).toBeVisible();
     await expect(titleBadge(page, "Paid")).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "Bill details" }),
-    ).toContainText("Paid on this page");
+    // when, under its total; where, as how it's paid, no longer "by card"
+    const paid = page.getByRole("region", { name: "Bill details" });
+    await expect(paid).toContainText("Paid Mon, Jan 12");
+    await expect(paid.getByText("On this page", { exact: true })).toBeVisible();
     await expectNoPageAction(page, "Pay this bill");
 
     // their Payments show it paid, and owe nothing
@@ -347,48 +349,6 @@ test("a Bill's dialog opened before its card payment started says why it can't b
   ).toHaveValue("Sent in error");
 });
 
-test("a Bill paid from a bank account is processing until it clears", async ({
-  page,
-}) => {
-  const { billId } = await billed({ payment: "on_page" });
-  await payBillsBy("bank");
-  await signedInAs(page, casey.email);
-  await page.goto(`/portal/bills/${billId}`);
-  await (await payThisBill(page)).pay.click();
-
-  // one word for the wait, since when, and what it is and how long it takes
-  // (#534's UX review U1-U3)
-  await expect(titleBadge(page, "Payment pending")).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Bill details" }),
-  ).toContainText("Payment started Mon, Jan 12");
-  // paid from their bank now, not on the page (UX review U17)
-  await expect(
-    page.getByRole("region", { name: "Bill details" }),
-  ).toContainText("From your bank account");
-  await expect(
-    page
-      .getByRole("main")
-      .getByText(
-        "Your bank payment is on its way. It usually takes a few working days to go through. We'll email you once it has.",
-        { exact: true },
-      ),
-  ).toBeVisible();
-  await expectNoPageAction(page, "Pay this bill");
-
-  // Payments' card names the Bill and its amount, so its alert needn't
-  // (UX review U16)
-  await page.goto("/portal/payments");
-  await expect(
-    page
-      .getByRole("main")
-      .getByText(
-        "Your bank payment is on its way. It usually takes a few working days to go through.",
-        { exact: true },
-      ),
-  ).toBeVisible();
-});
-
 // a payment on a Bill's page that took nothing, seen in the dialog (#534):
 // the dialog says why and what to do; once it's closed, the Bill's page
 // says it too, before its due date, as do their Payments and the Office's
@@ -405,7 +365,7 @@ test("a Client's payment on a Bill's page that didn't go through says why, there
   await pay.click();
   await expect(
     form.getByText(
-      "Your payment didn't go through (there wasn't enough money in the account), so nothing was taken. Please try again, or use another card or bank account.",
+      "Your payment didn't go through (there wasn't enough money in the account), so nothing was taken. Please try again, or use another card.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -416,7 +376,7 @@ test("a Client's payment on a Bill's page that didn't go through says why, there
     page
       .getByRole("main")
       .getByText(
-        "Your payment didn't go through (there wasn't enough money in the account). Please try again, or use another card or bank account.",
+        "Your payment didn't go through (there wasn't enough money in the account). Please try again, or use another card.",
         { exact: true },
       ),
   ).toBeVisible();
@@ -474,7 +434,7 @@ test("a Client's payment their bank asks them to approve: refused, left waiting 
   await pay.click();
   await expect(
     form.getByText(
-      "Your payment wasn't approved, so nothing was taken. Please try again, or use another card or bank account.",
+      "Your payment wasn't approved, so nothing was taken. Please try again, or use another card.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -485,7 +445,7 @@ test("a Client's payment their bank asks them to approve: refused, left waiting 
     page
       .getByRole("main")
       .getByText(
-        "Your payment wasn't approved, so nothing was taken. Please try again, or use another card or bank account.",
+        "Your payment wasn't approved, so nothing was taken. Please try again, or use another card.",
         { exact: true },
       ),
   ).toBeVisible();
@@ -529,7 +489,7 @@ test("a Client's payment their bank asks them to approve: refused, left waiting 
     page
       .getByRole("main")
       .getByText(
-        "Your payment wasn't approved, so nothing was taken. Please try again, or use another card or bank account.",
+        "Your payment wasn't approved, so nothing was taken. Please try again, or use another card.",
         { exact: true },
       ),
   ).toBeVisible();

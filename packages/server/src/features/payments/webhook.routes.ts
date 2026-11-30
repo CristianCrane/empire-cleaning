@@ -27,9 +27,9 @@ webhookRouter.post(
         // books it if the browser hasn't already; a no-op if it has
         await finalizeDeposit(event.ref);
         break;
-      // a Bill paid on its page: a card the browser may not have told us of,
-      // or a bank debit clearing, or failing, days later; the ledger reads
-      // it from the provider, not from the event
+      // a Bill paid on its page: a card the browser may not have told us
+      // of, or one its bank finished later; the ledger reads it from the
+      // provider, not from the event
       case "bill_payment_succeeded":
       case "bill_payment_failed":
         if (event.reference) await settleBill(event.reference, null);

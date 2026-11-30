@@ -140,8 +140,8 @@ const words = catalog({
     // couldn't be reached
     declineDown:
       "Something went wrong calling off your payment, so this quote wasn't declined. Please try again in a few minutes.",
-    // declining, a payment of its Deposit from their saved card or bank
-    // account is still going through, so it may yet take the money
+    // declining, a payment of its Deposit from their saved card is still
+    // going through, so it may yet take the money
     declineCharging:
       "A deposit payment for this quote is still going through with your bank, so this quote can't be declined now. Please try again later.",
   },
@@ -1106,7 +1106,7 @@ export const settleQuotePayments = async (
  * their bank approved meanwhile has booked it; one their bank is finishing,
  * too far on to call off, may yet, so the Quote can't be declined till it
  * ends (#534's UX design, Screens 1b and 1c); and so may one the Office took
- * from their saved card or bank account, still going through, which has no
+ * from their saved card, still going through, which has no
  * pending Deposit to settle (#534 critical review C9).
  */
 export const declineQuote = async (

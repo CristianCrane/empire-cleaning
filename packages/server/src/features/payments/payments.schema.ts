@@ -69,7 +69,7 @@ export const chargeKind = pgEnum("charge_kind", [
 
 // money taken from a Client's Payment Method, for a Job, or a Service Plan's
 // Deposit, which is held for the plan's life and counts towards no Job's
-// price until the plan Ends (#15), or a Bill, by card or bank debit
+// price until the plan Ends (#15), or a Bill
 export const charges = pgTable(
   "charges",
   {
@@ -186,11 +186,6 @@ export const chargeAttempts = pgTable(
     // when a Deposit taken but not booked was given back, by the Clock's
     // time: the Office's record of it (#534)
     givenBackAt: timestamp("given_back_at", { withTimezone: true }),
-    // what a processing one is finishing by, too far on to call off: a
-    // card, which settles soon, or a bank debit, days till it clears or
-    // fails (#534). Either holds its Quote or Bill till it ends, as the
-    // pages say (payingOf, paymentOn)
-    processingBy: text("processing_by").$type<"card" | "bank">(),
     // when it was found taken or failed, by the Clock: a Bill's pages date
     // a page payment that didn't go through by it
     endedAt: timestamp("ended_at", { withTimezone: true }),

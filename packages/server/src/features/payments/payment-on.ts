@@ -17,8 +17,8 @@ import { whyNotPaid } from "./unpaid.ts";
 // chargeOpen's), so nothing else that does starts; whether the Client's own
 // payment on its page is among it (`onPage`), theirs to finish; one going
 // through since `goingSince`, which may still take the money (ours to the
-// saved card, or the Client's on its page: a bank debit, or one nobody
-// heard the end of yet); the Client's bank asking them to approve theirs,
+// saved card, or the Client's on its page: one their card's bank is
+// finishing, or nobody heard the end of yet); the Client's bank asking them to approve theirs,
 // until `approvingUntil`, when it's called off; or their latest payment on
 // its page, which failed, and why, or which they never approved: no
 // failure, as nothing was taken, but the page says so to one who comes back

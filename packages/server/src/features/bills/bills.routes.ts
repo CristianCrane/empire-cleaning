@@ -34,10 +34,9 @@ router.get(
   },
 );
 
-// pays it on its page, with the card or bank account they entered in the
-// payment form (/api/payment-methods/form), or their saved card: paid, a
-// bank debit on its way, going through, or their bank asking them to
-// approve it (BillPayOutcome)
+// pays it on its page, with the card they entered in the payment form
+// (/api/payment-methods/form), or their saved card: paid, going through,
+// or their bank asking them to approve it (BillPayOutcome)
 router.post(
   "/mine/:id/payment",
   authorize("client"),

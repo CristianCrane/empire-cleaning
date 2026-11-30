@@ -67,14 +67,6 @@ paymentGatewayContract(
         card: { brand: method.card!.brand, last4: method.card!.last4 },
       };
     },
-    // a test bank account, linked at once, as the Payment Element would
-    // hand it over with its mandate
-    enterBank: async () =>
-      (
-        await stripe.testHelpers.confirmationTokens.create({
-          payment_method: "pm_usBankAccount_processing",
-        })
-      ).id,
     paymentAttempts: async (payerId) =>
       (await stripe.paymentIntents.list({ customer: payerId, limit: 100 })).data
         .length,

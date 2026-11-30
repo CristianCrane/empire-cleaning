@@ -42,12 +42,7 @@ const words = catalog({
       "Test payments: no card is needed. Paying uses a test card ending 4242.",
     testSave:
       "Test payments: no card is needed. Saving uses a test card ending 4242.",
-    testBill:
-      "Test payments: no card or bank account is needed. Paying uses a test one.",
     card: "Card",
-    payment: "Payment",
-    cardOrBank:
-      "Pay by card or straight from your US bank account. It goes straight into our payment service's secure form, so we never see your card or account number.",
     checkCard: "Please check your card details.",
     cardNotUsed: "Your card couldn't be used.",
     formNotLoaded: "The payment form didn't load.",
@@ -61,12 +56,7 @@ const words = catalog({
       "Pagos de prueba: no hace falta tarjeta. Se paga con una tarjeta de prueba que termina en 4242.",
     testSave:
       "Pagos de prueba: no hace falta tarjeta. Se guarda una tarjeta de prueba que termina en 4242.",
-    testBill:
-      "Pagos de prueba: no hace falta tarjeta ni cuenta bancaria. Se paga con una de prueba.",
     card: "Tarjeta",
-    payment: "Pago",
-    cardOrBank:
-      "Pague con tarjeta o directamente desde su cuenta bancaria de EE. UU. Va directo al formulario seguro de nuestro servicio de pagos, así que nunca vemos su número de tarjeta ni de cuenta.",
     checkCard: "Revise los datos de su tarjeta.",
     cardNotUsed: "No se pudo usar su tarjeta.",
     formNotLoaded: "No se cargó el formulario de pago.",
@@ -76,8 +66,8 @@ const words = catalog({
 });
 
 // The payment provider's own form, so card numbers never reach our server
-// (ADR-0004): Stripe's Payment Element, for cards only (ADR-0008), except a
-// Bill paid on its page, by card or bank debit (ADR-0016).
+// (ADR-0004): Stripe's Payment Element, for cards only (ADR-0008), a Bill
+// paid on its page too (#562).
 // With the test provider (end-to-end tests) there is no card to type: the
 // form says so, and paying or saving just works.
 
@@ -202,23 +192,6 @@ const FONTS = [
   },
 ];
 
-// what the form takes. Cards only: they settle at once, as a Deposit must
-// (ADR-0008). Or, for a Bill paid on its page, a US bank account too, linked
-// at once by signing in to the bank in the form, never by microdeposits,
-// whose code step takes days and runs a weekly bill past its due date
-// (ADR-0016; https://docs.stripe.com/payments/ach-direct-debit/accept-a-payment).
-// Not Link, which also offers bank payments (useStripeElement)
-type Methods = "card" | "cardOrBank";
-const methodsOf = (methods: Methods) =>
-  methods === "card"
-    ? { allowedPaymentMethodTypes: ["card"] }
-    : {
-        allowedPaymentMethodTypes: ["card", "us_bank_account"],
-        paymentMethodOptions: {
-          us_bank_account: { verification_method: "instant" as const },
-        },
-      };
-
 // what a payment the server started waits on: the Client's bank approving
 // it here (e.g. 3D Secure)
 type NeedsApproval = { status: "needs_approval"; secret: string };
@@ -316,14 +289,13 @@ const formField = (
   form: PaymentForm | undefined,
   box: RefObject<HTMLDivElement | null>,
   problem: string | undefined,
-  methods: Methods = "card",
 ): ReactNode =>
   form?.form === "test" ? (
-    <Notice>{methods === "card" ? t.w.testPay : t.w.testBill}</Notice>
+    <Notice>{t.w.testPay}</Notice>
   ) : (
     <EmbeddedField
-      label={methods === "card" ? t.w.card : t.w.payment}
-      description={methods === "card" ? t.NEVER_SEE_CARD : t.w.cardOrBank}
+      label={t.w.card}
+      description={t.NEVER_SEE_CARD}
       errorMessage={problem}
       framed={false}
     >
@@ -333,8 +305,8 @@ const formField = (
 
 /**
  * The form a payment is made with: a Deposit's, a card entered here saved by
- * the same payment for later Charges (`saves`), or a Bill's on its page, by
- * card or bank account (`methods`), nothing saved. Our server takes the
+ * the same payment for later Charges (`saves`), or a Bill's on its page,
+ * nothing saved. Our server takes the
  * payment, from what was entered (`token()`); if the Client's bank then
  * wants them to approve it, `approve(secret)` runs that approval (e.g. 3D
  * Secure) here. That can happen paying with a saved card too, so the card
@@ -345,13 +317,11 @@ const formField = (
 export function usePaymentForm({
   amountCents,
   showCard = true,
-  methods = "card",
   saves = true,
   needed = true,
 }: {
   amountCents: number;
   showCard?: boolean;
-  methods?: Methods;
   saves?: boolean;
   needed?: boolean;
 }) {
@@ -377,7 +347,10 @@ export function usePaymentForm({
         currency: "usd",
         // the server's PaymentIntent says the same, or Stripe refuses it
         ...(saves && { setupFutureUsage: "off_session" as const }),
-        ...methodsOf(methods),
+        // cards only: they settle at once, as a Deposit must (ADR-0008), and
+        // a Bill is paid by card too (#562). Not Link, which also offers
+        // bank payments (useStripeElement)
+        allowedPaymentMethodTypes: ["card"],
         appearance: appearance(),
         fonts: FONTS,
         locale,
@@ -455,7 +428,7 @@ export function usePaymentForm({
   );
 
   return {
-    field: formField(t, form, box, failed ? w.NOT_LOADED : problem, methods),
+    field: formField(t, form, box, failed ? w.NOT_LOADED : problem),
     token,
     approve,
     pay,

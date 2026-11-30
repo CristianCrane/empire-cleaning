@@ -48,16 +48,15 @@ const words = catalog({
     // while their bank wants them to approve it, or once they turned it
     // down there: it's taken only when they do (#534's UX review U10)
     onceApproved: "From your card, once you approve it",
-    paidOnPage: "Paid on this page",
+    paidOn: (day: string) => `Paid ${day}`,
     paidAnother: "Paid another way",
     creditOffYour: "Nothing to pay: the credit comes off your next bill",
     wasCancelled: "Nothing to pay: it was cancelled",
     notPaidBy: (day: string) => `Not paid by ${day}`,
     didntGo: (day: string) => `Payment didn't go through ${day}`,
     notPaidYet: "Not paid yet",
-    // one the payment service is trying again, which we see to, or a bank
-    // debit on its way: the badge says it's pending; "started", as "tried"
-    // reads as failed
+    // one the payment service is trying again, which we see to: the badge
+    // says it's pending; "started", as "tried" reads as failed
     notYet: (day: string) => `Payment started ${day}`,
     toPayBy: (day: string) => `To pay by ${day}`,
     toBeCharged: "To be charged to your card",
@@ -69,11 +68,11 @@ const words = catalog({
     covers: "The week it covers",
     made: "Made",
     howPaid: "How it's paid",
-    // the Client reads it on that page, as "Paid on this page" (#534's UX
-    // review U15); the Office reads where the Client pays it
-    onThisPage: "On this page, by card or bank account",
-    // while its bank debit is on its way (#534's UX review U17)
-    fromYourBank: "From your bank account",
+    // the Client reads it on that page (#534's UX review U15); the Office
+    // reads where the Client pays it. By card while it's to pay; once paid,
+    // only where, true of one paid by bank debit before #562 too
+    onThisPage: "On this page, by card",
+    paidHere: "On this page",
     whatFor: "What it's for",
     taxIncluded: "Tax included",
     print: "Print",
@@ -92,16 +91,17 @@ const words = catalog({
     chargedToYour: "Cobrada a su tarjeta",
     fromYourCard: "De su tarjeta, automáticamente",
     onceApproved: "De su tarjeta, una vez que lo apruebe",
-    paidOnPage: "Pagada en esta página",
+    paidOn: (day: string) => `Pagada el ${day}`,
     paidAnother: "Pagada de otra forma",
     creditOffYour:
       "Nada que pagar: el crédito se descuenta de su próxima factura",
     wasCancelled: "Nada que pagar: se canceló",
-    notPaidBy: (day: string) => `No se pagó antes del ${day}`,
+    notPaidBy: (day: string) => `Venció el ${day} sin pagarse`,
     didntGo: (day: string) => `El pago no pasó el ${day}`,
     notPaidYet: "Aún no se ha pagado",
     notYet: (day: string) => `Pago iniciado el ${day}`,
-    toPayBy: (day: string) => `A pagar antes del ${day}`,
+    // on the day is on time (a Bill is late once its due date has passed)
+    toPayBy: (day: string) => `Vence el ${day}`,
     toBeCharged: "Se cobrará a su tarjeta",
     offYourNext: "Se descuenta de su próxima factura",
     cancelledOn: (day: string) => `Cancelada el ${day}`,
@@ -111,8 +111,8 @@ const words = catalog({
     covers: "La semana que cubre",
     made: "Emitida",
     howPaid: "Cómo se paga",
-    onThisPage: "En esta página, con tarjeta o cuenta bancaria",
-    fromYourBank: "De su cuenta bancaria",
+    onThisPage: "En esta página, con tarjeta",
+    paidHere: "En esta página",
     whatFor: "Para qué es",
     taxIncluded: "Impuestos incluidos",
     print: "Imprimir",
@@ -132,11 +132,12 @@ export function BillStatusBadge({
 }) {
   const { w, p, unpaid, paymentPending } = useSaid(words);
   if (bill.status === "void") return <StatusBadge>{w.cancelled}</StatusBadge>;
-  // a bank debit on its way, and one we try again ourselves, wait on us
-  // (ADR-0022), as a clean's does: one word for one wait, however long it
-  // takes, as the Client does nothing in either (#534's UX review U1)
+  // one we try again ourselves waits on us (ADR-0022), as a clean's does,
+  // as the Client does nothing in it (#534's UX review U1). So does a state
+  // this page doesn't know, as from a server deployed apart: never Paid
+  // (#562's critical review C2)
   if (
-    bill.status === "processing" ||
+    (bill.status !== "due" && bill.status !== "paid") ||
     (bill.unpaid && !asksTheClient(bill.unpaid.kind))
   )
     return <StatusBadge tone="info">{paymentPending}</StatusBadge>;
@@ -197,7 +198,7 @@ const paidHow = (t: T, bill: BillView, forClient: boolean) => {
     case "charge":
       return `${forClient ? w.chargedToYour : "Charged to their card"}${on}`;
     case "page":
-      return `${w.paidOnPage}${on}`;
+      return bill.paidAt ? w.paidOn(t.dayOf(bill.paidAt)) : w.paid;
     case "outside":
       return `${bill.paymentNote ?? w.paidAnother}${on}`;
     case "nothing_due":
@@ -215,9 +216,6 @@ const paidHow = (t: T, bill: BillView, forClient: boolean) => {
 const nowLine = (t: T, bill: BillView, forClient: boolean) => {
   const { w } = t;
   if (bill.status === "void") return w.wasCancelled;
-  // since when, as its alert says how long it usually takes (U2)
-  if (bill.status === "processing")
-    return w.notYet(t.dayOf(bill.clearingSince!));
   if (bill.unpaid)
     return bill.unpaid.kind === "late"
       ? w.notPaidBy(t.formatDay(bill.dueOn))
@@ -244,6 +242,8 @@ const nowLine = (t: T, bill: BillView, forClient: boolean) => {
       : forClient
         ? w.toBeCharged
         : "To be charged to their card";
+  // a state this page doesn't know: its badge says pending (C2)
+  if (bill.status !== "paid") return null;
   if (bill.totalCents < 0)
     return forClient ? w.offYourNext : "Comes off their next bill";
   return paidHow(t, bill, forClient) ?? w.nothingToPay;
@@ -303,30 +303,35 @@ export function BillDetail({
     bill.home && (
       <Fact key="where" icon={MapPin} label={p.where} value={bill.home} />
     ),
-    <Fact
-      key="paid"
-      icon={CreditCard}
-      label={w.howPaid}
-      value={
-        bill.unpaid && onItsPage(bill.unpaid.kind)
-          ? forClient
-            ? w.onceApproved
-            : "From their card, once they approve it"
-          : bill.payment !== "on_page"
+    // once paid, the way it was, not its plan's: one Jen marked paid by
+    // cheque, or with nothing to pay, has none, as the line under its total
+    // says how (#562's design review, a state not drawn)
+    (bill.status !== "paid" ||
+      bill.paidVia === "page" ||
+      bill.paidVia === "charge") && (
+      <Fact
+        key="paid"
+        icon={CreditCard}
+        label={w.howPaid}
+        value={
+          bill.unpaid && onItsPage(bill.unpaid.kind)
             ? forClient
-              ? w.fromYourCard
-              : "From their card, automatically"
-            : // its bank debit on its way, from their bank, as there's
-              // no paying on its page meanwhile (#534's UX review U17)
-              bill.status === "processing"
+              ? w.onceApproved
+              : "From their card, once they approve it"
+            : bill.status === "paid" && bill.paidVia === "page"
               ? forClient
-                ? w.fromYourBank
-                : "From their bank account"
-              : forClient
-                ? w.onThisPage
-                : "On its page, by card or bank account"
-      }
-    />,
+                ? w.paidHere
+                : "On its page"
+              : bill.paidVia === "charge" || bill.payment !== "on_page"
+                ? forClient
+                  ? w.fromYourCard
+                  : "From their card, automatically"
+                : forClient
+                  ? w.onThisPage
+                  : "On its page, by card"
+        }
+      />
+    ),
     standing && (
       <Fact
         key="standing"

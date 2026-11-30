@@ -9,7 +9,7 @@ const { phone, email } = business;
 // privacy.es.ts
 export const privacy: LegalPage = {
   key: "privacy",
-  effective: "2026-11-22",
+  effective: "2026-11-30",
   description:
     "What Empire Cleaning keeps about you, why, who else sees it, and how to have it deleted.",
   sections: [
@@ -29,7 +29,7 @@ export const privacy: LegalPage = {
         "How we get in, such as where the key is or a door code, as you tell us.",
         "What you ask for in a quote and any notes you add, with the page of our website you asked from and the link that brought you there, so we know how people find us.",
         "Your cleans: when they are, who cleaned, what was done and any price changes.",
-        "Your payments, refunds and bills, and your card's brand and last 4 digits. Your full card or bank account number goes straight to Stripe, our payment service: we never see it.",
+        "Your payments, refunds and bills, and your card's brand and last 4 digits. Your full card number goes straight to Stripe, our payment service: we never see it.",
         "Your language, so we write to you in English or Spanish.",
         "When you sign in: your email, and with Google, the name and picture on your Google account. Each sign-in notes your device's internet address and browser, to keep your account safe.",
       ],
@@ -46,7 +46,7 @@ export const privacy: LegalPage = {
         "These companies run parts of our website and app for us, and each gets only what its part needs:",
       ],
       list: [
-        "Stripe takes card and bank payments, and keeps your card.",
+        "Stripe takes card payments, and keeps your card.",
         "Resend sends our emails.",
         "Twilio sends our texts.",
         "Render hosts our website, the app and its records.",

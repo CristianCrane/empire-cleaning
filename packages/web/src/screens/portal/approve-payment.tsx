@@ -93,7 +93,7 @@ export const jobApproval = (jobId: string) => ({
 });
 
 // a Bill's payment, as its page and the card page ask it: `start` takes it
-// with the card or bank account they entered (`token`), or with none their
+// with the card they entered (`token`), or with none their
 // saved card; `finish` says how their bank's check went
 export const billApproval = (billId: string) => ({
   start: async (token?: string) => {

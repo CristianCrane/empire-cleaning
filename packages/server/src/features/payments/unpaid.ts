@@ -62,27 +62,22 @@ const known: Record<string, UnpaidKind> = {
 const whyWords = catalog({
   en: {
     [UNREACHABLE]: "we couldn't reach the payment service",
-    // a charge to the saved card the provider leaves processing (ADR-0022):
-    // only a card is charged so, so no bank payment is clearing
+    // a charge to the saved card the provider leaves processing (ADR-0022)
     [PROCESSING]: "it's still being processed",
     [NOT_SETTLED]: "something went wrong on our side",
     [NO_CARD]: "no card is saved",
     [LATE]: "it wasn't paid by its due date",
     expired_card: "the card has expired",
     insufficient_funds: "there wasn't enough money in the account",
-    account_closed: "that bank account is closed",
-    no_account: "that bank account is closed",
   },
   es: {
     [UNREACHABLE]: "no pudimos comunicarnos con el servicio de pagos",
     [PROCESSING]: "se está procesando",
     [NOT_SETTLED]: "algo salió mal de nuestra parte",
     [NO_CARD]: "no hay ninguna tarjeta guardada",
-    [LATE]: "no se pagó antes de la fecha límite",
+    [LATE]: "no se pagó a tiempo",
     expired_card: "la tarjeta venció",
     insufficient_funds: "no había suficiente dinero en la cuenta",
-    account_closed: "esa cuenta bancaria está cerrada",
-    no_account: "esa cuenta bancaria está cerrada",
   },
 });
 
