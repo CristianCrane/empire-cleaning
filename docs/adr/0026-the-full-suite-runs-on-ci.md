@@ -2,11 +2,7 @@
 
 Every PR ran the full suite (`pnpm test:full`) on the machine that made it, before it opened: every package's tests, one after another, 12.8 minutes. Two worktrees doing so at once pegged the CPU, and each failed on load alone, so it ran again (#309). This retires that pattern: **`pnpm test:full` before every PR**.
 
-CI runs the full suite instead, on every push to a PR: its packages side by side, the end-to-end tests split across jobs, as many jobs as it's given. Locally, a change runs `pnpm test:change`, which is what CI can't catch as cheaply:
-
-- the server, ui, models and browser-monitoring tests, and the web app's browser tests in `src/`;
-- the end-to-end specs the change adds or edits, the web app's and the landing site's, in every project their tags name (how many times: ADR-0028). A test that passes alone and fails beside others shows here, not on CI (#310);
-- the web app's specs for the screens the change touches, named on the command line, once.
+CI runs the full suite instead, on every push to a PR: its packages side by side, the end-to-end tests split across jobs, as many jobs as it's given. Locally, a change runs `pnpm test:change`, which is what CI can't catch as cheaply: the package tests, the end-to-end specs the change adds or edits (how many times: ADR-0028), and the specs for the screens it touches, each listed in `scripts/test-change.sh`'s header. A test that passes alone and fails beside others shows there, not on CI (#310).
 
 The web and landing smoke tests are left to CI. Local end-to-end runs default to 2 workers (`packages/web/e2e/slots.ts`; why, and the times: ADR-0032).
 
