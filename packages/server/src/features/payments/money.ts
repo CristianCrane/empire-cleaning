@@ -1030,6 +1030,20 @@ export const takeDepositOnce = async (
  * told the Office. Whether it's given back: not yet when its reply isn't
  * known, as when it's refused.
  */
+// a Deposit's charge attempt given back: it no longer holds its Quote, and
+// no sweep reads it again
+const markGivenBack = async (ref: string) => {
+  await apart
+    .update(chargeAttempts)
+    .set({ status: "given_back", givenBackAt: clock.now() })
+    .where(
+      and(
+        eq(chargeAttempts.gatewayRef, ref),
+        ne(chargeAttempts.status, "given_back"),
+      ),
+    );
+};
+
 export const giveBackDeposit = async (
   ref: string | null,
   amount: number,
@@ -1037,10 +1051,7 @@ export const giveBackDeposit = async (
 ): Promise<boolean> => {
   if (!ref) return true;
   const givenBack = async () => {
-    await apart
-      .update(chargeAttempts)
-      .set({ status: "given_back", givenBackAt: clock.now() })
-      .where(eq(chargeAttempts.gatewayRef, ref));
+    await markGivenBack(ref);
     return true;
   };
   if (amount === 0) return givenBack();
@@ -1054,7 +1065,12 @@ export const giveBackDeposit = async (
       ),
     )
     .orderBy(desc(refundAttempts.askedAt));
-  if (earlier.some((a) => a.reason === FAILED_AFTER_MADE)) return false;
+  // made and failed since: never asked again (ADR-0023), and closed as
+  // failedAfterMade closes it, should that have stopped between its writes
+  if (earlier.some((a) => a.reason === FAILED_AFTER_MADE)) {
+    await markGivenBack(ref);
+    return false;
+  }
   const open = earlier.find((a) => a.status !== "refused");
   if (open) {
     const outcome = await refundOutcomeOf(open);
@@ -1260,8 +1276,9 @@ const tellFailedAfterMade = (refund: typeof refunds.$inferSelect) =>
 // outside the caller's transaction, as what the provider said is.
 // A Deposit's give-back has no Refund: its attempt keeps the failure, and
 // the Office is told which Quote's it was (#534 critical review C3). Its
-// charge attempt still reads given back, as the Client was told: what they
-// and the Office read of one failed since is #534's next step (Q4)
+// charge attempt reads given back, whether or not its reply came (C6), so
+// it no longer holds the Quote: what the Client and the Office read of one
+// failed since is #534's next step (Q4)
 const failedAfterMade = async (attempt: RefundAttempt, refundId: string) => {
   if (attempt.kind === "deposit") {
     const [changed] = await apart
@@ -1286,6 +1303,7 @@ const failedAfterMade = async (attempt: RefundAttempt, refundId: string) => {
         FAILED_AFTER_MADE,
       );
     }
+    await markGivenBack(attempt.chargeRef);
     return;
   }
   // its failed Refund first: an attempt made with no Refund yet would read

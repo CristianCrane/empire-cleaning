@@ -20,9 +20,13 @@ import type {
   QuoteView,
   ScheduleDay,
 } from "@empire-cleaning/models";
-import { db } from "#db";
+import { apart, db } from "#db";
 import { sendDueReminders } from "#features/jobs";
-import { charges, settleOpenPayments } from "#features/payments";
+import {
+  charges,
+  giveBackDeposit,
+  settleOpenPayments,
+} from "#features/payments";
 import { FAKE_SIGNATURE } from "../../../tests/fakes/payment-gateway.ts";
 import { createStaff, deactivateStaff, setUsualWeek } from "#features/staff";
 import {
@@ -924,6 +928,136 @@ describe("paying the Deposit with a card entered just now", () => {
       }),
     ]);
     expect(testPayments().refunds).toHaveLength(1);
+    // C6: what this order leaves, which the lost-reply order should too
+    testPayments().requireApproval(null);
+    const revised = await revise(office, quote, {
+      proposedStart: { date: "2026-01-14", time: "09:00" },
+    });
+    await payNow(client, revised).expect(200);
+  });
+
+  // critical review C6 (refunds batch 4, diff): the same failure as C3's,
+  // but the refund's reply was lost, so the Clock's lookup finds it failed
+  // before its charge attempt was ever marked given back. C3's order closes
+  // it; this one leaves it open for good: looked up at the provider by every
+  // sweep, though it's never asked again, and every try to accept the Quote
+  // is refused "try again in a few minutes", as it can't be given back
+  test("a Deposit given back whose reply was lost, found failed since, doesn't stop the Client paying again", async () => {
+    // 8 hours on Monday
+    await cleaners(2, 4);
+    const office = await signInAsOffice();
+    const quote = await sentQuote(office);
+    const client = await signIn(casey.email);
+    testPayments().requireApproval("approved");
+    const waiting = await payNow(client, quote).expect(200);
+    await bookedJob({ startsAt: "2026-01-12T19:00:00Z", labourHours: 7 });
+    await testPayments().paymentOutcome(refOf(waiting.body));
+    testPayments().loseNextReply();
+    await finalize(client, quote).expect(409);
+    const [refund] = testPayments().refunds;
+    const failed = testPayments().failRefund(refund!.refundId);
+
+    testClock().advance({ minutes: 15 });
+    await settleOpenPayments();
+    await webhook(failed).expect(200);
+    testClock().advance({ hours: 1 });
+    await settleOpenPayments();
+
+    expect(testMonitoring().signalled("refund_failed")).toEqual([
+      expect.objectContaining({
+        context: expect.objectContaining({ quoteId: quote.id }),
+      }),
+    ]);
+    expect(testPayments().refunds).toHaveLength(1);
+    // as C3's order leaves it: closed, so no sweep looks it up again, and
+    // a day on, the Client can pay the Deposit for the Office's next offer
+    const lookups = vi.spyOn(testPayments(), "paymentOutcome");
+    testClock().advance({ days: 1 });
+    await settleOpenPayments();
+    const revised = await revise(office, quote, {
+      proposedStart: { date: "2026-01-14", time: "09:00" },
+    });
+    testPayments().requireApproval(null);
+    const again = await payNow(client, revised);
+    expect({
+      lookups: lookups.mock.calls.length,
+      again: again.status,
+    }).toEqual({ lookups: 0, again: 200 });
+  });
+
+  // C6, told by the event before any sweep: the Client isn't refused even
+  // once while the next sweep would close it
+  test("a Deposit given back whose reply was lost, told failed by the provider, lets the Client pay again straight away", async () => {
+    // 8 hours on Monday
+    await cleaners(2, 4);
+    const office = await signInAsOffice();
+    const quote = await sentQuote(office);
+    const client = await signIn(casey.email);
+    testPayments().requireApproval("approved");
+    const waiting = await payNow(client, quote).expect(200);
+    await bookedJob({ startsAt: "2026-01-12T19:00:00Z", labourHours: 7 });
+    await testPayments().paymentOutcome(refOf(waiting.body));
+    testPayments().loseNextReply();
+    await finalize(client, quote).expect(409);
+    const [refund] = testPayments().refunds;
+    await webhook(testPayments().failRefund(refund!.refundId)).expect(200);
+
+    const revised = await revise(office, quote, {
+      proposedStart: { date: "2026-01-14", time: "09:00" },
+    });
+    testPayments().requireApproval(null);
+    await payNow(client, revised).expect(200);
+  });
+
+  // critical review C4 (refunds batch 4): two give-backs of one Deposit at
+  // once ask once, and the second isn't told to the Office as refused
+  test("a Deposit given back by two callers at once is refunded once, and nobody's told it was refused", async () => {
+    // 8 hours on Monday
+    await cleaners(2, 4);
+    const office = await signInAsOffice();
+    const quote = await sentQuote(office);
+    const client = await signIn(casey.email);
+    testPayments().requireApproval("approved");
+    const waiting = await payNow(client, quote).expect(200);
+    await bookedJob({ startsAt: "2026-01-12T19:00:00Z", labourHours: 7 });
+    testPayments().failRefunds();
+    await finalize(client, quote).expect(409);
+    testPayments().failRefunds(null);
+    // as if no give-back had been tried yet, so neither caller is told-once
+    // quiet by an earlier refusal
+    await db.execute(sql`delete from refund_attempts`);
+    const told = testMonitoring().signalled("refund_failed").length;
+    const [charge] = testPayments().charges;
+    const giveBack = () =>
+      giveBackDeposit(refOf(waiting.body), charge!.amount, quote.id);
+    // the first caller has read "no attempt yet" and is about to insert its
+    // own when the second runs from start to end: the order two callers at
+    // once may take, which the harness won't interleave by itself
+    const insert = apart.insert.bind(apart);
+    let second: Promise<unknown> | undefined;
+    vi.spyOn(apart, "insert").mockImplementation(((table: never) => {
+      if (second) return insert(table);
+      second = giveBack();
+      return {
+        values: (row: never) => ({
+          onConflictDoNothing: () => ({
+            returning: async () => {
+              await second;
+              return insert(table)
+                .values(row)
+                .onConflictDoNothing()
+                .returning();
+            },
+          }),
+        }),
+      };
+    }) as never);
+
+    const results = [await giveBack(), await second];
+
+    expect(results).toContain(true);
+    expect(testPayments().refunds).toHaveLength(1);
+    expect(testMonitoring().signalled("refund_failed")).toHaveLength(told);
   });
 
   test("refunds the Deposit if the Quote expired while the bank was asking", async () => {
