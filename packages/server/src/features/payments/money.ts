@@ -6,6 +6,7 @@ import {
   inArray,
   isNull,
   lte,
+  ne,
   notExists,
   or,
   sql,
@@ -941,11 +942,11 @@ export const takeDepositOnce = async (
           return { status: "approved", ref: earlier.gatewayRef! };
         }
         if (
-          !(await giveBackDeposit(
+          (await giveBackDeposit(
             earlier.gatewayRef,
             earlier.amountCents,
             quoteId,
-          ))
+          )) !== "given"
         ) {
           return { status: "failed", reason: UNREACHABLE };
         }
@@ -980,11 +981,11 @@ export const takeDepositOnce = async (
       };
     }
     if (
-      !(await giveBackDeposit(
+      (await giveBackDeposit(
         outcome.attempt.gatewayRef!,
         outcome.attempt.amountCents,
         quoteId,
-      ))
+      )) !== "given"
     ) {
       return { status: "failed", reason: UNREACHABLE };
     }
@@ -1011,44 +1012,86 @@ export const takeDepositOnce = async (
   }
 };
 
-// A Deposit was taken but nothing was booked: give it back, by the ref of
-// the attempt that took it, which is its charge's. Whether it was given
-// back: one that only saved a card, at 0%, has nothing to give, and is
-// marked given back all the same, so it holds its Quote no longer and the
-// Client is told of it once (#534 critical review C1). One saved with no
-// approval asked has no ref, and nothing that reads it as open
+// what giving a Deposit back came to: given back, not known yet (its reply
+// lost, or the provider out of reach), or refused
+export type GivenBack = "given" | "unknown" | "refused";
+
+/**
+ * A Deposit was taken but nothing was booked: give it back, by the ref of
+ * the attempt that took it, which is its charge's. One that only saved a
+ * card, at 0%, has nothing to give, and is marked given back all the same,
+ * so it holds its Quote no longer and the Client is told of it once (#534
+ * critical review C1). One saved with no approval asked has no ref, and
+ * nothing that reads it as open.
+ *
+ * Given back whole, by one refund attempt at a time (kind deposit), so a
+ * lost reply is looked up, not read as a refusal (#534, F11), and two tries
+ * at once ask once (its unique index). Its charge attempt stays taken, and
+ * so holds the Quote (isOpen), till the money's given back; one refused is
+ * asked again by the next try, and the Office told the first time (N6).
+ * One made and failed since isn't asked again (ADR-0023): failedAfterMade
+ * told the Office.
+ */
 export const giveBackDeposit = async (
   ref: string | null,
   amount: number,
   quoteId: string,
-) => {
-  if (!ref) return true;
-  const ofIt = eq(chargeAttempts.gatewayRef, ref);
-  const refunded =
-    amount === 0
-      ? ({ ok: true } as const)
-      : await paymentGateway
-          .refund({
-            chargeId: ref,
-            amount,
-            idempotencyKey: idempotencyKey.givingBack(ref),
-          })
-          .catch((e: unknown) => ({ ok: false, reason: String(e) }) as const);
-  if (!refunded.ok) {
-    // taken but not booked: refund it by hand
+): Promise<GivenBack> => {
+  if (!ref) return "given";
+  const givenBack = async () => {
+    await apart
+      .update(chargeAttempts)
+      .set({ status: "given_back", givenBackAt: clock.now() })
+      .where(eq(chargeAttempts.gatewayRef, ref));
+    return "given" as const;
+  };
+  if (amount === 0) return givenBack();
+  const earlier = await apart
+    .select()
+    .from(refundAttempts)
+    .where(
+      and(
+        eq(refundAttempts.kind, "deposit"),
+        eq(refundAttempts.chargeRef, ref),
+      ),
+    )
+    .orderBy(desc(refundAttempts.askedAt));
+  if (earlier.some((a) => a.reason === FAILED_AFTER_MADE)) return "refused";
+  const open = earlier.find((a) => a.status !== "refused");
+  if (open) {
+    const outcome = await refundOutcomeOf(open);
+    if (outcome === null) return "unknown";
+    if (outcome.ok) return givenBack();
+    if (outcome.refundId) return "refused";
+    // never made: asked afresh
+  }
+  const [attempt] = await apart
+    .insert(refundAttempts)
+    .values({
+      kind: "deposit",
+      forId: quoteId,
+      chargeRef: ref,
+      amountCents: amount,
+      askedAt: clock.now(),
+    })
+    // another try is giving it back this moment, and finds how it went
+    .onConflictDoNothing()
+    .returning();
+  if (!attempt) return "unknown";
+  const refunded = await askRefund(attempt);
+  if (!refunded) return "unknown";
+  if (refunded.ok) return givenBack();
+  // taken but not booked: refund it by hand, if it's still refused. Told
+  // once, however often it's tried again
+  if (!earlier.some((a) => a.status === "refused" && a.reason !== NEVER_MADE)) {
     monitoring.signal("refund_failed", {
       chargeId: ref,
       quoteId,
       cents: amount,
       reason: refunded.reason,
     });
-    return false;
   }
-  await apart
-    .update(chargeAttempts)
-    .set({ status: "given_back", givenBackAt: clock.now() })
-    .where(ofIt);
-  return true;
+  return "refused";
 };
 
 /**
@@ -1092,7 +1135,7 @@ export const giveBackUnbookedDeposits = async (
           earlier.gatewayRef,
           earlier.amountCents,
           quoteId,
-        ))
+        )) === "given"
       ) {
         givenBack.push(earlier.gatewayRef!);
       }
@@ -1115,7 +1158,8 @@ export const giveBackUnbookedDeposits = async (
 // is asked, with its own idempotency key. One the provider made, but whose
 // reply was lost or whose transaction rolled back, is recorded by the next
 // try for the same thing rather than given again: looked up by its key,
-// never asked again (refundOutcomeOf).
+// never asked again (refundOutcomeOf). A Deposit's give-back is one too
+// (giveBackDeposit), with no Charge to record a Refund against.
 
 // what the provider said of a refund attempt, kept outside the caller's
 // transaction
@@ -1178,7 +1222,7 @@ const refundOutcomeOf = async (
   if (found === undefined) return null;
   if (found === null) {
     if (mayStillBeMade(attempt.askedAt)) return null;
-    return keepRefund(attempt, { ok: false, reason: "never_made" });
+    return keepRefund(attempt, { ok: false, reason: NEVER_MADE });
   }
   if (!found.ok && found.refundId) {
     await failedAfterMade(attempt, found.refundId);
@@ -1187,7 +1231,11 @@ const refundOutcomeOf = async (
   return keepRefund(attempt, found);
 };
 
-// why the Office is told a refund failed, when the provider made it first
+// why a refund attempt is refused when the provider has no record of it
+const NEVER_MADE = "never_made";
+
+// why the Office is told a refund failed, when the provider made it first;
+// a Deposit's give-back attempt keeps it, so it's never asked again
 const FAILED_AFTER_MADE = "failed at the provider after it was made";
 
 // the urgent refund_failed signal for a Refund recorded, then failed: the
@@ -1205,8 +1253,37 @@ const tellFailedAfterMade = (refund: typeof refunds.$inferSelect) =>
 // F7). Its attempt is made, and its Refund recorded as failed, so it counts
 // for nothing and its Charge isn't refunded again (ADR-0023); the write
 // that records it tells the Office, so told twice it's one failure. Kept
-// outside the caller's transaction, as what the provider said is
+// outside the caller's transaction, as what the provider said is.
+// A Deposit's give-back has no Refund: its attempt keeps the failure, and
+// the Office is told which Quote's it was (#534 critical review C3). Its
+// charge attempt still reads given back, as the Client was told: what they
+// and the Office read of one failed since is #534's next step (Q4)
 const failedAfterMade = async (attempt: RefundAttempt, refundId: string) => {
+  if (attempt.kind === "deposit") {
+    const [changed] = await apart
+      .update(refundAttempts)
+      .set({
+        status: "refused",
+        reason: FAILED_AFTER_MADE,
+        gatewayRef: refundId,
+      })
+      .where(
+        and(
+          eq(refundAttempts.id, attempt.id),
+          ne(refundAttempts.status, "refused"),
+        ),
+      )
+      .returning();
+    if (changed) {
+      monitoring.signal("refund_failed", {
+        chargeId: attempt.chargeRef,
+        quoteId: attempt.forId,
+        cents: attempt.amountCents,
+        reason: FAILED_AFTER_MADE,
+      });
+    }
+    return;
+  }
   await apart
     .update(refundAttempts)
     .set({ status: "made", gatewayRef: refundId })
@@ -1220,17 +1297,22 @@ const failedAfterMade = async (attempt: RefundAttempt, refundId: string) => {
 };
 
 // a refund attempt we never heard the end of, or that gave back money no
-// Refund records yet
+// Refund records yet. Never a Deposit's give-back, which has no Refund: its
+// charge attempt, open till it's given back, holds its Quote instead
+// (giveBackDeposit)
 const isOpenRefund = (tx: Tx | typeof db) =>
-  or(
-    eq(refundAttempts.status, "pending"),
-    and(
-      eq(refundAttempts.status, "made"),
-      notExists(
-        tx
-          .select({ one: sql`1` })
-          .from(refunds)
-          .where(eq(refunds.gatewayRef, refundAttempts.gatewayRef)),
+  and(
+    ne(refundAttempts.kind, "deposit"),
+    or(
+      eq(refundAttempts.status, "pending"),
+      and(
+        eq(refundAttempts.status, "made"),
+        notExists(
+          tx
+            .select({ one: sql`1` })
+            .from(refunds)
+            .where(eq(refunds.gatewayRef, refundAttempts.gatewayRef)),
+        ),
       ),
     ),
   );

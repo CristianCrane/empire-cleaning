@@ -857,6 +857,75 @@ describe("paying the Deposit with a card entered just now", () => {
     ]);
   });
 
+  // #534, F11: a lost reply read as a refusal told the Office to refund by
+  // hand a Deposit already refunded
+  test("a Deposit refunded when the day filled up, whose refund reply was lost, isn't reported as not refunded", async () => {
+    // 8 hours on Monday
+    await cleaners(2, 4);
+    const office = await signInAsOffice();
+    const quote = await sentQuote(office);
+    const client = await signIn(casey.email);
+    testPayments().requireApproval("approved");
+    const waiting = await payNow(client, quote).expect(200);
+    await bookedJob({ startsAt: "2026-01-12T19:00:00Z", labourHours: 7 });
+    // the bank's answer is in, so the reply lost next is the refund's
+    await testPayments().paymentOutcome(refOf(waiting.body));
+    testPayments().loseNextReply();
+
+    await finalize(client, quote).expect(409);
+    testClock().advance({ minutes: 15 });
+    await settleOpenPayments();
+
+    expect(testPayments().refunds).toHaveLength(1);
+    expect(testMonitoring().signalled("refund_failed")).toEqual([]);
+    // found given back, so the Office's record says so, and the Client's told
+    expect((await quoteOf(office, quote.id)).unbookedPayments).toEqual([
+      expect.objectContaining({ why: "no_room" }),
+    ]);
+    expect(testEmail().lastTo(casey.email).subject).toBe(
+      "We've refunded your deposit",
+    );
+  });
+
+  // critical review C3 (refunds batch 4, plan): a Deposit given back to a
+  // card since closed is made, then failed (ADR-0023). The Client was told
+  // it was refunded; the Office must be told which Quote's it was, to give
+  // it back another way, not a bare refund id "to look into"
+  test("a Deposit given back that fails afterwards tells the Office whose it was", async () => {
+    // 8 hours on Monday
+    await cleaners(2, 4);
+    const office = await signInAsOffice();
+    const quote = await sentQuote(office);
+    const client = await signIn(casey.email);
+    testPayments().requireApproval("approved");
+    await client.post(`/api/quotes/mine/${quote.id}/accept`).send({
+      serviceKey: SEEDED.deep,
+      revisionId: quote.offer!.id,
+      paymentToken: testPayments().paymentToken("refundFails"),
+    });
+    await bookedJob({ startsAt: "2026-01-12T19:00:00Z", labourHours: 7 });
+    await finalize(client, quote).expect(409);
+    const [refund] = testPayments().refunds;
+    expect(testEmail().lastTo(casey.email).subject).toBe(
+      "We've refunded your deposit",
+    );
+
+    const failed = testPayments().failRefund(refund!.refundId);
+    await webhook(failed).expect(200);
+    await webhook(failed).expect(200);
+    testClock().advance({ minutes: 15 });
+    await settleOpenPayments();
+
+    // told once, and never asked again from that card (ADR-0023)
+    expect(testMonitoring().signalled("refund_failed")).toEqual([
+      expect.objectContaining({
+        urgency: "urgent",
+        context: expect.objectContaining({ quoteId: quote.id }),
+      }),
+    ]);
+    expect(testPayments().refunds).toHaveLength(1);
+  });
+
   test("refunds the Deposit if the Quote expired while the bank was asking", async () => {
     await cleaners();
     const office = await signInAsOffice();
@@ -1390,6 +1459,38 @@ describe("while the Client's bank is approving the Deposit", () => {
         endedAt: "2026-01-05T09:15:00.000Z",
         why: "no_room",
       },
+    ]);
+  });
+
+  // #534, N6: a refusal left the Deposit open, so each sweep asked again
+  // and told the Office again, for good
+  test("a Deposit whose refund is refused is tried again by the Clock, and the Office is told once", async () => {
+    // 8 hours on Monday
+    await cleaners(2, 4);
+    const office = await signInAsOffice();
+    const quote = await sentQuote(office);
+    const client = await signIn(casey.email);
+    testPayments().requireApproval("approved");
+    await payNow(client, quote).expect(200);
+    await bookedJob({ startsAt: "2026-01-12T19:00:00Z", labourHours: 7 });
+    testPayments().failRefunds();
+    await finalize(client, quote).expect(409);
+
+    // three sweeps, each asking again
+    for (let sweep = 0; sweep < 3; sweep++) {
+      testClock().advance({ minutes: 15 });
+      await settleOpenPayments();
+    }
+
+    const [charge] = testPayments().charges;
+    expect(testMonitoring().signalled("refund_failed")).toEqual([
+      expect.objectContaining({
+        urgency: "urgent",
+        context: expect.objectContaining({
+          chargeId: charge!.chargeId,
+          quoteId: quote.id,
+        }),
+      }),
     ]);
   });
 

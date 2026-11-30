@@ -9,9 +9,8 @@ export const idempotencyKey = {
   // finds it by this, after it forgets the key
   charge: ({ kind, forId, id }: Pick<ChargeAttempt, "kind" | "forId" | "id">) =>
     `${kind}:${forId}:${id}`,
-  // one per refund attempt, as a Charge attempt's
+  // one per refund attempt, as a Charge attempt's, a Deposit's give-back
+  // among them
   refund: ({ forId, id }: Pick<RefundAttempt, "forId" | "id">) =>
     `refund:${forId}:${id}`,
-  // a Deposit given back: once per Charge, as all of it is
-  givingBack: (chargeId: string) => `give-back:${chargeId}`,
 };
