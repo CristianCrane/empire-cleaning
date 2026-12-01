@@ -1266,8 +1266,9 @@ test.describe("search engines", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       headingOf("en"),
     );
-    // where we clean, in the heading's one phrase, and said in the footer
-    // only as its links to each area's page (#592's U6)
+    // where we clean, in the heading's one phrase, each place a link to its
+    // page (areas.spec.ts), and said in the footer only as those links
+    // (#592's U6)
     await expect(page.locator("#why-empire li p").first()).toHaveText(
       `${business.area.en}.`,
     );

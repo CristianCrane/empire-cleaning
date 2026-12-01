@@ -103,7 +103,7 @@ for (const service of servicePages) {
         provider: { "@id": place["@id"] },
       });
       expect(offered.areaServed.map((a: { name: string }) => a.name)).toEqual(
-        twinsOfAreas.map((a) => a.en.name),
+        twinsOfAreas.flatMap((a) => a.en.served.map(({ name }) => name)),
       );
     });
 

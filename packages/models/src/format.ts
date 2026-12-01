@@ -129,6 +129,11 @@ const formatsIn = (lang: Language) => {
     // ["a", "b", "c"] -> "a, b and c", or "a, b or c"
     formatList: (items: string[], type: "and" | "or" = "and") =>
       lists[type].format(items),
+    // a list as its items and what goes between them, for items that aren't
+    // plain text, such as links: [{ type: "element", value: "a" }, { type:
+    // "literal", value: " and " }, …]
+    listParts: (items: string[], type: "and" | "or" = "and") =>
+      lists[type].formatToParts(items),
     // the form of a word for so many: plural(2, { one: "hour", other:
     // "hours" }) -> "hours"
     plural: (n: number, forms: { one: string; other: string }) =>

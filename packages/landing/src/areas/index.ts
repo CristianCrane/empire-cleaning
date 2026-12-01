@@ -5,12 +5,10 @@ import { brooklyn } from "./brooklyn.ts";
 import { brooklyn as brooklynEs } from "./brooklyn.es.ts";
 import { manhattan } from "./manhattan.ts";
 import { manhattan as manhattanEs } from "./manhattan.es.ts";
-import { nassau } from "./nassau.ts";
-import { nassau as nassauEs } from "./nassau.es.ts";
+import { longIsland } from "./long-island.ts";
+import { longIsland as longIslandEs } from "./long-island.es.ts";
 import { queens } from "./queens.ts";
 import { queens as queensEs } from "./queens.es.ts";
-import { suffolk } from "./suffolk.ts";
-import { suffolk as suffolkEs } from "./suffolk.es.ts";
 
 // a page per area we serve (#176), each in its own words: a page that only
 // swaps the place's name in reads to Google as a doorway page, and can sink
@@ -18,13 +16,14 @@ import { suffolk as suffolkEs } from "./suffolk.es.ts";
 // Spanish in its twin (`queens.es.ts`)
 export type Area = {
   // which area it is, in either language
-  key: "queens" | "brooklyn" | "manhattan" | "nassau" | "suffolk";
+  key: "queens" | "brooklyn" | "manhattan" | "long-island";
   // the page's address, /<slug>/ (or /es/<slug>/)
   slug: string;
-  // as in the business's search data, with the Wikipedia page that says
-  // which place it is (#178)
+  // its name, as the phrase `business.area` says it
   name: string;
-  wiki: string;
+  // the places it is in the business's search data, each with the Wikipedia
+  // page that says which place it is (#178)
+  served: { name: string; wiki: string }[];
   // the service and place first; " | Empire Cleaning" follows (#171)
   title: string;
   description: string;
@@ -42,15 +41,14 @@ export type Area = {
 export type AreaKey = Area["key"];
 
 // what a twin takes from the English: which area, and the place itself
-const facts = ["key", "wiki"] as const;
+const facts = ["key", "served"] as const;
 export type AreaWords = Omit<Area, (typeof facts)[number]>;
 
 export const areas: Catalog<Area>[] = [
   twin(facts, queens, queensEs),
   twin(facts, brooklyn, brooklynEs),
   twin(facts, manhattan, manhattanEs),
-  twin(facts, nassau, nassauEs),
-  twin(facts, suffolk, suffolkEs),
+  twin(facts, longIsland, longIslandEs),
 ];
 
 // an area, by its key

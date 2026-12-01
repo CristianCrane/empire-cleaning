@@ -1,14 +1,24 @@
 ---
-import { languageOf } from "@empire-cleaning/models";
+import { type Catalog, formats, languageOf } from "@empire-cleaning/models";
 import { Gem, MapPin, ShieldCheck, Users } from "lucide-react";
-import { business } from "../business.ts";
+import { areas, type Area } from "../areas/index.ts";
 import { card } from "../band.ts";
+import { pathOf } from "../routes.ts";
 import { words } from "../words.ts";
 import Section from "./Section.astro";
 
 const lang = languageOf(Astro.currentLocale);
 const t = words[lang].why;
 const icons = [ShieldCheck, Gem, Users];
+
+// where we clean, as the hero's phrase says it (`business.area`), each
+// place a link to its page (#176): "Queens, Brooklyn, Manhattan and Long
+// Island"
+const areaList = formats[lang]
+  .listParts(areas.map((_, i) => String(i)))
+  .map(({ type, value }): { text: string } | { area: Catalog<Area> } =>
+    type === "literal" ? { text: value } : { area: areas[Number(value)]! },
+  );
 ---
 
 <Section id="why-empire" title={t.title}>
@@ -25,8 +35,19 @@ const icons = [ShieldCheck, Gem, Users];
       <div class="flex flex-col gap-1">
         <h3 class="text-lg font-semibold">{t.where}</h3>
         <p class="text-fg-muted">
-          {/* the area as the hero says it; the footer links each area's page */}
-          {business.area[lang]}.
+          {areaList.map((part) =>
+            "area" in part ? (
+              <a
+                href={pathOf({ kind: "area", area: part.area.en.key }, lang)}
+                class="font-semibold whitespace-nowrap text-primary"
+              >
+                {part.area[lang].name}
+              </a>
+            ) : (
+              part.text
+            ),
+          )}
+          {"."}
         </p>
       </div>
     </li>

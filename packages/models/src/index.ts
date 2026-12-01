@@ -2437,9 +2437,10 @@ export const business = {
     href: "mailto:empirecleaningproservices@gmail.com",
   },
   // the area served, in one phrase in each language: wherever the landing
-  // site says where we clean (its footer links each area's page instead)
-  // and every email's foot, "Long Island" kept on one line. The Spanish
-  // is a draft the owner checks (#206)
+  // site says where we clean (Why Empire's card links each place in it to
+  // its page; the footer says it only as those links) and every email's
+  // foot, "Long Island" kept on one line. The Spanish is a draft the owner
+  // checks (#206)
   area: {
     en: "Queens, Brooklyn, Manhattan and Long\u00a0Island",
     es: "Queens, Brooklyn, Manhattan y Long\u00a0Island",
