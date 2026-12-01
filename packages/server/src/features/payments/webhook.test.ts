@@ -1,10 +1,11 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { ClientPayment, SignedInAccount } from "@empire-cleaning/models";
 import { cancelJob, cancelTermsOf } from "#features/cancellation";
 import { eq } from "drizzle-orm";
-import { db } from "#db";
+import { apart, db } from "#db";
 import { paymentOf, settleJob } from "#features/completion";
 import { jobs } from "#features/jobs";
+import { refunds } from "./payments.schema.ts";
 import { FAKE_SIGNATURE } from "../../../tests/fakes/payment-gateway.ts";
 import {
   api,
@@ -218,6 +219,54 @@ describe("a refund that fails after it's made", () => {
     // told twice, it's one failure
     await failed(refund!.refundId);
     expect(testMonitoring().signalled("refund_failed")).toHaveLength(1);
+  });
+
+  // critical review C10 (refunds batch 4, recheck 3): refundFrom's
+  // keepRefund writes the attempt made, apart, then records its Refund in
+  // the caller's transaction. A refund.failed landing before that commits
+  // finds no Refund (Read Committed sees only committed rows), finds the
+  // attempt by its ref, and failedAfterMade's insert waits on the
+  // uncommitted Refund, then does nothing (ON CONFLICT DO NOTHING, as
+  // Postgres's transaction-iso page says). The harness has one connection,
+  // so the webhook's two reads of refunds (its marking and its lookup) are
+  // made to miss, as they would then; the rest runs as is
+  test("of ours, failed before its Refund's transaction commits, counts as not given back and is told", async () => {
+    const me = await officeAccount();
+    const job = await bookedJob(me.id);
+    const deposit = testPayments().charges[0]!;
+    await cancelledFree(job.id, me.id);
+    const [refund] = testPayments().refunds;
+
+    const select = db.select.bind(db);
+    let missed = 0;
+    // its marking misses, through whichever pool it goes
+    for (const pool of [db, apart]) {
+      const update = pool.update.bind(pool);
+      vi.spyOn(pool, "update").mockImplementation(((table: never) =>
+        missed === 0 && table === refunds
+          ? ((missed = 1),
+            { set: () => ({ where: () => ({ returning: async () => [] }) }) })
+          : update(table)) as never);
+    }
+    vi.spyOn(db, "select").mockImplementation(((fields: never) => {
+      const query = select(fields);
+      if (missed !== 1) return query;
+      return {
+        from: (table: never) => {
+          if (table !== refunds) return query.from(table);
+          missed = 2;
+          return { where: async () => [] };
+        },
+      };
+    }) as never);
+    await failed(refund!.refundId);
+    vi.restoreAllMocks();
+
+    expect({
+      missed,
+      owed: (await ledgerOf(job.id)).owedCents,
+      told: testMonitoring().signalled("refund_failed").length,
+    }).toEqual({ missed: 2, owed: -deposit.amount, told: 1 });
   });
 
   // #534, F7: a retry asked again with the same key, and the provider

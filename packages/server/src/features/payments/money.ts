@@ -1372,6 +1372,8 @@ const failedAfterMade = async (attempt: RefundAttempt, refundId: string) => {
     .set({ status: "made", gatewayRef: refundId })
     .where(eq(refundAttempts.id, attempt.id));
   if (recorded) tellFailedAfterMade(recorded);
+  // a caller's transaction recorded it first, made: it failed all the same
+  else await markRefundFailed(refundId);
 };
 
 // a refund attempt we never heard the end of, or that gave back money no
@@ -1605,25 +1607,32 @@ export const recordRefundFailed = async (
   gatewayRefundId: string,
   chargeRef: string,
 ) => {
-  const [failed] = await db
+  if (await markRefundFailed(gatewayRefundId)) return;
+  const [known] = await db
+    .select({ id: refunds.id })
+    .from(refunds)
+    .where(eq(refunds.gatewayRef, gatewayRefundId));
+  if (known || (await failedOfOurs(gatewayRefundId, chargeRef))) return;
+  // not one we recorded: for us to look into
+  monitoring.signal("refund_failed", { ref: gatewayRefundId });
+};
+
+// a recorded Refund failed: it counts for nothing, a credit's amount is
+// owed back on its Bill again, and the Office is told. One guarded write,
+// so told once whichever path gets there first: the webhook, or
+// failedAfterMade finding the Refund a caller's transaction committed
+// meanwhile (#534 critical review C10). Whether it marked one
+const markRefundFailed = async (gatewayRefundId: string) => {
+  const [failed] = await apart
     .update(refunds)
     .set({ failedAt: clock.now() })
     .where(
       and(eq(refunds.gatewayRef, gatewayRefundId), isNull(refunds.failedAt)),
     )
     .returning();
-  if (!failed) {
-    const [known] = await db
-      .select({ id: refunds.id })
-      .from(refunds)
-      .where(eq(refunds.gatewayRef, gatewayRefundId));
-    if (known || (await failedOfOurs(gatewayRefundId, chargeRef))) return;
-    // not one we recorded: for us to look into
-    monitoring.signal("refund_failed", { ref: gatewayRefundId });
-    return;
-  }
+  if (!failed) return false;
   if (failed.creditBillId) {
-    await db
+    await apart
       .update(bills)
       .set({
         creditRefundedCents: sql`${bills.creditRefundedCents} - ${failed.amountCents}`,
@@ -1632,6 +1641,7 @@ export const recordRefundFailed = async (
       .where(eq(bills.id, failed.creditBillId));
   }
   tellFailedAfterMade(failed);
+  return true;
 };
 
 // whether refund `refundId`, failed, is one of our attempts on that Charge
