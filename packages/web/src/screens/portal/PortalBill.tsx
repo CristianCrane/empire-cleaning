@@ -152,12 +152,6 @@ function useStanding(
   // own words. Before the due date nothing is paused by it, so no plan line
   // (a plan another Bill paused is that Bill's to say); once late, the
   // badge and the line under the total say so, and the plan line follows
-  // a payment here whose reply we're still waiting on: nothing to do, as
-  // its badge says (#534's path map C7); one Unpaid says so below, with
-  // any plan it pauses
-  if (!bill.canCancelOrRecord && !bill.unpaid) {
-    return { key: "pending", tone: "info", children: t.NOTHING_TO_DO };
-  }
   if (bill.paying?.status === "failed") {
     return {
       key: "failed",

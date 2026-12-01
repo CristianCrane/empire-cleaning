@@ -127,23 +127,3 @@ test("a Bill reads Refunded only once all it took is back", async () => {
   expect(await bill(12000, 12000)).toBe("Refunded");
   expect(await bill(-1500, 1500)).toBe("Refunded");
 });
-
-// #534's path map C7: a payment on its page whose reply is lost holds the
-// Bill a while, asking nothing of the Client: never a plain Due
-test("a Bill whose payment is still going through is payment pending", async () => {
-  const { container } = await render(
-    <BillStatusBadge
-      bill={{
-        status: "due",
-        totalCents: 100,
-        unpaid: null,
-        paying: null,
-        billRefundedCents: 0,
-        refundOwedCents: 0,
-        canCancelOrRecord: false,
-      }}
-      forClient
-    />,
-  );
-  expect(container.textContent).toBe("Payment pending");
-});

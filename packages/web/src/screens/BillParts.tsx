@@ -170,8 +170,7 @@ export function BillStatusBadge({
     | "totalCents"
     | "billRefundedCents"
     | "refundOwedCents"
-  > &
-    Partial<Pick<BillView, "canCancelOrRecord">>;
+  >;
   forClient?: boolean;
 }) {
   const { w, p, unpaid, paymentPending } = useSaid(words);
@@ -189,15 +188,9 @@ export function BillStatusBadge({
   // as the Client does nothing in it (#534's UX review U1). So does a state
   // this page doesn't know, as from a server deployed apart: never Paid
   // (#562's critical review C2)
-  // So does a payment on its page whose reply we're still waiting on, held
-  // (canCancelOrRecord, on its page), which asks nothing of the Client
-  // either (#534's path map C7), unless it's their bank asking them
   if (
     (bill.status !== "due" && bill.status !== "paid") ||
-    (bill.unpaid && !asksTheClient(bill.unpaid.kind)) ||
-    (bill.status === "due" &&
-      bill.canCancelOrRecord === false &&
-      bill.paying?.status !== "approving")
+    (bill.unpaid && !asksTheClient(bill.unpaid.kind))
   )
     return <StatusBadge tone="info">{paymentPending}</StatusBadge>;
   // the Client's bank wants them to approve its payment (#534 Q7): theirs
