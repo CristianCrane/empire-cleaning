@@ -134,7 +134,7 @@
   /* the public site's header row (the landing's Header.astro): its actions'
      touch height and 12 px round them. The home page's hero runs up behind
      it, by as much */
-  --spacing-site-header: 4.25rem;
+  --spacing-site-header: calc(var(--spacing-touch) + 1.5rem);
 
   --shadow-raised:
     0 1px 2px rgb(16 25 35 / 0.08), 0 4px 12px rgb(16 25 35 / 0.08);
