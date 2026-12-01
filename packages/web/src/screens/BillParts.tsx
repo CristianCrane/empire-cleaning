@@ -14,6 +14,7 @@ import {
   FileText,
   MapPin,
   Printer,
+  TriangleAlert,
 } from "lucide-react";
 import type { BillSummary, BillView } from "@empire-cleaning/models";
 import {
@@ -43,6 +44,7 @@ const words = catalog({
     credit: "Credit",
     nothingToPay: "Nothing to pay",
     paid: "Paid",
+    refunded: "Refunded",
     weekOf: (day: string) => `Week of ${day}`,
     creditOf: (amount: string) => `${amount} credit`,
     dueBy: (day: string) => `due by ${day}`,
@@ -93,6 +95,7 @@ const words = catalog({
     credit: "Crédito",
     nothingToPay: "Nada que pagar",
     paid: "Pagada",
+    refunded: "Devuelta",
     weekOf: (day: string) => `Semana del ${day}`,
     creditOf: (amount: string) => `${amount} de crédito`,
     dueBy: (day: string) => `vence el ${day}`,
@@ -136,12 +139,16 @@ type T = Said & { w: (typeof words)["en"] };
 export function BillStatusBadge({
   bill,
   forClient = false,
+  refunded = false,
 }: {
   bill: Pick<BillSummary, "status" | "unpaid" | "paying" | "totalCents">;
   forClient?: boolean;
+  // PROTOTYPE (prototype-refund-bill): models' refundedAll, all of it back
+  refunded?: boolean;
 }) {
   const { w, p, unpaid, paymentPending } = useSaid(words);
   if (bill.status === "void") return <StatusBadge>{w.cancelled}</StatusBadge>;
+  if (refunded) return <StatusBadge>{w.refunded}</StatusBadge>;
   // one we try again ourselves waits on us (ADR-0022), as a clean's does,
   // as the Client does nothing in it (#534's UX review U1). So does a state
   // this page doesn't know, as from a server deployed apart: never Paid
@@ -319,14 +326,25 @@ const howPaidFact = (
  * under a divider. A line for a Job links to it. Prints as it reads, under
  * BillLetterhead.
  */
+// PROTOTYPE (prototype-refund-bill): a row under the total for each
+// refund, oldest first; `failed`, one that didn't go through, the Office's
+// only, its amount struck; no cents, a row that's words alone
+export type RefundRow = { label: ReactNode; cents?: number; failed?: boolean };
+
 export function BillDetail({
   bill,
   forClient,
   jobHref,
+  refunds = [],
+  line,
 }: {
   bill: BillView;
   forClient: boolean;
   jobHref: (jobId: string) => AppHref;
+  refunds?: RefundRow[];
+  // PROTOTYPE: in place of the line under its total, as a refunded
+  // credit's drops "comes off your next bill"
+  line?: ReactNode;
 }) {
   const t = useSaid(words);
   const { w, p, dayOf, formatDay, formatMoney, taxIncludedOf, total } = t;
@@ -401,7 +419,7 @@ export function BillDetail({
           {formatMoney(Math.abs(bill.totalCents))}
         </span>
       }
-      line={nowLine(t, bill, forClient)}
+      line={line === undefined ? nowLine(t, bill, forClient) : line}
     >
       {/* as many columns as its facts take, so none sits alone in a part
           of a row (#534's UX review U20) */}
@@ -444,6 +462,34 @@ export function BillDetail({
               {formatMoney(Math.abs(bill.totalCents))}
             </span>
           </div>
+          {refunds.length > 0 && (
+            <div className="mt-3 flex flex-col border-t border-border">
+              {refunds.map((r, i) => (
+                <div
+                  key={i}
+                  className={`${row} border-b border-border py-3 last:border-b-0 last:pb-0`}
+                >
+                  <span className="flex min-w-0 items-start gap-2 [overflow-wrap:anywhere]">
+                    {r.failed && (
+                      <TriangleAlert
+                        aria-hidden
+                        size={18}
+                        className="mt-0.5 shrink-0 text-warning-strong"
+                      />
+                    )}
+                    <span>{r.label}</span>
+                  </span>
+                  {r.cents !== undefined && (
+                    <span
+                      className={`whitespace-nowrap tabular-nums ${r.failed ? "text-fg-muted line-through" : ""}`}
+                    >
+                      −{formatMoney(r.cents)}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </DetailsCard>
