@@ -3681,3 +3681,77 @@ describe("the Client's Deposit payment, as their pages read it", () => {
     expect(quote.offer!.options[0]!.serviceKey).not.toBe(SEEDED.standard);
   });
 });
+
+// #534's claims N2, N3 and the webhook commenter's point 3, proven or
+// dropped on main (refunds batch 4, part 2's step 1)
+describe("#534 proofs", () => {
+  test("N2: accepted, with the reply to its commit lost, keeps the Deposit with the booking", async () => {
+    await cleaners();
+    const office = await signInAsOffice();
+    const quote = await sentQuote(office);
+    const client = await signIn(casey.email);
+    await addCard(client);
+    // the commit lands, but the connection drops before its reply does
+    const real = db.transaction.bind(db);
+    const spy = vi.spyOn(db, "transaction").mockImplementation((async (
+      ...args: Parameters<typeof db.transaction>
+    ) => {
+      const done = await real(...args);
+      if ((done as { status?: string } | undefined)?.status === "accepted") {
+        spy.mockRestore();
+        throw new Error("Connection terminated unexpectedly");
+      }
+      return done;
+    }) as typeof db.transaction);
+
+    await accept(client, quote).expect(500);
+    spy.mockRestore();
+
+    expect({
+      jobs: (await scheduleOn(office, MONDAY)).jobs.length,
+      status: (await quoteOf(office, quote.id)).status,
+      refunds: testPayments().refunds.length,
+    }).toEqual({ jobs: 1, status: "accepted", refunds: 0 });
+  });
+
+  test("N3: approved, its booking failed and the Deposit given back, a later webhook books nothing", async () => {
+    await cleaners();
+    const office = await signInAsOffice();
+    const quote = await sentQuote(office);
+    const client = await signIn(casey.email);
+    testPayments().requireApproval("approved");
+    const waiting = await payNow(client, quote).expect(200);
+    await refusingInserts("charges", () => finalize(client, quote).expect(500));
+
+    await webhook({
+      kind: "deposit_succeeded",
+      ref: refOf(waiting.body),
+    }).expect(200);
+
+    expect({
+      jobs: (await scheduleOn(office, MONDAY)).jobs.length,
+      refunds: testPayments().refunds.length,
+    }).toEqual({ jobs: 0, refunds: 1 });
+  });
+
+  test("webhook point 3: the browser and the webhook finishing one Deposit at once book it once", async () => {
+    await cleaners();
+    const office = await signInAsOffice();
+    const quote = await sentQuote(office);
+    const client = await signIn(casey.email);
+    testPayments().requireApproval("approved");
+    const waiting = await payNow(client, quote).expect(200);
+
+    await Promise.all([
+      finalize(client, quote),
+      webhook({ kind: "deposit_succeeded", ref: refOf(waiting.body) }),
+    ]);
+
+    expect({
+      jobs: (await scheduleOn(office, MONDAY)).jobs.length,
+      charges: (await depositCharges()).length,
+      refunds: testPayments().refunds.length,
+      status: (await quoteOf(office, quote.id)).status,
+    }).toEqual({ jobs: 1, charges: 1, refunds: 0, status: "accepted" });
+  });
+});
