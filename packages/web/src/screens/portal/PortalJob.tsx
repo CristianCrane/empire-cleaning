@@ -59,6 +59,7 @@ import {
   oneStop,
   stopAfter,
   onItsPage,
+  refundedAll,
 } from "@empire-cleaning/models";
 import { cleanBadge } from "./clean-badge.tsx";
 import { BillStatusBadge } from "../BillParts.tsx";
@@ -138,6 +139,9 @@ const words = catalog({
     depositKept: " (your deposit, kept)",
     // what a charge, or a weekly Bill's Charge, gave back for it
     refunded: (amount: string) => `${amount} refunded`,
+    // what a weekly Bill's Charge gave back for this clean alone, apart from
+    // what the Bill's own refunds gave back (its badge; #534's U11)
+    refundedForClean: (amount: string) => `${amount} refunded for this clean`,
     paid: "Paid",
     notChargedFor: "Not charged:",
     youDeclined: "you declined it",
@@ -214,6 +218,8 @@ const words = catalog({
     quoted: "Precio cotizado",
     depositKept: " (su depósito, retenido)",
     refunded: (amount: string) => `${amount} devueltos`,
+    refundedForClean: (amount: string) =>
+      `${amount} devueltos por esta limpieza`,
     paid: "Pagado",
     notChargedFor: "No cobrado:",
     youDeclined: "lo rechazó",
@@ -969,12 +975,15 @@ function Receipt({ job }: { job: ClientJobDetail }) {
                 <BillStatusBadge bill={bill} forClient />
                 {bill.refundedCents > 0 && (
                   <span className="text-sm text-fg-muted">
-                    {t.w.refunded(t.formatMoney(bill.refundedCents))}
+                    {t.w.refundedForClean(t.formatMoney(bill.refundedCents))}
                   </span>
                 )}
               </span>
             }
-            value={t.formatMoney(bill.cents - bill.refundedCents)}
+            // a Bill given back whole gave back this clean's share too
+            value={t.formatMoney(
+              refundedAll(bill) ? 0 : bill.cents - bill.refundedCents,
+            )}
           />
         ))}
         {payment.bills.length === 0 && (

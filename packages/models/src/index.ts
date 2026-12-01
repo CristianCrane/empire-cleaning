@@ -1924,7 +1924,9 @@ export type UnpaidKind =
 // (#534 Q7); "notTaken", their saved card's own answer, that it took
 // nothing and why, as against a payment no longer there to try (#508's
 // review F31)
-export type ConflictKind = "approve" | "notTaken";
+// "changed": what the change was made from changed while the person
+// looked, so the page reloads under it and starts its form again
+export type ConflictKind = "approve" | "notTaken" | "changed";
 
 // since when it's been Unpaid, and why: a clause for after "didn't go
 // through" ("the card has expired"), or null when there's no more to say.
@@ -2359,6 +2361,25 @@ export const refundedAll = (
   bill.billRefundedCents > 0 &&
   bill.billRefundedCents >= Math.abs(bill.totalCents);
 
+// why the payment service turned a refund down at once, by its reason, as
+// the Office reads it on the Bill's row and in the dialog, with what to do
+// about it there (#534's design review U9); none for a reason we don't
+// know. Office words, English (ADR-0025)
+export const refundRefusals: Record<string, { why: string; next: string }> = {
+  charge_disputed: {
+    why: "the payment is disputed",
+    next: "Answer the dispute in Stripe instead.",
+  },
+  amount_too_large: {
+    why: "it's more than is left on the payment",
+    next: "Check the bill's refunds and try a smaller amount.",
+  },
+  balance_insufficient: {
+    why: "the Stripe balance is too low",
+    next: "Add to it in Stripe, then try again.",
+  },
+};
+
 // money a Bill's page shows going back, oldest first (ADR-0038): from its
 // payment ("refund"), another Bill's credit taken from its payment
 // ("credit", from bill `creditFrom`), a credit Bill's own credit
@@ -2428,7 +2449,15 @@ export type BillView = BillSummary & {
   // card it was paid with, and why it can't be now (whyNoRefund's words),
   // or null; null altogether when there's nothing to offer (not paid by
   // card, or all of it back). Null to a Client
-  refund: { leftCents: number; card: Card | null; why: string | null } | null;
+  refund: {
+    leftCents: number;
+    card: Card | null;
+    // what holds it, if anything, and why in the Office's words: a refund
+    // on it going through, a payment on it going through, or a refund to
+    // its card that didn't go through, which the server won't refund again
+    held: "refunding" | "paying" | "failed" | null;
+    why: string | null;
+  } | null;
 };
 
 // POST /api/bills/mine/:id/payment: what the Client entered in the payment

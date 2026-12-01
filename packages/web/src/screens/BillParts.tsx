@@ -4,6 +4,8 @@ import {
   catalog,
   type Language,
   onItsPage,
+  refundedAll,
+  refundRefusals,
 } from "@empire-cleaning/models";
 import {
   Ban,
@@ -14,8 +16,13 @@ import {
   FileText,
   MapPin,
   Printer,
+  TriangleAlert,
 } from "lucide-react";
-import type { BillSummary, BillView } from "@empire-cleaning/models";
+import type {
+  BillRefund,
+  BillSummary,
+  BillView,
+} from "@empire-cleaning/models";
 import {
   IconTile,
   Link,
@@ -51,6 +58,14 @@ const words = catalog({
     // down there: it's taken only when they do (#534's UX review U10)
     onceApproved: "From your card, once you approve it",
     paidOn: (day: string) => `Paid ${day}`,
+    refunded: "Refunded",
+    // a refund's row under the total, and where the money went (#534's
+    // design review U15)
+    refundedOn: (day: string) => `Refunded ${day}`,
+    creditRefunded: (bill: string, day: string) =>
+      `Credit from bill ${bill} refunded ${day}`,
+    toYour: (card: string) => `to your ${card}`,
+    toPaidWith: "to the card you paid with",
     creditOffYour: "Nothing to pay: the credit comes off your next bill",
     wasCancelled: "Nothing to pay: it was cancelled",
     notPaidBy: (day: string) => `Not paid by ${day}`,
@@ -99,6 +114,12 @@ const words = catalog({
     fromYourCard: "De su tarjeta, automáticamente",
     onceApproved: "De su tarjeta, una vez que lo apruebe",
     paidOn: (day: string) => `Pagada el ${day}`,
+    refunded: "Devuelta",
+    refundedOn: (day: string) => `Devuelto el ${day}`,
+    creditRefunded: (bill: string, day: string) =>
+      `Crédito de la factura ${bill} devuelto el ${day}`,
+    toYour: (card: string) => `a su ${card}`,
+    toPaidWith: "a la tarjeta con la que pagó",
     creditOffYour:
       "Nada que pagar: el crédito se descuenta de su próxima factura",
     wasCancelled: "Nada que pagar: se canceló",
@@ -137,18 +158,32 @@ export function BillStatusBadge({
   bill,
   forClient = false,
 }: {
-  bill: Pick<BillSummary, "status" | "unpaid" | "paying" | "totalCents">;
+  bill: Pick<
+    BillSummary,
+    "status" | "unpaid" | "paying" | "totalCents" | "billRefundedCents"
+  > &
+    Partial<Pick<BillView, "canCancelOrRecord">>;
   forClient?: boolean;
 }) {
   const { w, p, unpaid, paymentPending } = useSaid(words);
   if (bill.status === "void") return <StatusBadge>{w.cancelled}</StatusBadge>;
+  // all it took, or all its credit, is back: nothing left to do, as a
+  // cancelled one (option A, #534); part back still reads Paid, its rows
+  // under its total saying how much
+  if (refundedAll(bill)) return <StatusBadge>{w.refunded}</StatusBadge>;
   // one we try again ourselves waits on us (ADR-0022), as a clean's does,
   // as the Client does nothing in it (#534's UX review U1). So does a state
   // this page doesn't know, as from a server deployed apart: never Paid
   // (#562's critical review C2)
+  // So does a payment on its page whose reply we're still waiting on, held
+  // (canCancelOrRecord, on its page), which asks nothing of the Client
+  // either (#534's path map C7), unless it's their bank asking them
   if (
     (bill.status !== "due" && bill.status !== "paid") ||
-    (bill.unpaid && !asksTheClient(bill.unpaid.kind))
+    (bill.unpaid && !asksTheClient(bill.unpaid.kind)) ||
+    (bill.status === "due" &&
+      bill.canCancelOrRecord === false &&
+      bill.paying?.status !== "approving")
   )
     return <StatusBadge tone="info">{paymentPending}</StatusBadge>;
   // the Client's bank wants them to approve its payment (#534 Q7): theirs
@@ -245,8 +280,13 @@ const nowLine = (t: T, bill: BillView, forClient: boolean) => {
         : "To be charged to their card";
   // a state this page doesn't know: its badge says pending (C2)
   if (bill.status !== "paid") return null;
+  // a credit refunded comes off no bill: its rows say where it went
   if (bill.totalCents < 0)
-    return forClient ? w.offYourNext : "Comes off their next bill";
+    return bill.billRefundedCents > 0
+      ? null
+      : forClient
+        ? w.offYourNext
+        : "Comes off their next bill";
   return paidWhen(t, bill, forClient);
 };
 
@@ -309,6 +349,73 @@ const howPaidFact = (
     screenOrPaper(forClient ? w.onThisPage : "On its page, by card", address),
     screenOrPaper(w.howPaid, w.payOnline),
   );
+};
+
+// a refund's row under a Bill's total (#534's path map, design review
+// U1-U3): money back, with its amount; or, the Office's alone, one that
+// isn't, said in a sentence with its amount in it and none in the amount
+// column: owed again (it failed, or a second payment's wasn't given back),
+// a danger row with its mark; nothing moved (turned down at once) or still
+// going, a plain one
+const refundRow = (
+  t: T,
+  r: BillRefund,
+  forClient: boolean,
+): { label: string; cents: number | null; owed: boolean } => {
+  const { w, dayOf, formatMoney } = t;
+  const day = dayOf(r.at);
+  const amount = formatMoney(r.cents);
+  const to = r.card
+    ? forClient
+      ? w.toYour(t.card(r.card))
+      : `to ${t.card(r.card)}`
+    : forClient
+      ? w.toPaidWith
+      : "to the card it was paid with";
+  if (r.kind === "paidAgain")
+    return r.state === "going"
+      ? {
+          label: `Paid again ${day}, ${amount}: giving it back is going through.`,
+          cents: null,
+          owed: false,
+        }
+      : {
+          label: `Paid again ${day}, ${amount}: giving it back didn't go through.`,
+          cents: null,
+          owed: true,
+        };
+  switch (r.state) {
+    case "made":
+      return {
+        label: `${
+          r.kind === "credit" && r.creditFrom
+            ? w.creditRefunded(r.creditFrom, day)
+            : w.refundedOn(day)
+        }, ${to}`,
+        cents: r.cents,
+        owed: false,
+      };
+    case "going":
+      return {
+        label: `Refund of ${amount} on ${day} is going through.`,
+        cents: null,
+        owed: false,
+      };
+    case "failed":
+      return {
+        label: `Refund of ${amount} on ${day} didn't go through.`,
+        cents: null,
+        owed: true,
+      };
+    case "refused": {
+      const why = r.reason ? refundRefusals[r.reason]?.why : undefined;
+      return {
+        label: `Refund of ${amount} on ${day} wasn't made: Stripe turned it down${why ? ` (${why})` : ""}.`,
+        cents: null,
+        owed: false,
+      };
+    }
+  }
 };
 
 /**
@@ -444,6 +551,39 @@ export function BillDetail({
               {formatMoney(Math.abs(bill.totalCents))}
             </span>
           </div>
+          {/* what's gone back of it, oldest first: what's left to refund
+              is the Refund dialog's to say */}
+          {bill.refunds.length > 0 && (
+            <div className="mt-3 flex flex-col border-t border-border">
+              {bill.refunds.map((r, i) => {
+                const { label, cents, owed } = refundRow(t, r, forClient);
+                return (
+                  <div
+                    key={i}
+                    className={`${row} border-b border-border py-3 last:border-b-0 last:pb-0`}
+                  >
+                    <span
+                      className={`flex min-w-0 items-start gap-2 [overflow-wrap:anywhere] ${owed ? "text-danger-strong" : ""}`}
+                    >
+                      {owed && (
+                        <TriangleAlert
+                          aria-hidden
+                          size={18}
+                          className="mt-0.5 shrink-0"
+                        />
+                      )}
+                      <span>{label}</span>
+                    </span>
+                    {cents !== null && (
+                      <span className="whitespace-nowrap tabular-nums">
+                        {formatMoney(-cents)}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </DetailsCard>

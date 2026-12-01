@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLoaderData, useRouter } from "@tanstack/react-router";
-import { Ban, Banknote } from "lucide-react";
+import { Ban, Banknote, Undo2 } from "lucide-react";
 import {
   because,
   asksTheClient,
@@ -10,7 +10,9 @@ import {
   officeRefused,
   paymentNotDone,
   type BillView,
+  type RefundBillOutcome,
   formats,
+  messages,
   onItsPage,
 } from "@empire-cleaning/models";
 import {
@@ -19,6 +21,7 @@ import {
   Dialog,
   Form,
   Notice,
+  NumberField,
   TextField,
   RecordPage,
   type Alert,
@@ -26,7 +29,7 @@ import {
   type PageAction,
 } from "@empire-cleaning/ui";
 import { postJson } from "../../api.ts";
-import { addressOf, dayOfInstant, pausedPlans } from "../format.ts";
+import { addressOf, dayOfInstant, dollars, pausedPlans } from "../format.ts";
 import { linkTo } from "../../links.ts";
 import {
   BillDetail,
@@ -112,8 +115,19 @@ export function BillScreen() {
             why,
             dialog: (state) => <VoidBill bill={bill} {...state} />,
           },
+          // a paid Bill's card payment, all or part of it back (ADR-0038):
+          // greyed, with why, while a refund or payment on it is going
+          // through, or a refund to its card didn't go through
+          !!bill.refund && {
+            label: "Refund this bill",
+            icon: Undo2,
+            danger: true,
+            isDisabled: !!bill.refund.why,
+            why: bill.refund.why ?? undefined,
+            dialog: (state) => <RefundBill bill={bill} {...state} />,
+          },
         ]}
-        alerts={[standing(bill)]}
+        alerts={[standing(bill), ...refundAlerts(bill)]}
         details={
           <BillDetail
             bill={bill}
@@ -217,6 +231,49 @@ function standing(bill: BillView): Alert | null {
   }
   // one simply due says when by in its line, and how it's paid in its facts
   return null;
+}
+
+// what a paid Bill's refunds ask of the Office, or tell it (#534's path
+// map O7, O8, O9; design review U1, U4, U16): money owed again, which Jen
+// gives back another way (2b's "Refunded by hand" clears it); a refund
+// going through; a second payment going through, given back on its own
+function refundAlerts(bill: BillView): (Alert | false)[] {
+  const name = firstNameOf(bill.client.name);
+  const owed = bill.refunds.flatMap((r) => {
+    const amount = formatMoney(r.cents);
+    if (r.kind === "paidAgain")
+      return r.state === "failed" || r.state === "refused"
+        ? [
+            `Giving back ${name}'s second payment of ${amount} didn't go through.`,
+          ]
+        : [];
+    if (r.state !== "failed") return [];
+    return [
+      `A ${amount} refund to ${r.card ? messages.en.card(r.card) : "the card it was paid with"} didn't go through, so ${name} hasn't got it back.`,
+    ];
+  });
+  const going = bill.refunds.filter(
+    (r) => r.kind !== "paidAgain" && r.state === "going",
+  );
+  return [
+    owed.length > 0 && {
+      key: "refundFailed",
+      tone: "danger",
+      children: `${owed.join(" ")} Give it back another way.`,
+    },
+    going.length > 0 && {
+      key: "refunding",
+      tone: "info",
+      children: `A ${formatMoney(going.reduce((sum, r) => sum + r.cents, 0))} refund on this bill is going through, which usually takes under half an hour. This page shows it once it's done.`,
+    },
+    bill.status === "paid" &&
+      bill.refund?.held === "paying" && {
+        key: "paying",
+        tone: "info",
+        children:
+          "A second payment on this bill is going through. If it takes the money, it's given back on its own.",
+      },
+  ];
 }
 
 // which of the client's cleaning plans it keeps paused, by their homes, as
@@ -336,6 +393,106 @@ function VoidBill({ bill, ...state }: { bill: BillView } & DialogState) {
               isDisabled={!bill.canCancelOrRecord}
             >
               Cancel bill
+            </Button>
+          </Actions>
+        </Form>
+      )}
+    </Dialog>
+  );
+}
+
+// all or part of what a paid Bill took, back to the card it was paid with
+// (ADR-0038; #534's path map D1-D8). The amount starts at what's left to
+// give back, and starts there again whenever the page finds that changed.
+// The server refuses one made from a page that's out of date (C2), said
+// in warning as a wait is, the page reloading under it. A reply that's
+// lost closes it: the page's alert says it's going through
+function RefundBill({ bill, ...state }: { bill: BillView } & DialogState) {
+  const action = useAction("That didn't work. Please try again.", {
+    reloadOnFailure: true,
+  });
+  const left = bill.refund?.leftCents ?? 0;
+  const [amount, setAmount] = useState(left / 100);
+  // what's typed, before it commits on blur, so the button names it
+  const [typed, setTyped] = useState(left / 100);
+  const [from, setFrom] = useState(left);
+  if (from !== left) {
+    setFrom(left);
+    setAmount(left / 100);
+    setTyped(left / 100);
+  }
+  const cents = Number.isNaN(typed) ? 0 : Math.round(typed * 100);
+  const over = cents > left;
+  const can = cents > 0 && !over;
+  const held = bill.refund?.why;
+  const card = bill.refund?.card;
+  return (
+    <Dialog title={`Refund bill ${bill.number}`} {...state}>
+      {({ close }) => (
+        <Form
+          validationErrors={action.fieldErrors}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!can || held) return;
+            void action
+              .run(
+                () =>
+                  postJson<RefundBillOutcome>(`/api/bills/${bill.id}/refund`, {
+                    cents,
+                    leftCents: left,
+                  }),
+                (outcome) => (outcome.status === "made" ? "Refund made" : ""),
+              )
+              .then((ok) => ok && close());
+          }}
+        >
+          <p>
+            It goes back to the {card ? messages.en.card(card) : "card"} it was
+            paid with, and we email {firstNameOf(bill.client.name)}.
+            {bill.billRefundedCents > 0 &&
+              ` ${formatMoney(bill.billRefundedCents)} of it has gone back already.`}
+          </p>
+          <NumberField
+            label="Amount"
+            name="cents"
+            formatOptions={dollars}
+            minValue={0}
+            value={amount}
+            onChange={setAmount}
+            onType={setTyped}
+            autoFocus
+            description={
+              left < Math.abs(bill.totalCents) && !over
+                ? `Up to ${formatMoney(left)}`
+                : undefined
+            }
+            isInvalid={over}
+            errorMessage={`Enter an amount up to ${formatMoney(left)}.`}
+          />
+          {held ? (
+            <Notice tone={bill.refund?.held === "failed" ? "danger" : "info"}>
+              {held}
+            </Notice>
+          ) : (
+            action.problem && (
+              <Notice
+                tone={action.problemKind === "changed" ? "warning" : "danger"}
+              >
+                {action.problem}
+              </Notice>
+            )
+          )}
+          <Actions>
+            <Button variant="quiet" onPress={close}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              isPending={action.isPending}
+              isDisabled={!can || !!held}
+            >
+              {can ? `Refund ${formatMoney(cents)}` : "Refund"}
             </Button>
           </Actions>
         </Form>

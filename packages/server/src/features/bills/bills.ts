@@ -42,6 +42,7 @@ import {
   formats,
   messages,
   paymentNotDone,
+  refundRefusals,
   type Language,
 } from "@empire-cleaning/models";
 import { db, type Tx } from "../../db/index.ts";
@@ -1520,7 +1521,7 @@ const refundsOn = async (
         : {
             leftCents: left,
             card: paying.at(-1)?.card ?? null,
-            why: whyNoRefund({ going, paying: holds(on) || on.open, left }),
+            ...whyNoRefund({ going, paying: holds(on) || on.open, left }),
           },
   };
 };
@@ -1535,30 +1536,22 @@ const whyNoRefund = ({
   going: boolean;
   paying: boolean;
   left: number;
-}) =>
+}): Pick<NonNullable<BillView["refund"]>, "held" | "why"> =>
   going
-    ? "A refund on this bill is going through."
+    ? { held: "refunding", why: "A refund on this bill is going through." }
     : paying
-      ? "A payment on this bill is going through."
+      ? { held: "paying", why: "A payment on this bill is going through." }
       : left === 0
-        ? "A refund to this card didn't go through."
-        : null;
+        ? { held: "failed", why: "A refund to this card didn't go through." }
+        : { held: null, why: null };
 
 // what Stripe turning a refund down at once says to the Office, by its
 // code: never the card's bank, which turns one down later (C4), each with
 // what to do (#534 design review U9)
 const refusedWords = (reason: string | null) => {
-  const why: Record<string, string> = {
-    charge_disputed:
-      "the payment is disputed. Answer the dispute in Stripe instead.",
-    amount_too_large:
-      "it's more than is left on the payment. Check the bill's refunds and try a smaller amount.",
-    balance_insufficient:
-      "the Stripe balance is too low. Add to it in Stripe, then try again.",
-  };
-  const said = reason ? why[reason] : undefined;
+  const said = reason ? refundRefusals[reason] : undefined;
   return said
-    ? `Stripe wouldn't make this refund: ${said}`
+    ? `Stripe wouldn't make this refund: ${said.why}. ${said.next}`
     : "Stripe wouldn't make this refund, so nothing went back. Try again later.";
 };
 
@@ -1607,7 +1600,7 @@ export const refundBill = async (
     }
     if (state.refund.why) throw new ConflictError(state.refund.why);
     if (leftCents !== state.left) {
-      throw new ConflictError(changedSince());
+      throw new ConflictError(changedSince(), "changed");
     }
     if (cents > state.left) {
       throw fieldError(

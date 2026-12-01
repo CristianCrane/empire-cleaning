@@ -54,6 +54,7 @@ test("a Bill we try again ourselves says the same as a clean", async () => {
           totalCents: 100,
           unpaid: { kind, why: null, since: "" },
           paying: null,
+          billRefundedCents: 0,
         }}
       />,
     );
@@ -71,6 +72,7 @@ test("a Bill the Client's bank wants them to approve says so to each", async () 
           totalCents: 100,
           unpaid: { kind: "approve", why: null, since: "" },
           paying: null,
+          billRefundedCents: 0,
         }}
         forClient={forClient}
       />,
@@ -91,6 +93,49 @@ test("a Bill in a state the page doesn't know isn't Paid", async () => {
         totalCents: 100,
         unpaid: null,
         paying: null,
+        billRefundedCents: 0,
+      }}
+      forClient
+    />,
+  );
+  expect(container.textContent).toBe("Payment pending");
+});
+
+// option A (#534): a paid Bill reads Paid with part of it back, and
+// Refunded once all of it is, worked out from its refunds; a credit too
+test("a Bill reads Refunded only once all it took is back", async () => {
+  const bill = async (totalCents: number, billRefundedCents: number) =>
+    (
+      await render(
+        <BillStatusBadge
+          bill={{
+            status: "paid",
+            totalCents,
+            unpaid: null,
+            paying: null,
+            billRefundedCents,
+          }}
+          forClient
+        />,
+      )
+    ).container.textContent;
+  expect(await bill(12000, 2000)).toBe("Paid");
+  expect(await bill(12000, 12000)).toBe("Refunded");
+  expect(await bill(-1500, 1500)).toBe("Refunded");
+});
+
+// #534's path map C7: a payment on its page whose reply is lost holds the
+// Bill a while, asking nothing of the Client: never a plain Due
+test("a Bill whose payment is still going through is payment pending", async () => {
+  const { container } = await render(
+    <BillStatusBadge
+      bill={{
+        status: "due",
+        totalCents: 100,
+        unpaid: null,
+        paying: null,
+        billRefundedCents: 0,
+        canCancelOrRecord: false,
       }}
       forClient
     />,

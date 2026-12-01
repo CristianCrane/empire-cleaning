@@ -11,6 +11,8 @@ import {
   emailsTo,
   expect,
   failCharges,
+  failLastRefund,
+  failRefunds,
   requestQuoteAsGuest,
   requestQuoteForPremises,
   signUp,
@@ -1050,4 +1052,120 @@ test("a weekly-billed clean's receipt names its Bill and where it stands", async
   await expect(receipt.getByText("Paid", { exact: true })).toHaveCount(1);
   // ending on the receipt, for its picture (pr:shots)
   await expect(bill).toHaveAttribute("href", `/portal/bills/${billId}`);
+});
+
+// the Office giving back all or part of a paid Bill to its card (ADR-0038,
+// #534): it opens the Refund dialog, at what's left
+const refundDialog = async (page: Page) => {
+  await pageAction(page, "Refund this bill");
+  return page.getByRole("dialog", { name: "Refund bill EC-000001" });
+};
+const amount = (dialog: ReturnType<Page["getByRole"]>) =>
+  dialog.getByRole("textbox", { name: "Amount" });
+const details = (page: Page) =>
+  page.getByRole("region", { name: "Bill details" });
+
+test("Office Staff refund part of a paid Bill, then the rest, and the Client reads each", async ({
+  page,
+}) => {
+  const { billId, jobId } = await billed();
+  await signedInAs(page, olive.email);
+  await page.goto(`/office/bills/${billId}`);
+  await expect(titleBadge(page, "Paid")).toBeVisible();
+
+  let dialog = await refundDialog(page);
+  await expect(dialog).toContainText(
+    "It goes back to the Test card ending 4242 it was paid with, and we email Casey.",
+  );
+  // it starts at the whole of it; more than that can't be pressed
+  const whole = await amount(dialog).inputValue();
+  await amount(dialog).fill("100000");
+  await expect(dialog.getByText(/^Enter an amount up to \$/)).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Refund", exact: true }),
+  ).toBeDisabled();
+  await amount(dialog).fill("20");
+  await dialog.getByRole("button", { name: "Refund $20.00" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Refund made")).toBeVisible();
+  // part back: still Paid, with a row saying where it went
+  await expect(titleBadge(page, "Paid")).toBeVisible();
+  await expect(details(page)).toContainText(
+    /Refunded [^,]+, [^,]+, to Test card ending 4242/,
+  );
+  expect((await emailsTo(casey.email)).at(-1)!.subject).toBe(
+    "We've refunded $20.00 of bill EC-000001",
+  );
+
+  // the rest: the dialog says what's back and starts at what's left
+  dialog = await refundDialog(page);
+  await expect(dialog).toContainText("$20.00 of it has gone back already.");
+  await expect(amount(dialog)).not.toHaveValue(whole);
+  await dialog.getByRole("button", { name: /^Refund \$/ }).click();
+  await expect(dialog).toBeHidden();
+  await expect(titleBadge(page, "Refunded")).toBeVisible();
+  await expectNoPageAction(page, "Refund this bill");
+
+  // the Client reads both, where each went, and the bill Refunded
+  await signedInAs(page, casey.email);
+  await page.goto(`/portal/bills/${billId}`);
+  await expect(titleBadge(page, "Refunded")).toBeVisible();
+  await expect(
+    details(page).getByText(/^Refunded .*, to your Test card ending 4242$/),
+  ).toHaveCount(2);
+  // and the clean's receipt: its share came back with the rest
+  await page.goto(`/portal/jobs/${jobId}`);
+  const receipt = page.getByRole("region", { name: "Your receipt" });
+  const bill = receipt.getByRole("link", { name: "Bill EC-000001" });
+  await expect(bill.locator("..")).toHaveText("Bill EC-000001Refunded");
+  await expect(bill.locator("../..").locator("..")).toContainText("$0.00");
+});
+
+test("a refund the provider turns down says why and what to do, and stays on the Bill", async ({
+  page,
+}) => {
+  const { billId } = await billed();
+  await signedInAs(page, olive.email);
+  await page.goto(`/office/bills/${billId}`);
+  await failRefunds("charge_disputed");
+
+  const dialog = await refundDialog(page);
+  await amount(dialog).fill("20");
+  await dialog.getByRole("button", { name: "Refund $20.00" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Stripe wouldn't make this refund: the payment is disputed. Answer the dispute in Stripe instead.",
+  );
+  await failRefunds(null);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(details(page)).toContainText(
+    "wasn't made: Stripe turned it down (the payment is disputed).",
+  );
+  await expect(titleBadge(page, "Paid")).toBeVisible();
+});
+
+test("a refund that fails after it's made asks the Office to give it back another way", async ({
+  page,
+}) => {
+  const { billId } = await billed();
+  await signedInAs(page, olive.email);
+  await page.goto(`/office/bills/${billId}`);
+  const dialog = await refundDialog(page);
+  await amount(dialog).fill("20");
+  await dialog.getByRole("button", { name: "Refund $20.00" }).click();
+  await expect(dialog).toBeHidden();
+
+  await failLastRefund();
+  await page.reload();
+  await expect(
+    page.getByRole("alert").or(page.getByRole("status")).filter({
+      hasText:
+        "A $20.00 refund to Test card ending 4242 didn't go through, so Casey hasn't got it back. Give it back another way.",
+    }),
+  ).toBeVisible();
+  await expect(details(page)).toContainText("Refund of $20.00 on");
+  await expectGreyedPageActions(
+    page,
+    ["Refund this bill"],
+    "A refund to this card didn't go through.",
+  );
 });
