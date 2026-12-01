@@ -168,7 +168,7 @@ Seven types, each drawn by its layout in `packages/ui/src/layouts/` (ADR-0031): 
 
 - The logo is used exactly as drawn (`Logo`): never redrawn, cropped, recoloured beyond its dark version, or put in a lockup; where it doesn't fit, the screen changes.
 - On a phone the top bar names the section and the logo heads the ☰ menu; the sidebar centres it; the rail has none. The landing site has no header bar: language, Sign in and theme sit top right.
-- The landing site's hero leads with what we clean and where; the logo goes up into the header, smaller, and the slogan below the headline (#505 builds it).
+- The landing site's hero leads with what we clean, then where, quieter, beside the logo (under it on a phone), with no slogan (ADR-0038).
 - A section is named once on a phone: its own page hides its heading there (`Heading inBar`); a heading that says more stays (a greeting, a Job's or a Quote's name).
 - The favicon is its own mark: the logo's roof and window with its skyline, no background, light or dark.
 
