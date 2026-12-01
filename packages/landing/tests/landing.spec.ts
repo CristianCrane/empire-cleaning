@@ -1,14 +1,17 @@
 import type { Locator, Page } from "@playwright/test";
 import { analytics } from "../src/analytics.ts";
+import { LANGUAGES, languageNames, messages } from "@empire-cleaning/models";
 import { business, businessWords } from "../src/business.ts";
 import { pages, pathOf } from "../src/routes.ts";
 import { reviews } from "../src/reviews.ts";
+import { words } from "../src/words.ts";
 import { appUrl } from "../playwright.config.ts";
 import {
   emailsTo,
   expect,
   expectAccessible,
   describeTheHome,
+  headingOf,
   newEmail,
   test,
 } from "./harness.ts";
@@ -75,9 +78,9 @@ for (const theme of ["light", "dark"] as const) {
       async ({ page }) => {
         await page.goto("/");
 
-        await expect(
-          page.getByRole("heading", { level: 1, name: /clean spaces/i }),
-        ).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+          headingOf("en"),
+        );
         for (const name of sections) {
           await expect(
             page.getByRole("heading", { level: 2, name }),
@@ -918,7 +921,7 @@ test("an intro is centred under its title at every width", async ({ page }) => {
   for (const width of [390, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
-    const intro = page.locator("#services-title + p");
+    const intro = page.locator("#quote-title + p");
     expect(await intro.evaluate((p) => getComputedStyle(p).textAlign)).toBe(
       "center",
     );
@@ -1038,11 +1041,27 @@ test.describe("the hero", () => {
       await page.goto("/");
       const hero = page.locator("section").first();
       const words = hero.locator("[data-hero-words]");
-      const box = await words.boundingBox();
       const heroBox = await hero.boundingBox();
+      // where the words are: each line of text and each button. Not the box
+      // they sit in: a balanced heading leaves its box's corners empty, and
+      // a detail may cross those
+      const areas = await words.evaluate((el) => {
+        const rects: DOMRect[] = [];
+        const range = document.createRange();
+        const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = texts.nextNode(); n; n = texts.nextNode()) {
+          if (!n.textContent?.trim()) continue;
+          range.selectNodeContents(n);
+          rects.push(...range.getClientRects());
+        }
+        for (const a of el.querySelectorAll("a")) {
+          rects.push(a.getBoundingClientRect());
+        }
+        return rects.map(({ x, y, width: w, height: h }) => ({ x, y, w, h }));
+      });
 
       // the background alone, the words hidden and their place kept; then
-      // without its details (skyline, arcs, ripples, swoosh, glints), just
+      // without its details (city, arcs, ripples, swoosh, glints), just
       // the soft light
       await words.evaluate((el) => (el.style.visibility = "hidden"));
       const withDetails = (await hero.screenshot()).toString("base64");
@@ -1054,27 +1073,32 @@ test.describe("the hero", () => {
       // how far any pixel where the words sit is changed by the details, per
       // colour channel (0 to 255)
       const stray = await page.evaluate(
-        async ({ withDetails, plain, x, y, w, h }) => {
-          const pixels = async (shot: string) => {
+        async ({ withDetails, plain, areas }) => {
+          const canvasOf = async (shot: string) => {
             const img = new Image();
             img.src = `data:image/png;base64,${shot}`;
             await img.decode();
             const canvas = new OffscreenCanvas(img.width, img.height);
             const ctx = canvas.getContext("2d")!;
             ctx.drawImage(img, 0, 0);
-            const scale = img.width / window.innerWidth;
-            return ctx.getImageData(
-              Math.round(x * scale),
-              Math.round(y * scale),
-              Math.round(w * scale),
-              Math.round(h * scale),
-            ).data;
+            return ctx;
           };
-          const [a, b] = [await pixels(withDetails), await pixels(plain)];
+          const [a, b] = [await canvasOf(withDetails), await canvasOf(plain)];
+          const scale = a.canvas.width / window.innerWidth;
           let most = 0;
-          for (let i = 0; i < a.length; i += 4) {
-            for (let c = 0; c < 3; c++) {
-              most = Math.max(most, Math.abs(a[i + c]! - b[c + i]!));
+          for (const { x, y, w, h } of areas) {
+            const at = (ctx: OffscreenCanvasRenderingContext2D) =>
+              ctx.getImageData(
+                Math.round(x * scale),
+                Math.round(y * scale),
+                Math.round(w * scale),
+                Math.round(h * scale),
+              ).data;
+            const [p, q] = [at(a), at(b)];
+            for (let i = 0; i < p.length; i += 4) {
+              for (let c = 0; c < 3; c++) {
+                most = Math.max(most, Math.abs(p[i + c]! - q[i + c]!));
+              }
             }
           }
           return most;
@@ -1082,10 +1106,11 @@ test.describe("the hero", () => {
         {
           withDetails,
           plain,
-          x: box!.x - heroBox!.x,
-          y: box!.y - heroBox!.y,
-          w: box!.width,
-          h: box!.height,
+          areas: areas.map((r) => ({
+            ...r,
+            x: r.x - heroBox!.x,
+            y: r.y - heroBox!.y,
+          })),
         },
       );
       expect(stray).toBeLessThanOrEqual(8);
@@ -1107,6 +1132,45 @@ test.describe("the hero", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     expect(await align()).toBe("left");
   });
+
+  // a stranger's first view, on a phone, a tablet and a laptop: what we
+  // clean and where, and both ways in, whole, with no strip above them: the
+  // hero starts at the page's top, the header's actions over it, and its
+  // words start under them
+  for (const lang of LANGUAGES) {
+    for (const [width, height] of [
+      [390, 844],
+      [768, 1024],
+      [1280, 800],
+    ] as const) {
+      test(
+        `shows what we clean and where, and both ways in, in the first view, in ${languageNames[lang]} at ${width}px`,
+        { tag: width >= 1024 ? "@desktop" : [] },
+        async ({ page }) => {
+          await page.setViewportSize({ width, height });
+          await page.goto(pathOf({ kind: "home" }, lang));
+          const hero = page.locator("section").first();
+
+          for (const part of [
+            hero.getByRole("heading", { level: 1 }),
+            hero.getByRole("link", { name: messages[lang].REQUEST_A_QUOTE }),
+            hero.getByRole("link", {
+              name: words[lang].call(business.phone.display),
+            }),
+          ]) {
+            await expect(part).toBeInViewport({ ratio: 1 });
+          }
+          const top = (await hero.boundingBox())!;
+          const header = (await page.locator("header").boundingBox())!;
+          expect(top.y).toBe(0);
+          expect(header.y).toBe(0);
+          expect(
+            await hero.evaluate((el) => getComputedStyle(el).paddingTop),
+          ).toBe(`${header.height}px`);
+        },
+      );
+    }
+  }
 });
 
 test.describe("search engines", () => {
@@ -1199,8 +1263,8 @@ test.describe("search engines", () => {
   }) => {
     await page.goto("/");
 
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(
-      businessWords.en.heading,
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      headingOf("en"),
     );
     for (const place of [
       "Brooklyn",

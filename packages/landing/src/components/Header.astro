@@ -23,9 +23,10 @@ const t = words[lang];
      the hero's, just below. The language switch goes to this page in the
      other language, never by itself (ADR-0025). Sign in is here on every
      screen, for Clients who don't remember the app's address; it says the
-     page's language, which the app's screens before sign-in follow -->
-<header>
-  <div class="mx-auto flex max-w-5xl items-center justify-end gap-2 px-4 py-3">
+     page's language, which the app's screens before sign-in follow. Over
+     the home page's hero, which runs up behind it -->
+<header class="relative z-10">
+  <div class="mx-auto flex h-site-header max-w-5xl items-center justify-end gap-2 px-4">
     <a
       href={pathOf(page ?? { kind: "home" }, other)}
       hreflang={other}

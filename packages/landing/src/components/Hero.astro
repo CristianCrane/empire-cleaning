@@ -1,6 +1,6 @@
 ---
 import { Logo } from "@empire-cleaning/ui";
-import { glint, ripples, skyline, towersPath } from "../backdrop.ts";
+import { city, cityPath, glint, ripples } from "../backdrop.ts";
 import { languageOf } from "@empire-cleaning/models";
 import { businessWords } from "../business.ts";
 import { words } from "../words.ts";
@@ -8,41 +8,45 @@ import QuoteOrCall from "./QuoteOrCall.astro";
 
 const lang = languageOf(Astro.currentLocale);
 const t = words[lang];
+const { what, where } = businessWords[lang].heading;
 ---
 
 <!-- the logo leads, at a size it reads at: above the headline, everything
-     centred, up to a laptop; beside it from there (UX pass, #96) -->
+     centred, up to a laptop; beside it from there (UX pass, #96). No bar:
+     the banner runs up behind the header's three quiet actions, so the
+     page's top is one picture, not a strip above it; the logo starts 48 px
+     under them at every width, so a tablet's first view still holds the
+     buttons -->
 <section
   aria-labelledby="hero-title"
-  class="relative overflow-hidden pt-12 pb-28 sm:pt-24 sm:pb-36"
+  class="relative -mt-site-header overflow-hidden pt-site-header pb-28 sm:pb-36"
 >
   {/* the owner's banner behind it: a soft light in the middle, then its
-      details, each kept clear of the words. The skyline stands behind the
-      logo, the ripples and the green swoosh in the band under the buttons;
-      the white arc, the green arc and two glints join from a laptop, where
-      the words sit to the right */}
+      details, each kept clear of the words. A city along the foot, then
+      the ripples and the green swoosh in the band under the buttons; the
+      white arc, the green arc and two glints join from a laptop, where the
+      words sit to the right */}
   <div aria-hidden="true" class="pointer-events-none absolute inset-0">
     <div
       class="absolute inset-0"
       style="background: radial-gradient(ellipse 70% 80% at 50% 35%, var(--color-surface) 0%, transparent 70%)"
     />
     <div data-backdrop-detail>
-      {/* hazy towers, fading upward and at either side; from a laptop, before
-          the words */}
+      {/* a city along the foot, fading into the ripples and at either side;
+          a phone shows its middle, at the size a laptop does */}
       <svg
-        viewBox={`0 0 ${skyline.width} ${skyline.height}`}
-        class="absolute top-2 left-1/2 w-[340px] -translate-x-1/2 text-fg sm:top-8 sm:w-[420px] lg:top-auto lg:bottom-[14%] [mask-image:linear-gradient(to_right,transparent,#000_20%,#000_80%,transparent)] lg:left-[calc(50%-560px)] lg:w-[480px] lg:translate-x-0 lg:[mask-image:linear-gradient(to_right,transparent,#000_15%,#000_55%,transparent_78%)]"
-        style="filter: blur(.6px)"
+        viewBox={`0 0 ${city.width} ${city.height}`}
+        class="absolute bottom-10 left-1/2 w-full min-w-[900px] -translate-x-1/2 text-fg sm:bottom-14 [mask-image:linear-gradient(to_right,transparent,#000_12%,#000_88%,transparent)]"
+        style="filter: blur(.5px)"
       >
         <defs>
-          <linearGradient id="haze" x1="0" y1="1" x2="0" y2="0">
+          <linearGradient id="city-haze" x1="0" y1="1" x2="0" y2="0">
             <stop offset="0" stop-color="currentColor" stop-opacity="0" />
-            <stop offset=".3" stop-color="currentColor" stop-opacity=".1" />
-            <stop offset=".65" stop-color="currentColor" stop-opacity=".055" />
-            <stop offset="1" stop-color="currentColor" stop-opacity="0" />
+            <stop offset=".25" stop-color="currentColor" stop-opacity=".09" />
+            <stop offset="1" stop-color="currentColor" stop-opacity=".05" />
           </linearGradient>
         </defs>
-        <path d={towersPath} fill="url(#haze)" />
+        <path d={cityPath} fill="url(#city-haze)" />
       </svg>
 
       {/* the great white arc, a grey crescent outside it */}
@@ -131,7 +135,8 @@ const t = words[lang];
         />
       </svg>
 
-      {/* glints: one by the logo everywhere, two more from a laptop */}
+      {/* glints: one by the logo everywhere, two more from a laptop, the
+          big one clear of the header's actions */}
       <svg
         viewBox="-20 -20 40 40"
         class="absolute top-[28%] left-[10%] size-6 lg:top-[22%]"
@@ -140,7 +145,7 @@ const t = words[lang];
       </svg>
       <svg
         viewBox="-30 -30 60 60"
-        class="absolute top-[8%] left-[70%] hidden size-12 lg:block"
+        class="absolute top-[15%] left-[77%] hidden size-12 lg:block"
       >
         <path
           d={glint(0, 0, 22)}
@@ -158,41 +163,45 @@ const t = words[lang];
       </svg>
     </div>
   </div>
-  <div class="relative mx-auto flex max-w-5xl flex-col items-center gap-8 px-4 lg:flex-row lg:gap-12">
-    <Logo className="w-44 sm:w-52 lg:w-64" />
+  <div class="relative mx-auto flex max-w-5xl flex-col items-center gap-8 px-4 pt-12 lg:flex-row lg:gap-12">
+    <Logo className="w-44 shrink-0 sm:w-52 lg:w-64" />
     <div
       data-hero-words
-      class="flex flex-col items-center gap-6 text-center lg:items-start lg:text-left"
+      class="flex flex-col items-center gap-8 text-center lg:items-start lg:text-left"
     >
-      {/* the slogan, then what and where: the heading search engines weigh
-          most says what we do and where, not only the slogan (#171) */}
+      {/* what we clean, then where, quieter: the heading search engines
+          weigh most (#171). Beside the logo the where keeps to a column, so
+          it breaks alike in both languages; above it, it takes one line
+          where it fits, so a tablet's first view holds the buttons */}
       <h1
         id="hero-title"
-        class="flex flex-col items-center gap-6 lg:items-start"
+        class="font-display font-bold tracking-wide uppercase"
       >
-        <span class="font-display text-5xl leading-none font-bold tracking-wide uppercase sm:text-7xl">
-          <span class="relative">
-            {t.slogan[0]}
-            {/* the banner's thin green line, ending in a glint, from a laptop */}
-            <span
-              aria-hidden="true"
-              class="absolute top-[60%] left-[calc(100%+.5rem)] hidden h-px w-40 bg-linear-to-r from-transparent to-primary lg:block"
-            >
-              <svg
-                viewBox="-10 -10 20 20"
-                class="absolute -top-2 -right-2 size-4 text-primary"
-              >
-                <path d={glint(0, 0, 9)} fill="currentColor" />
-              </svg>
-            </span>
-          </span>
-          <span class="block text-primary">{t.slogan[1]}</span>
-        </span>
-        <span class="max-w-xl text-xl font-semibold">
-          {businessWords[lang].heading}
+        <span class="block text-5xl leading-[1.05] text-balance sm:text-7xl">
+          {what}
+        </span>{" "}
+        <span class="mt-5 block text-2xl leading-snug font-semibold tracking-normal text-balance text-primary normal-case sm:text-3xl lg:max-w-xl">
+          {where}
         </span>
       </h1>
-      <p class="-mt-4 max-w-xl text-xl text-fg-muted">{t.promise}</p>
+      <p class="-mt-3 max-w-xl text-xl text-balance text-fg-muted">
+        <span class="relative">
+          {t.promise}
+          {/* the banner's thin green line, ending in a glint, from a laptop,
+              after the promise; shorter there, clear of the green arc */}
+          <span
+            aria-hidden="true"
+            class="absolute top-[60%] left-[calc(100%+.5rem)] hidden h-px w-24 bg-linear-to-r xl:w-40 from-transparent to-primary lg:block"
+          >
+            <svg
+              viewBox="-10 -10 20 20"
+              class="absolute -top-2 -right-2 size-4 text-primary"
+            >
+              <path d={glint(0, 0, 9)} fill="currentColor" />
+            </svg>
+          </span>
+        </span>
+      </p>
       <QuoteOrCall href="#quote" />
     </div>
   </div>

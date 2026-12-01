@@ -1,7 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
+import type { Language } from "@empire-cleaning/models";
 import { shootTheEnd } from "@empire-cleaning/server/at-rest";
 import { controlUrl } from "../playwright.config.ts";
+import { businessWords } from "../src/business.ts";
 
 // talks to the e2e API's control server (packages/server/tests/e2e/server.ts)
 const control = async (path: string) => {
@@ -97,6 +99,13 @@ export const expectAccessible = async (page: Page) => {
       on: v.nodes.map((n) => `${n.html}\n${n.failureSummary}`),
     })),
   ).toEqual([]);
+};
+
+// the home page's heading in a language, as a reader takes it in: what we
+// clean, then where
+export const headingOf = (lang: Language) => {
+  const { what, where } = businessWords[lang].heading;
+  return `${what} ${where}`;
 };
 
 export { expect };
