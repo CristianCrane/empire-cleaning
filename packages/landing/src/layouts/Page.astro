@@ -43,8 +43,8 @@ const beacon = analytics(import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN);
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script is:inline set:html={themeBootScript} />
-    {/* the first screen's fonts, fetched with the page so its text doesn't
-        reflow when they arrive */}
+    {/* the first screen's fonts, fetched with the page so they mostly land
+        before its first paint, and its text reflows less often as they swap in */}
     {firstScreenFonts.map((href) => (
       <link rel="preload" as="font" type="font/woff2" href={href} crossorigin />
     ))}

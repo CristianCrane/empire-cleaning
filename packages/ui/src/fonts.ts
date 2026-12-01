@@ -1,5 +1,7 @@
-// the font files a first screen draws with, for a page to preload so its text
-// doesn't reflow from a fallback font when they arrive: Barlow Condensed for
+// the font files a first screen draws with, for a page to preload so they
+// mostly arrive before its first paint. When they don't (a slow device or
+// connection), text drawn in a fallback font reflows as they swap in: the
+// preload makes that rarer, not gone. Barlow Condensed for
 // headings, Barlow for text and its semibold for labels and buttons. Latin
 // only; the rest load as they're needed (tokens.css).
 import headings from "@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2?url";

@@ -761,18 +761,19 @@ test.describe("on a device set to dark mode", () => {
 });
 
 test.describe("the Quote form, as it loads", () => {
-  // the Services slow to arrive, as on a poor connection
-  test.beforeEach(async ({ page }) => {
-    await page.route("**/api/services/on-offer", async (route) => {
-      await new Promise((r) => setTimeout(r, 1500));
-      await route.continue();
-    });
-  });
-
   test(
     "holds its room, so nothing moves when it arrives",
     { tag: "@desktop" },
     async ({ page }) => {
+      // the Services held back, as on a poor connection, until the page has
+      // settled: its fonts swap in after the first paint, which moves text
+      // down the page on a slow device and isn't the form arriving
+      let release = () => {};
+      const released = new Promise<void>((r) => (release = r));
+      await page.route("**/api/services/on-offer", async (route) => {
+        await released;
+        await route.continue();
+      });
       await page.goto("/#quote");
       const height = () =>
         page
@@ -780,18 +781,10 @@ test.describe("the Quote form, as it loads", () => {
           .evaluate((el) => el.getBoundingClientRect().height);
       // drawn in the page from the start, its tiles blank
       await expect(page.locator("#quote [aria-busy]")).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
       const before = await height();
-      // from once the page's fonts are in: on a busy machine they land after
-      // the first paint and move text all down the page, which isn't the
-      // form arriving (#593's CI)
-      const settled = await page.evaluate(async () => {
-        await document.fonts.ready;
-        return performance.now();
-      });
-      expect(
-        await page.getByRole("radio", { name: /^Standard Clean/ }).count(),
-        "the Services arrived before the page settled",
-      ).toBe(0);
+      const from = await page.evaluate(() => performance.now());
+      release();
 
       await expect(
         page.getByRole("radio", { name: /^Standard Clean/ }),
@@ -800,7 +793,7 @@ test.describe("the Quote form, as it loads", () => {
 
       // and the browser saw no layout shift worth the name
       const shift = await page.evaluate(
-        (settled) =>
+        (from) =>
           new Promise<{ total: number; moved: string[] }>((resolve) => {
             let total = 0;
             const moved: string[] = [];
@@ -809,7 +802,7 @@ test.describe("the Quote form, as it loads", () => {
                 value: number;
                 sources: { node?: Node }[];
               })[]) {
-                if (entry.startTime < settled) continue;
+                if (entry.startTime < from) continue;
                 total += entry.value;
                 for (const { node } of entry.sources)
                   moved.push(
@@ -821,7 +814,7 @@ test.describe("the Quote form, as it loads", () => {
             }).observe({ type: "layout-shift", buffered: true });
             setTimeout(() => resolve({ total, moved }), 100);
           }),
-        settled,
+        from,
       );
       expect(shift.total, `moved: ${shift.moved.join(", ")}`).toBeLessThan(
         0.01,
