@@ -1134,12 +1134,12 @@ test("a refund the provider turns down says why and what to do, and the dialog s
   await amount(dialog).fill("50");
   await dialog.getByRole("button", { name: "Refund $50.00" }).click();
   await expect(dialog.getByRole("alert")).toHaveText(
-    "Stripe wouldn't make this refund: the payment is disputed. Answer the dispute in Stripe instead.",
+    "Stripe turned this refund down: the client had disputed the payment with their bank. Their bank has given it back already. If they should keep it, accept the dispute in Stripe.",
   );
-  // another amount may still go: the button stays on
+  // no amount goes while it's disputed: pressing again can't work
   await expect(
     dialog.getByRole("button", { name: "Refund $50.00" }),
-  ).toBeEnabled();
+  ).toBeDisabled();
 });
 
 test("a refund that fails after it's made asks the Office to give it back another way, and one turned down stays on the Bill", async ({
@@ -1157,7 +1157,7 @@ test("a refund that fails after it's made asks the Office to give it back anothe
   await failRefunds(null);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(details(page)).toContainText(
-    "wasn't made: Stripe turned it down (the payment is disputed).",
+    "turned down by Stripe: the client had disputed the payment with their bank.",
   );
 
   dialog = await refundDialog(page);
@@ -1169,14 +1169,14 @@ test("a refund that fails after it's made asks the Office to give it back anothe
   await page.reload();
   await expect(
     page.getByRole("alert").or(page.getByRole("status")).filter({
-      hasText:
-        "A $20.00 refund to Test card ending 4242 didn't go through, so Casey hasn't got it back. Give it back another way.",
+      hasText: "$20.00 didn't get back to Casey. Give it back another way.",
     }),
   ).toBeVisible();
   await expect(details(page)).toContainText(
     /Refund of \$20\.00 on .* didn't go through\./,
   );
-  await expect(titleBadge(page, "Paid")).toBeVisible();
+  // the badge says what waits on her, not Paid's all-clear
+  await expect(titleBadge(page, "Refund failed")).toBeVisible();
   await expectGreyedPageActions(
     page,
     ["Refund this bill"],

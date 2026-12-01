@@ -55,6 +55,7 @@ test("a Bill we try again ourselves says the same as a clean", async () => {
           unpaid: { kind, why: null, since: "" },
           paying: null,
           billRefundedCents: 0,
+          refundOwedCents: 0,
         }}
       />,
     );
@@ -73,6 +74,7 @@ test("a Bill the Client's bank wants them to approve says so to each", async () 
           unpaid: { kind: "approve", why: null, since: "" },
           paying: null,
           billRefundedCents: 0,
+          refundOwedCents: 0,
         }}
         forClient={forClient}
       />,
@@ -94,6 +96,7 @@ test("a Bill in a state the page doesn't know isn't Paid", async () => {
         unpaid: null,
         paying: null,
         billRefundedCents: 0,
+        refundOwedCents: 0,
       }}
       forClient
     />,
@@ -114,6 +117,7 @@ test("a Bill reads Refunded only once all it took is back", async () => {
             unpaid: null,
             paying: null,
             billRefundedCents,
+            refundOwedCents: 0,
           }}
           forClient
         />,
@@ -135,6 +139,7 @@ test("a Bill whose payment is still going through is payment pending", async () 
         unpaid: null,
         paying: null,
         billRefundedCents: 0,
+        refundOwedCents: 0,
         canCancelOrRecord: false,
       }}
       forClient

@@ -85,6 +85,7 @@ import {
   chargeOpen,
   chargeSaved,
   billRefundedOf,
+  paidTwice,
   NEVER_MADE,
   NOT_APPROVED,
   openOn,
@@ -313,7 +314,7 @@ const heldBack = async (
   for (const jobId of down.keys())
     for (const { bill } of onBills.get(jobId) ?? [])
       if (bill.totalCents > 0) earlier.set(bill.id, bill);
-  const backOf = await billRefundedOf([...earlier.values()], tx);
+  const { back: backOf } = await billRefundedOf([...earlier.values()], tx);
   const refunded = [...earlier.values()].filter((b) => backOf(b) > 0);
   if (refunded.length === 0) return lines;
 
@@ -1463,27 +1464,13 @@ const tellChargedPerClean = async (clientId: string, settled: SettledJob[]) => {
 // the Charges that paid a Bill: its own, but a second payment, given back
 // as paid twice, or being given (#534 F12), which no Bill refund takes from
 const payingCharges = async (billId: string, tx: Tx | typeof db = db) => {
-  const its = await tx.select().from(charges).where(eq(charges.billId, billId));
-  if (its.length === 0) return { paying: its, again: its };
-  const twice = new Set(
-    (
-      await tx
-        .selectDistinct({ forId: refundAttempts.forId })
-        .from(refundAttempts)
-        .where(
-          and(
-            eq(refundAttempts.kind, "paid_twice"),
-            inArray(
-              refundAttempts.forId,
-              its.map((c) => c.id),
-            ),
-          ),
-        )
-    ).map((t) => t.forId),
-  );
+  const its = await tx
+    .select({ charge: charges, twice: sql<boolean>`${paidTwice(charges.id)}` })
+    .from(charges)
+    .where(eq(charges.billId, billId));
   return {
-    paying: its.filter((c) => !twice.has(c.id)),
-    again: its.filter((c) => twice.has(c.id)),
+    paying: its.filter((c) => !c.twice).map((c) => c.charge),
+    again: its.filter((c) => c.twice).map((c) => c.charge),
   };
 };
 
@@ -1649,8 +1636,8 @@ const whyNoRefund = ({
 const refusedWords = (reason: string | null) => {
   const said = reason ? refundRefusals[reason] : undefined;
   return said
-    ? `Stripe wouldn't make this refund: ${said.why}. ${said.next}`
-    : "Stripe wouldn't make this refund, so nothing went back. Try again later.";
+    ? `Stripe turned this refund down: ${said.why}. ${said.next}`
+    : "Stripe turned this refund down, so nothing went back. Try again later.";
 };
 
 // the Client and the Bill, held in the order making a Bill and refunding a
@@ -1986,7 +1973,7 @@ const toSummary = (
   bill: Bill,
   client: Pick<Client, "id" | "name" | "businessName">,
   on: PaymentOn,
-  refunded: (bill: Bill) => number,
+  refunded: Awaited<ReturnType<typeof billRefundedOf>>,
 ): BillSummary => {
   return {
     id: bill.id,
@@ -2007,7 +1994,8 @@ const toSummary = (
     ...standing(bill, on),
     paidAt: bill.paidAt?.toISOString() ?? null,
     paidVia: bill.paidVia,
-    billRefundedCents: refunded(bill),
+    billRefundedCents: refunded.back(bill),
+    refundOwedCents: refunded.owed(bill),
   };
 };
 

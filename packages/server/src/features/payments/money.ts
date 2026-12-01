@@ -1,7 +1,9 @@
 import {
+  type AnyColumn,
   and,
   desc,
   eq,
+  exists,
   gt,
   inArray,
   isNotNull,
@@ -11,6 +13,7 @@ import {
   notExists,
   notInArray,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import { DAY_MS, MINUTE_MS, type Card } from "@empire-cleaning/models";
@@ -1756,13 +1759,31 @@ export const openBefore = async (before: Date) => {
   };
 };
 
+// whether a Charge is a second payment on its Bill, given back as paid
+// twice or being given (#534 F12): no Bill refund takes from it, and what
+// goes back of it isn't the Bill's. The one rule its readers share (F20)
+export const paidTwice = (chargeId: AnyColumn | SQL) =>
+  exists(
+    db
+      .select({ one: sql`1` })
+      .from(refundAttempts)
+      .where(
+        and(
+          eq(refundAttempts.kind, "paid_twice"),
+          eq(refundAttempts.forId, chargeId),
+        ),
+      ),
+  );
+
 // what's back of what each Bill took, or of its credit (BillSummary
-// billRefundedCents), by its id
+// billRefundedCents), and what's owed of it again (refundOwedCents): a
+// refund that failed after it was made, the Office's to give back another
+// way, a second payment's included. By its id
 export const billRefundedOf = async (
   of: Pick<Bill, "id" | "totalCents" | "creditRefundedCents">[],
   tx: Tx | typeof db = db,
 ) => {
-  const ids = of.filter((b) => b.totalCents > 0).map((b) => b.id);
+  const ids = of.map((b) => b.id);
   const rows =
     ids.length === 0
       ? []
@@ -1770,29 +1791,31 @@ export const billRefundedOf = async (
           .select({
             billId: charges.billId,
             cents: sql<number>`coalesce(sum(${refunds.amountCents}), 0)::int`,
+            failed: sql<boolean>`${refunds.failedAt} is not null`,
+            twice: sql<boolean>`${paidTwice(charges.id)}`,
           })
           .from(refunds)
           .innerJoin(charges, eq(charges.id, refunds.chargeId))
           .where(
-            and(
-              inArray(charges.billId, ids),
-              isNull(refunds.failedAt),
-              isNull(refunds.creditBillId),
-              notExists(
-                tx
-                  .select({ one: sql`1` })
-                  .from(refundAttempts)
-                  .where(
-                    and(
-                      eq(refundAttempts.kind, "paid_twice"),
-                      eq(refundAttempts.forId, charges.id),
-                    ),
-                  ),
-              ),
-            ),
+            and(inArray(charges.billId, ids), isNull(refunds.creditBillId)),
           )
-          .groupBy(charges.billId);
-  const paid = new Map(rows.map((r) => [r.billId!, r.cents]));
-  return (bill: Pick<Bill, "id" | "totalCents" | "creditRefundedCents">) =>
-    bill.totalCents < 0 ? bill.creditRefundedCents : (paid.get(bill.id) ?? 0);
+          // by position: the two flags, as Postgres groups by an output's
+          // place
+          .groupBy(charges.billId, sql`3`, sql`4`);
+  const sum = (billId: string, failed: boolean, twice?: boolean) =>
+    rows
+      .filter(
+        (r) =>
+          r.billId === billId &&
+          r.failed === failed &&
+          (twice === undefined || r.twice === twice),
+      )
+      .reduce((total, r) => total + r.cents, 0);
+  return {
+    back: (bill: Pick<Bill, "id" | "totalCents" | "creditRefundedCents">) =>
+      bill.totalCents < 0
+        ? bill.creditRefundedCents
+        : sum(bill.id, false, false),
+    owed: (bill: Pick<Bill, "id">) => sum(bill.id, true),
+  };
 };

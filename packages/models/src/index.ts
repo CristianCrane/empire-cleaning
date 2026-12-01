@@ -1896,6 +1896,7 @@ export type JobPayment = {
     | "paying"
     | "totalCents"
     | "billRefundedCents"
+    | "refundOwedCents"
   > & {
     cents: number;
     refundedCents: number;
@@ -2349,6 +2350,9 @@ export type BillSummary = {
   // never another Bill's credit taken from it; of a credit, what was
   // refunded of it. Nothing stores "refunded": refundedAll reads this
   billRefundedCents: number;
+  // what's owed back of it again: refunds made, then failed, so the Office
+  // gives the money back another way (#534's UX review U1). The Office's
+  refundOwedCents: number;
 };
 
 // whether all of what a Bill took, or all of its credit, is back, so it
@@ -2364,19 +2368,31 @@ export const refundedAll = (
 // why the payment service turned a refund down at once, by its reason, as
 // the Office reads it on the Bill's row and in the dialog, with what to do
 // about it there (#534's design review U9); none for a reason we don't
-// know. Office words, English (ADR-0025)
-export const refundRefusals: Record<string, { why: string; next: string }> = {
+// know. `why` is past, as the row keeps it after the reason is gone (#534's
+// UX review U4); `again`, whether pressing again can work, so the dialog
+// greys its button when it can't (U5). A disputed payment can't be refunded
+// while the dispute is open, and the client's bank has given it back
+// already: accepting the dispute lets them keep it
+// (https://docs.stripe.com/disputes/how-disputes-work, U6). Office words,
+// English (ADR-0025)
+export const refundRefusals: Record<
+  string,
+  { why: string; next: string; again: boolean }
+> = {
   charge_disputed: {
-    why: "the payment is disputed",
-    next: "Answer the dispute in Stripe instead.",
+    why: "the client had disputed the payment with their bank",
+    next: "Their bank has given it back already. If they should keep it, accept the dispute in Stripe.",
+    again: false,
   },
   amount_too_large: {
-    why: "it's more than is left on the payment",
+    why: "it was more than was left on the payment",
     next: "Check the bill's refunds and try a smaller amount.",
+    again: true,
   },
   balance_insufficient: {
-    why: "the Stripe balance is too low",
+    why: "the Stripe balance was too low",
     next: "Add to it in Stripe, then try again.",
+    again: true,
   },
 };
 

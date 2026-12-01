@@ -14,6 +14,7 @@ import {
   formats,
   messages,
   onItsPage,
+  refundRefusals,
 } from "@empire-cleaning/models";
 import {
   Actions,
@@ -239,27 +240,31 @@ function standing(bill: BillView): Alert | null {
 // going through; a second payment going through, given back on its own
 function refundAlerts(bill: BillView): (Alert | false)[] {
   const name = firstNameOf(bill.client.name);
-  const owed = bill.refunds.flatMap((r) => {
-    const amount = formatMoney(r.cents);
-    if (r.kind === "paidAgain")
-      return r.state === "failed" || r.state === "refused"
-        ? [
-            `Giving back ${name}'s second payment of ${amount} didn't go through.`,
-          ]
-        : [];
-    if (r.state !== "failed") return [];
-    return [
-      `A ${amount} refund to ${r.card ? messages.en.card(r.card) : "the card it was paid with"} didn't go through, so ${name} hasn't got it back.`,
-    ];
-  });
+  // the rows under the total say which and when; the alert says what it
+  // comes to and what's hers to do, once (#534's UX review U3), a warning
+  // as it waits on her (U2)
+  const owed = bill.refunds
+    .filter((r) =>
+      r.kind === "paidAgain"
+        ? r.state === "failed" || r.state === "refused"
+        : r.state === "failed",
+    )
+    .reduce((sum, r) => sum + r.cents, 0);
   const going = bill.refunds.filter(
     (r) => r.kind !== "paidAgain" && r.state === "going",
   );
   return [
-    owed.length > 0 && {
+    owed > 0 && {
       key: "refundFailed",
-      tone: "danger",
-      children: `${owed.join(" ")} Give it back another way.`,
+      tone: "warning",
+      children: (
+        <>
+          <strong>
+            {formatMoney(owed)} didn't get back to {name}.
+          </strong>{" "}
+          Give it back another way.
+        </>
+      ),
     },
     going.length > 0 && {
       key: "refunding",
@@ -424,6 +429,14 @@ function RefundBill({ bill, ...state }: { bill: BillView } & DialogState) {
   const cents = Number.isNaN(typed) ? 0 : Math.round(typed * 100);
   const over = cents > left;
   const can = cents > 0 && !over;
+  // Stripe turned this press down for a reason pressing again can't change
+  // (a dispute), so the button greys with it (#534's UX review U5)
+  const last = bill.refunds.at(-1);
+  const stuck =
+    !!action.problem &&
+    last?.state === "refused" &&
+    !!last.reason &&
+    refundRefusals[last.reason]?.again === false;
   const held = bill.refund?.why;
   const card = bill.refund?.card;
   return (
@@ -490,7 +503,7 @@ function RefundBill({ bill, ...state }: { bill: BillView } & DialogState) {
               type="submit"
               variant="danger"
               isPending={action.isPending}
-              isDisabled={!can || !!held}
+              isDisabled={!can || !!held || stuck}
             >
               {can ? `Refund ${formatMoney(cents)}` : "Refund"}
             </Button>

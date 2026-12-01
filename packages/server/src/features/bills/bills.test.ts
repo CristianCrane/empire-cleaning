@@ -2193,7 +2193,7 @@ describe("refunding a paid Bill", () => {
     const { office, bill } = await paidBill();
     testPayments().failRefunds("charge_disputed");
     const refused = await refund(office, bill, 2000).expect(409);
-    expect(refused.body.message).toMatch(/^Stripe wouldn't make this refund: /);
+    expect(refused.body.message).toMatch(/^Stripe turned this refund down: /);
     testPayments().failRefunds(null);
 
     const after = await billOf(office, bill.id);
