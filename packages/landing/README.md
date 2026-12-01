@@ -12,9 +12,9 @@ Astro, prerendered to static HTML (ADR-0005). `pnpm dev` at the repo root starts
 
 ## Where content lives
 
-- Reviews: `src/reviews.ts`, real Google reviews, word for word.
-- The business's details and words: `src/business.ts`; the Services: `src/services.ts`.
-- The link preview, `public/og-image.png` (1200 × 630, in English for both languages), is an HTML card screenshotted in Playwright's Chromium: the `Logo` 340 px wide at left; at right the heading's what (Barlow Condensed 700, 76 px, capitals, the text colour), its where (Barlow Condensed 600, 40 px, brand green) and the phone (Barlow 600, 30 px); an 18 px brand-green bar along the foot. A change to the heading or phone redraws it.
+- Reviews: `src/reviews.ts`, real Google reviews, word for word, each labelled with its clean's service card name in the page's language.
+- The business's details and words: `src/business.ts`, the facts the emails share too (name, phone, the area served as one phrase) from models' `business`; the Services: `src/services.ts`.
+- The link preview, `public/og-image.png` (1200 × 630, in English for both languages), is an HTML card screenshotted in Playwright's Chromium: the `Logo` 340 px wide at left; at right the heading's what (Barlow Condensed 700, 76 px, capitals, the text colour), its where (Barlow Condensed 600, 40 px, brand green, `text-wrap: balance`) and the phone (Barlow 600, 30 px); an 18 px brand-green bar along the foot. A change to the heading or phone redraws it.
 - Every page's address in each language: `src/routes.ts` (`pathOf`).
 - A content module's Spanish twin sits beside it (`queens.es.ts`), its facts taken from the English by `twin()`.
 - The components' words: `src/words.ts`.
