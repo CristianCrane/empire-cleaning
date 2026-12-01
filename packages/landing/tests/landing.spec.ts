@@ -1269,12 +1269,10 @@ test.describe("search engines", () => {
     // where we clean, in the heading's one phrase, and said in the footer
     // only as its links to each area's page (#592's U6)
     await expect(page.locator("#why-empire li p").first()).toHaveText(
-      `${business.area.en}. Se habla español.`,
+      `${business.area.en}.`,
     );
     await expect(page.locator("footer")).not.toContainText(business.area.en);
-    await expect(page.locator('#why-empire [lang="es"]')).toHaveText(
-      "Se habla español.",
-    );
+    // the Spanish said once, in the footer, not in the area's card (U3)
     await expect(page.locator('footer [lang="es"]')).toHaveText(
       "Se habla español",
     );

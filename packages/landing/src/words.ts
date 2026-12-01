@@ -26,10 +26,8 @@ export const words = catalog({
     },
     why: {
       title: "Why Empire",
-      // the area card's title; the areas themselves follow it, each linked
+      // the area card's title; the area's one phrase follows it
       where: "Where we clean",
-      // the crew speaks Spanish; said in Spanish, for those it's for
-      spanish: "Se habla español.",
       points: [
         {
           name: "Trusted and reliable",
@@ -105,8 +103,6 @@ export const words = catalog({
     why: {
       title: "Por qué Empire",
       where: "Dónde limpiamos",
-      // a Spanish page needn't say it
-      spanish: "",
       points: [
         {
           name: "De confianza",
