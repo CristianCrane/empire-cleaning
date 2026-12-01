@@ -6,7 +6,6 @@ import type { AreaWords } from "./index.ts";
 export const suffolk: AreaWords = {
   slug: "condado-de-suffolk",
   name: "Oeste del condado de Suffolk",
-  short: "el oeste de Suffolk",
   title: "Limpieza de casas en el oeste del condado de Suffolk",
   description:
     "Limpieza de casas en el oeste de Suffolk: Huntington, Babylon, Islip y Smithtown. Profunda, regular, de mudanza y después de obras. Pida una cotización.",

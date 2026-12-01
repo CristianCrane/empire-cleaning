@@ -6,7 +6,6 @@ export const nassau: Area = {
   slug: "nassau-county",
   name: "Nassau County",
   wiki: "https://en.wikipedia.org/wiki/Nassau_County,_New_York",
-  short: "Nassau",
   title: "House Cleaning in Nassau County, NY",
   description:
     "House cleaning across Nassau County, from Great Neck to Long Beach: deep, recurring, move-out and post-construction. Se habla español. Request a quote.",

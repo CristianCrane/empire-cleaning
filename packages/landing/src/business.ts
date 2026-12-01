@@ -46,7 +46,7 @@ export const businessWords = catalog({
     description:
       "House, office and post-construction cleaning in Queens, Brooklyn, Manhattan and Long Island. Se habla español. Request a quote in minutes.",
     // the page's heading: what we clean, then where, quieter (#505), the
-    // area as the footer and the emails say it
+    // area in its one phrase, as the emails say it
     heading: {
       what: "House and office cleaning",
       where: `in ${shared.area.en}`,

@@ -6,7 +6,6 @@ import type { AreaWords } from "./index.ts";
 export const manhattan: AreaWords = {
   slug: "manhattan",
   name: "Manhattan",
-  short: "Manhattan",
   title: "Limpieza de apartamentos en Manhattan, NY",
   description:
     "Limpieza de apartamentos, co-ops y oficinas en Manhattan, de Harlem al Distrito Financiero. Nos ocupamos del papeleo del edificio. Pida una cotización.",

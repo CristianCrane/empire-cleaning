@@ -16,7 +16,7 @@ export const privacy: LegalPage = {
     {
       title: "Who we are",
       text: [
-        `${business.name} cleans homes and businesses in Queens, Brooklyn, Manhattan, Nassau and parts of Suffolk, New York. This policy covers our website and the app where clients sign in.`,
+        `${business.name} cleans homes and businesses in ${business.area.en}, New York. This policy covers our website and the app where clients sign in.`,
         `Questions about it go to us: call ${phone.display} or email ${email.address}.`,
       ],
     },

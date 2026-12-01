@@ -25,8 +25,6 @@ export type Area = {
   // which place it is (#178)
   name: string;
   wiki: string;
-  // in a sentence, as "Queens, Brooklyn, Nassau and western Suffolk"
-  short: string;
   // the service and place first; " | Empire Cleaning" follows (#171)
   title: string;
   description: string;

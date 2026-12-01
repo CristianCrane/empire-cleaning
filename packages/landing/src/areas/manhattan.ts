@@ -6,7 +6,6 @@ export const manhattan: Area = {
   slug: "manhattan",
   name: "Manhattan",
   wiki: "https://en.wikipedia.org/wiki/Manhattan",
-  short: "Manhattan",
   title: "Apartment Cleaning in Manhattan, NY",
   description:
     "Apartment, co-op and office cleaning in Manhattan, from Harlem to the Financial District. Building paperwork handled. Se habla español. Request a quote.",

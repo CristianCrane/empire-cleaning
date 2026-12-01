@@ -1266,14 +1266,12 @@ test.describe("search engines", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       headingOf("en"),
     );
-    for (const place of [
-      "Brooklyn",
-      "Manhattan",
-      "Nassau",
-      "western Suffolk",
-    ]) {
-      await expect(page.locator("#why-empire")).toContainText(place);
-    }
+    // where we clean, in the heading's one phrase, and said in the footer
+    // only as its links to each area's page (#592's U6)
+    await expect(page.locator("#why-empire li p").first()).toHaveText(
+      `${business.area.en}. Se habla español.`,
+    );
+    await expect(page.locator("footer")).not.toContainText(business.area.en);
     await expect(page.locator('#why-empire [lang="es"]')).toHaveText(
       "Se habla español.",
     );

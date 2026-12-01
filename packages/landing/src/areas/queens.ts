@@ -6,7 +6,6 @@ export const queens: Area = {
   slug: "queens",
   name: "Queens",
   wiki: "https://en.wikipedia.org/wiki/Queens",
-  short: "Queens",
   title: "House Cleaning in Queens, NY",
   description:
     "House, apartment, move-out and post-construction cleaning across Queens, from Astoria to Bayside. Se habla español. Request a quote in minutes.",

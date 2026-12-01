@@ -6,7 +6,6 @@ import type { AreaWords } from "./index.ts";
 export const nassau: AreaWords = {
   slug: "condado-de-nassau",
   name: "Condado de Nassau",
-  short: "Nassau",
   title: "Limpieza de casas en el condado de Nassau, NY",
   description:
     "Limpieza de casas en todo el condado de Nassau, de Great Neck a Long Beach: profunda, regular, de mudanza y después de obras. Pida una cotización.",

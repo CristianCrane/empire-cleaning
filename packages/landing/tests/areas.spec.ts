@@ -140,15 +140,10 @@ test("an area's only JavaScript is the theme toggle, the Quote form and the revi
   ).toEqual(["QuoteForm", "ThemeToggleIn"]);
 });
 
-test("the home page links to every area, in Why Empire and the footer", async ({
-  page,
-}) => {
+test("the home page links to every area in the footer", async ({ page }) => {
   await page.goto("/");
 
   for (const area of areas) {
-    await expect(
-      page.locator("#why-empire").getByRole("link", { name: area.short }),
-    ).toHaveAttribute("href", pathOfArea(area));
     await expect(
       page
         .getByRole("navigation", { name: "Areas we serve" })

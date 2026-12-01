@@ -6,7 +6,6 @@ export const suffolk: Area = {
   slug: "suffolk-county",
   name: "Western Suffolk County",
   wiki: "https://en.wikipedia.org/wiki/Suffolk_County,_New_York",
-  short: "western Suffolk",
   title: "House Cleaning in Western Suffolk County",
   description:
     "House cleaning in western Suffolk: Huntington, Babylon, Islip and Smithtown. Deep, recurring, move-out and post-construction. Se habla español.",
