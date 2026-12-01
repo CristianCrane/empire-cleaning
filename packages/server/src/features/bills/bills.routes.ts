@@ -9,6 +9,7 @@ import {
   listBills,
   payBillOnPage,
   recordOutsidePayment,
+  refundBill,
   setBilling,
   voidBill,
 } from "./bills.ts";
@@ -96,6 +97,25 @@ router.get(
   validate({ params: byId }),
   async (req, res) => {
     res.json(await billView(req.params.id));
+  },
+);
+
+// gives back all or part of it to the card it was paid with (ADR-0038)
+router.post(
+  "/:id/refund",
+  authorize("office_staff"),
+  validate({
+    params: byId,
+    body: z.object({
+      cents: z
+        .number({ error: "Enter an amount" })
+        .int()
+        .positive("Enter an amount above $0.00"),
+      leftCents: z.number().int().nonnegative(),
+    }),
+  }),
+  async (req, res) => {
+    res.json(await refundBill(req.params.id, req.body));
   },
 );
 

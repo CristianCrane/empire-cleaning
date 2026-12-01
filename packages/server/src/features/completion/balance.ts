@@ -22,6 +22,7 @@ import { paymentOn } from "../payments/payment-on.ts";
 import { clients } from "../clients/clients.schema.ts";
 import { jobs, type Job } from "../jobs/jobs.schema.ts";
 import {
+  billRefundedOf,
   chargeSaved,
   newestAttempt,
   NOT_APPROVED,
@@ -249,10 +250,16 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
       )
       .where(eq(properties.id, job.propertyId)),
   ]);
-  const onBills = await paymentOn(
-    "bill",
-    ledger.bills.map(({ bill }) => bill.id),
-  );
+  const [onBills, billRefunded] = await Promise.all([
+    paymentOn(
+      "bill",
+      ledger.bills.map(({ bill }) => bill.id),
+    ),
+    billRefundedOf(
+      ledger.bills.map(({ bill }) => bill),
+      db,
+    ),
+  ]);
   return {
     quotedCents: ledger.quotedCents,
     adjustmentsCents: ledger.adjustmentsCents,
@@ -280,6 +287,7 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
       status: bill.status,
       ...standing(bill, onBills(bill.id)),
       totalCents: bill.totalCents,
+      billRefundedCents: billRefunded(bill),
       cents,
       refundedCents,
     })),
@@ -467,14 +475,16 @@ export const settleJob = async (
         ledger.billCharges,
         Math.min(-ledger.owedCents, ledger.billedCents),
         { kind: "job", for: jobId, item, jobId },
-      );
+      ).then((r) => r.given);
       settled.refundedCents +=
         fromBills +
-        (await refundFrom(tx, ledger.charges, -ledger.owedCents - fromBills, {
-          kind: "job",
-          for: jobId,
-          item,
-        }));
+        (
+          await refundFrom(tx, ledger.charges, -ledger.owedCents - fromBills, {
+            kind: "job",
+            for: jobId,
+            item,
+          })
+        ).given;
     }
 
     // once their bank's check is done, nothing new is asked for: one they

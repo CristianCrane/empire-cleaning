@@ -1889,7 +1889,13 @@ export type JobPayment = {
   // its Charges gave back for it, and where it stands as its own page says
   bills: (Pick<
     BillSummary,
-    "id" | "number" | "status" | "unpaid" | "paying" | "totalCents"
+    | "id"
+    | "number"
+    | "status"
+    | "unpaid"
+    | "paying"
+    | "totalCents"
+    | "billRefundedCents"
   > & {
     cents: number;
     refundedCents: number;
@@ -2336,6 +2342,40 @@ export type BillSummary = {
   paying: BillPaying | null;
   paidAt: string | null;
   paidVia: BillPaidVia | null;
+  // what's back of what it took, the Refunds not failed (ADR-0038): of a
+  // paid Bill's payment, the Office's, a clean's or Stripe's dashboard's,
+  // never another Bill's credit taken from it; of a credit, what was
+  // refunded of it. Nothing stores "refunded": refundedAll reads this
+  billRefundedCents: number;
+};
+
+// whether all of what a Bill took, or all of its credit, is back, so it
+// reads Refunded, not Paid (option A, #534): worked out from its refunds,
+// never stored
+export const refundedAll = (
+  bill: Pick<BillSummary, "status" | "totalCents" | "billRefundedCents">,
+) =>
+  bill.status !== "void" &&
+  bill.billRefundedCents > 0 &&
+  bill.billRefundedCents >= Math.abs(bill.totalCents);
+
+// money a Bill's page shows going back, oldest first (ADR-0038): from its
+// payment ("refund"), another Bill's credit taken from its payment
+// ("credit", from bill `creditFrom`), a credit Bill's own credit
+// ("credit", `creditFrom` null), or a second payment on it, given back as
+// paid twice ("paidAgain", the Office's alone). Made; going through; failed
+// after it was made, so owed to the Client again; or turned down at once by
+// Stripe, so nothing moved (`reason`, Stripe's code). A Client sees only
+// the made ones (ADR-0023). `card`: where it went, null when the payment
+// recorded none
+export type BillRefund = {
+  kind: "refund" | "credit" | "paidAgain";
+  cents: number;
+  at: string;
+  card: Card | null;
+  creditFrom: string | null;
+  state: "made" | "going" | "failed" | "refused";
+  reason: string | null;
 };
 
 export type BillPaying =
@@ -2383,6 +2423,12 @@ export type BillView = BillSummary & {
   // the Client's Service Plans with Jobs on it, oldest first: each On Hold
   // while it's Unpaid (ADR-0016), unless Ended
   plans: Pick<ServicePlanSummary, "id" | "status" | "property">[];
+  refunds: BillRefund[];
+  // the Office's Refund this bill: how much is left to give back to the
+  // card it was paid with, and why it can't be now (whyNoRefund's words),
+  // or null; null altogether when there's nothing to offer (not paid by
+  // card, or all of it back). Null to a Client
+  refund: { leftCents: number; card: Card | null; why: string | null } | null;
 };
 
 // POST /api/bills/mine/:id/payment: what the Client entered in the payment
@@ -2415,6 +2461,18 @@ export type FinishPaymentInput = { approved: boolean };
 
 // POST /api/bills/:id/void
 export type VoidBillInput = { reason: string };
+
+// POST /api/bills/:id/refund: how much to give back, and what the dialog
+// showed as left, so a press sent twice, or one over a refund made
+// meanwhile, is refused (#534 critical review C2)
+export type RefundBillInput = { cents: number; leftCents: number };
+
+// what Refund this bill came to: made, or going through, its reply lost,
+// which the Clock finishes (C1); the Bill as it now stands
+export type RefundBillOutcome = {
+  status: "made" | "going";
+  bill: BillView;
+};
 
 // POST /api/bills/:id/outside-payment: a cheque or bank transfer
 export type OutsidePaymentInput = { note: string };

@@ -19,8 +19,11 @@ import {
 import { currentLanguage } from "#services/request";
 import type {
   BillPayOutcome,
+  BillRefund,
   BillSummary,
   BillView,
+  Card,
+  RefundBillOutcome,
   ClientBillingInput,
   ClientBillingSaved,
   SettledJobView,
@@ -43,13 +46,19 @@ import {
 } from "@empire-cleaning/models";
 import { db, type Tx } from "../../db/index.ts";
 import env from "../../env.ts";
-import { ConflictError, NotFoundError } from "../../middleware/errors.ts";
+import {
+  changedSince,
+  ConflictError,
+  fieldError,
+  NotFoundError,
+} from "../../middleware/errors.ts";
 import { clock } from "../../services/clock/index.ts";
 import { email, notify } from "../../services/email/index.ts";
 import type { CallingOff } from "../../services/payment-gateway/index.ts";
 import {
   billEmail,
   chargedPerCleanEmail,
+  billRefundedEmail,
   creditRefundedEmail,
   jobNamed,
   lineLabel,
@@ -74,9 +83,13 @@ import {
   attemptsFor,
   chargeOpen,
   chargeSaved,
+  billRefundedOf,
+  NEVER_MADE,
   NOT_APPROVED,
   openOn,
+  openRefundCents,
   recordTakenEarlier,
+  refundableOf,
   refundFrom,
   typedIn,
   WAITING_ON_PROVIDER,
@@ -86,6 +99,7 @@ import { cardIn } from "../payments/payments.ts";
 import {
   charges,
   paymentMethods,
+  refundAttempts,
   refunds,
   type Charge,
 } from "../payments/payments.schema.ts";
@@ -1054,7 +1068,7 @@ export const settleBill = async (
         kind: "paid_twice",
         for: charge.id,
       });
-      if (refunded < charge.amountCents) {
+      if (refunded.given < charge.amountCents) {
         // refund_failed was raised; this says which Bill
         log.error(
           `a second payment for Bill ${billId} couldn't be refunded: refund it by hand`,
@@ -1345,6 +1359,309 @@ const tellChargedPerClean = async (clientId: string, settled: SettledJob[]) => {
   });
 };
 
+// ---- the Office: refunds (ADR-0038) ----
+
+// the Charges that paid a Bill: its own, but a second payment, given back
+// as paid twice, or being given (#534 F12), which no Bill refund takes from
+const payingCharges = async (billId: string, tx: Tx | typeof db = db) => {
+  const its = await tx.select().from(charges).where(eq(charges.billId, billId));
+  if (its.length === 0) return { paying: its, again: its };
+  const twice = new Set(
+    (
+      await tx
+        .selectDistinct({ forId: refundAttempts.forId })
+        .from(refundAttempts)
+        .where(
+          and(
+            eq(refundAttempts.kind, "paid_twice"),
+            inArray(
+              refundAttempts.forId,
+              its.map((c) => c.id),
+            ),
+          ),
+        )
+    ).map((t) => t.forId),
+  );
+  return {
+    paying: its.filter((c) => !twice.has(c.id)),
+    again: its.filter((c) => twice.has(c.id)),
+  };
+};
+
+// what a Bill's refunds are, as its page shows them (BillRefund), and what
+// the Office can refund of it now (BillView refund)
+const refundsOn = async (
+  bill: Bill,
+  on: PaymentOn,
+  tx: Tx | typeof db = db,
+) => {
+  const { paying, again } = await payingCharges(bill.id, tx);
+  const mine = [...paying, ...again];
+  const given = await tx
+    .select({ refund: refunds, card: charges.card })
+    .from(refunds)
+    .innerJoin(charges, eq(charges.id, refunds.chargeId))
+    .where(
+      or(
+        mine.length === 0
+          ? sql`false`
+          : inArray(
+              refunds.chargeId,
+              mine.map((c) => c.id),
+            ),
+        // a credit Bill's credit, refunded from other Bills' payments
+        bill.totalCents < 0 ? eq(refunds.creditBillId, bill.id) : sql`false`,
+      ),
+    );
+  const credits = [
+    ...new Set(
+      given.flatMap((g) =>
+        g.refund.creditBillId && g.refund.creditBillId !== bill.id
+          ? [g.refund.creditBillId]
+          : [],
+      ),
+    ),
+  ];
+  const numbers = new Map(
+    credits.length === 0
+      ? []
+      : (
+          await tx
+            .select({ id: bills.id, number: bills.number })
+            .from(bills)
+            .where(inArray(bills.id, credits))
+        ).map((b) => [b.id, billNumber(b.number)]),
+  );
+  const asked = await tx
+    .select()
+    .from(refundAttempts)
+    .where(
+      and(
+        or(
+          and(
+            eq(refundAttempts.kind, "bill"),
+            eq(refundAttempts.forId, bill.id),
+          ),
+          again.length === 0
+            ? sql`false`
+            : and(
+                eq(refundAttempts.kind, "paid_twice"),
+                inArray(
+                  refundAttempts.forId,
+                  again.map((c) => c.id),
+                ),
+              ),
+        ),
+      ),
+    );
+  const recorded = new Set(given.map((g) => g.refund.gatewayRef));
+  const cardOfCharge = new Map(mine.map((c) => [c.id, c.card]));
+  const isAgain = new Set(again.map((c) => c.id));
+
+  const rows: BillRefund[] = [
+    ...given.map(({ refund, card }): BillRefund => ({
+      kind: isAgain.has(refund.chargeId)
+        ? "paidAgain"
+        : refund.creditBillId
+          ? "credit"
+          : "refund",
+      cents: refund.amountCents,
+      at: refund.refundedAt.toISOString(),
+      card: card ?? null,
+      creditFrom: refund.creditBillId
+        ? (numbers.get(refund.creditBillId) ?? null)
+        : null,
+      state: refund.failedAt ? "failed" : "made",
+      reason: null,
+    })),
+    ...asked.flatMap((a): BillRefund[] => {
+      // one asked again, or recorded as a Refund above
+      if (a.status === "refused" && a.reason === NEVER_MADE) return [];
+      if (a.gatewayRef && recorded.has(a.gatewayRef)) return [];
+      if (a.status === "made") return [];
+      return [
+        {
+          kind: a.kind === "paid_twice" ? "paidAgain" : "refund",
+          cents: a.amountCents,
+          at: a.askedAt.toISOString(),
+          card: (a.chargeId ? cardOfCharge.get(a.chargeId) : null) ?? null,
+          creditFrom: null,
+          state: a.status === "pending" ? "going" : "refused",
+          reason: a.status === "refused" ? a.reason : null,
+        },
+      ];
+    }),
+  ]
+    // a second payment given back cancels it out: nothing to show (O6)
+    .filter((r) => !(r.kind === "paidAgain" && r.state === "made"))
+    .sort((a, b) => a.at.localeCompare(b.at));
+
+  const left = [
+    ...refundableOf(
+      paying,
+      given.map((g) => g.refund),
+    ).values(),
+  ].reduce((sum, cents) => sum + cents, 0);
+  const failed = given.some(
+    (g) => g.refund.failedAt && !isAgain.has(g.refund.chargeId),
+  );
+  const byCard =
+    bill.status === "paid" &&
+    (bill.paidVia === "charge" || bill.paidVia === "page") &&
+    paying.length > 0;
+  const going = rows.some((r) => r.kind === "refund" && r.state === "going");
+  return {
+    rows,
+    paying,
+    left,
+    refund:
+      !byCard || (left === 0 && !failed && !going)
+        ? null
+        : {
+            leftCents: left,
+            card: paying.at(-1)?.card ?? null,
+            why: whyNoRefund({ going, paying: holds(on) || on.open, left }),
+          },
+  };
+};
+
+// why Office Staff can't refund a Bill paid by card now, as its page says
+// beforehand and the server answers a press: one rule (#534 F8)
+const whyNoRefund = ({
+  going,
+  paying,
+  left,
+}: {
+  going: boolean;
+  paying: boolean;
+  left: number;
+}) =>
+  going
+    ? "A refund on this bill is going through."
+    : paying
+      ? "A payment on this bill is going through."
+      : left === 0
+        ? "A refund to this card didn't go through."
+        : null;
+
+// what Stripe turning a refund down at once says to the Office, by its
+// code: never the card's bank, which turns one down later (C4), each with
+// what to do (#534 design review U9)
+const refusedWords = (reason: string | null) => {
+  const why: Record<string, string> = {
+    charge_disputed:
+      "the payment is disputed. Answer the dispute in Stripe instead.",
+    amount_too_large:
+      "it's more than is left on the payment. Check the bill's refunds and try a smaller amount.",
+    balance_insufficient:
+      "the Stripe balance is too low. Add to it in Stripe, then try again.",
+  };
+  const said = reason ? why[reason] : undefined;
+  return said
+    ? `Stripe wouldn't make this refund: ${said}`
+    : "Stripe wouldn't make this refund, so nothing went back. Try again later.";
+};
+
+// the Client and the Bill, held in the order making a Bill and refunding a
+// credit hold them, so neither refunds the same Charge at once (C4)
+const holdBill = async (billId: string, tx: Tx) => {
+  const [found] = await tx
+    .select({ clientId: bills.clientId })
+    .from(bills)
+    .where(eq(bills.id, billId));
+  if (!found) throw new NotFoundError("Bill not found");
+  await tx
+    .select({ id: clients.id })
+    .from(clients)
+    .where(eq(clients.id, found.clientId))
+    .for("update");
+  const [bill] = await tx
+    .select()
+    .from(bills)
+    .where(eq(bills.id, billId))
+    .for("update");
+  return bill!;
+};
+
+/**
+ * Office Staff give back all or part of a Bill paid by card, to the card it
+ * was paid with (ADR-0038). Its status stays paid: what's back shows under
+ * it, and it reads Refunded once all of it is (option A). Refused while a
+ * payment or a refund on it may still move money (ADR-0022's one rule), and
+ * when what's left isn't what the dialog showed (a press sent twice, C2).
+ * One whose reply is lost is going through: the Clock finishes it
+ * (settleBillRefund). The Client is emailed what went back.
+ */
+export const refundBill = async (
+  billId: string,
+  { cents, leftCents }: { cents: number; leftCents: number },
+): Promise<RefundBillOutcome> => {
+  const done = await db.transaction(async (tx) => {
+    const bill = await holdBill(billId, tx);
+    const on = (await paymentOn("bill", [bill.id], tx))(bill.id);
+    const state = await refundsOn(bill, on, tx);
+    if (!state.refund) {
+      throw new ConflictError(
+        "There's nothing on this bill to refund to a card.",
+      );
+    }
+    if (state.refund.why) throw new ConflictError(state.refund.why);
+    if (leftCents !== state.left) {
+      throw new ConflictError(changedSince());
+    }
+    if (cents > state.left) {
+      throw fieldError(
+        ["cents"],
+        `Enter an amount up to ${formats.en.formatMoney(state.left)}.`,
+        cents,
+      );
+    }
+    const refunded = await refundFrom(tx, state.paying, cents, {
+      kind: "bill",
+      for: bill.id,
+    });
+    if (refunded.given === 0 && refunded.refused) {
+      throw new ConflictError(refusedWords(refunded.refused.reason));
+    }
+    return { refunded, card: state.refund.card };
+  });
+  if (done.refunded.given > 0) {
+    await notify(`Refund notice for Bill ${billId}`, () =>
+      tellBillRefunded(billId, done.refunded.given, done.card),
+    );
+  }
+  return {
+    status: done.refunded.unknown ? "going" : "made",
+    bill: await billView(billId),
+  };
+};
+
+/**
+ * The Clock: a refund of a Bill the Office pressed whose reply was lost,
+ * finished: what it gave back is recorded, and what never reached Stripe
+ * is asked afresh, so the press isn't dropped (#534 critical review C1).
+ * The Client is emailed what went back; Stripe turning it down shows on
+ * the Bill's page and is the urgent refund_failed signal.
+ */
+export const settleBillRefund = async (billId: string) => {
+  const done = await db.transaction(async (tx) => {
+    const bill = await holdBill(billId, tx);
+    const asked = await openRefundCents(tx, bill.id);
+    if (asked === 0) return null;
+    const { paying } = await payingCharges(bill.id, tx);
+    const { given } = await refundFrom(tx, paying, asked, {
+      kind: "bill",
+      for: bill.id,
+    });
+    return { given, card: paying.at(-1)?.card ?? null };
+  });
+  if (done && done.given > 0) {
+    await notify(`Refund notice for Bill ${billId}`, () =>
+      tellBillRefunded(billId, done.given, done.card),
+    );
+  }
+};
+
 // ---- the Clock: credits ----
 
 /**
@@ -1401,7 +1718,7 @@ const refundCredit = async (clientId: string, cutoff: Date) =>
       .from(charges)
       .innerJoin(bills, eq(bills.id, charges.billId))
       .where(eq(bills.clientId, clientId));
-    const cents = await refundFrom(
+    const { given: cents } = await refundFrom(
       tx,
       theirs.map((t) => t.charge),
       credit.cents,
@@ -1578,6 +1895,7 @@ const toSummary = (
   bill: Bill,
   client: Pick<Client, "id" | "name" | "businessName">,
   on: PaymentOn,
+  refunded: (bill: Bill) => number,
 ): BillSummary => {
   return {
     id: bill.id,
@@ -1598,6 +1916,7 @@ const toSummary = (
     ...standing(bill, on),
     paidAt: bill.paidAt?.toISOString() ?? null,
     paidVia: bill.paidVia,
+    billRefundedCents: refunded(bill),
   };
 };
 
@@ -1678,6 +1997,7 @@ export const billView = async (
   const { bill, client } = found;
   const on = (await paymentOn("bill", [bill.id]))(bill.id);
   const lines = await linesToSay(bill);
+  const refunded = await refundsOn(bill, on);
   // where its cleans were, for the Office, and for a Client only when they
   // have more than one home, as their rows say (docs/ux.md, Screen types,
   // List): once, as a fact, when they were all at one, else on each row
@@ -1688,7 +2008,7 @@ export const billView = async (
   );
   const home = tells && homes.size > 1;
   return {
-    ...toSummary(bill, client, on),
+    ...toSummary(bill, client, on, await billRefundedOf([bill])),
     home: tells && homes.size === 1 ? [...homes][0]! : null,
     // worded in the reply's language: the Office's English, the Client's
     // own; a row about the Job the row above names says only what it is
@@ -1707,6 +2027,13 @@ export const billView = async (
     payable: notPayable(bill, on) === null,
     canCancelOrRecord: bill.status === "due" && !holds(on),
     plans: (await plansOn(bill.id)).map(({ startedAt: _, ...plan }) => plan),
+    // a Client sees only money that went back (ADR-0023)
+    refunds: clientId
+      ? refunded.rows.filter(
+          (r) => r.state === "made" && r.kind !== "paidAgain",
+        )
+      : refunded.rows,
+    refund: clientId ? null : refunded.refund,
   };
 };
 
@@ -1733,7 +2060,10 @@ export const listBills = async ({
     "bill",
     rows.map((r) => r.bill.id),
   );
-  return rows.map(({ bill, client }) => toSummary(bill, client, on(bill.id)));
+  const refunded = await billRefundedOf(rows.map((r) => r.bill));
+  return rows.map(({ bill, client }) =>
+    toSummary(bill, client, on(bill.id), refunded),
+  );
 };
 
 // ---- emails ----
@@ -1808,6 +2138,33 @@ const tellNotThrough = (billId: string, reason: string, paused: boolean) =>
       ...(paused ? { plan: "paused" as const } : {}),
     }),
   );
+
+// what went back of a Bill, and where: the card its payment was taken
+// from, or "the card you paid with" before a Charge recorded its card
+// (#534 F14)
+export const tellBillRefunded = async (
+  billId: string,
+  cents: number,
+  card: Card | null,
+) => {
+  const [found] = await db
+    .select({ bill: bills, client: clients })
+    .from(bills)
+    .innerJoin(clients, eq(clients.id, bills.clientId))
+    .where(eq(bills.id, billId));
+  const { bill, client } = found!;
+  await email.send({
+    to: client.billingEmail ?? client.email,
+    ...billRefundedEmail(client.preferredLanguage, {
+      name: client.name,
+      billId,
+      number: billNumber(bill.number),
+      cents,
+      totalCents: bill.totalCents,
+      card,
+    }),
+  });
+};
 
 const tellCreditRefunded = async (billId: string, cents: number) => {
   const [found] = await db

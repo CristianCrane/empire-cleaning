@@ -18,6 +18,7 @@ import {
   clientPayingBill,
   formats,
   paymentNotDone,
+  refundedAll,
 } from "@empire-cleaning/models";
 import { apart, db } from "#db";
 import { confirmAssignment, offerAssignment } from "#features/assignments";
@@ -282,6 +283,7 @@ describe("making Bills", () => {
         unpaid: null,
         paying: null,
         totalCents: priceCents - depositCents,
+        billRefundedCents: 0,
         cents: priceCents - depositCents,
         refundedCents: 0,
       },
@@ -2084,6 +2086,198 @@ describe("putting Bills right", () => {
         refundedCents: 0,
       }),
     ]);
+  });
+});
+
+// the Office refunding all or part of a paid Bill to the card it was paid
+// with, from its page (ADR-0038, #534)
+describe("refunding a paid Bill", () => {
+  // Casey's Bill, charged on Monday to her saved card: its page and what's
+  // left to refund of it
+  const paidBill = async () => {
+    const billed = await billedJob();
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    const [summary] = await billsOf(billed.office, billed.clientId);
+    return { ...billed, bill: await billOf(billed.office, summary!.id) };
+  };
+  const refund = (
+    office: Agent,
+    bill: BillView,
+    cents: number,
+    leftCents = bill.refund!.leftCents,
+  ) => office.post(`/api/bills/${bill.id}/refund`).send({ cents, leftCents });
+
+  test("part, then the rest, each to the card it was paid with, and the Client is told each", async () => {
+    const { office, clientId, bill } = await paidBill();
+    const total = bill.totalCents;
+    expect(bill.refunds).toEqual([]);
+    expect(bill.refund).toMatchObject({ leftCents: total, why: null });
+    expect(bill.refund!.card).not.toBeNull();
+
+    const part = (await refund(office, bill, 2000).expect(200)).body;
+    expect(part.status).toBe("made");
+    expect(part.bill.refunds).toEqual([
+      expect.objectContaining({ kind: "refund", cents: 2000, state: "made" }),
+    ]);
+    expect(part.bill.refund.leftCents).toBe(total - 2000);
+    expect(part.bill.billRefundedCents).toBe(2000);
+    expect(refundedAll(part.bill)).toBe(false);
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([2000]);
+    const told = testEmail().lastTo(BILLING_EMAIL);
+    expect(told.subject).toBe("We've refunded $20.00 of bill EC-000001");
+    expect(told.text).toContain("to your Test card ending 4242.");
+
+    // the Client reads it on their Bill, with nothing to press
+    const client = await signIn(casey.email);
+    const theirs = (await client.get(`/api/bills/mine/${bill.id}`).expect(200))
+      .body as BillView;
+    expect(theirs.refunds).toHaveLength(1);
+    expect(theirs.refund).toBeNull();
+    await refund(client, part.bill, 100).expect(403);
+
+    const rest = (await refund(office, part.bill, total - 2000).expect(200))
+      .body;
+    expect(rest.bill.billRefundedCents).toBe(total);
+    expect(refundedAll(rest.bill)).toBe(true);
+    // nothing more to give back
+    expect(rest.bill.refund).toBeNull();
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([
+      2000,
+      total - 2000,
+    ]);
+    const [listed] = await billsOf(office, clientId);
+    expect(refundedAll(listed!)).toBe(true);
+  });
+
+  test("the whole of it at once says it's all back", async () => {
+    const { office, bill } = await paidBill();
+    await refund(office, bill, bill.totalCents).expect(200);
+    const told = testEmail().lastTo(BILLING_EMAIL);
+    expect(told.subject).toBe("We've refunded bill EC-000001");
+    expect(told.text).toContain(
+      `We've refunded bill EC-000001, ${formatMoney(bill.totalCents)}, to your Test card ending 4242.`,
+    );
+  });
+
+  test("more than is left, or after it changed, moves nothing and says why", async () => {
+    const { office, bill } = await paidBill();
+    const over = await refund(office, bill, bill.totalCents + 1).expect(400);
+    expect(JSON.stringify(over.body)).toContain(
+      `Enter an amount up to ${formatMoney(bill.totalCents)}.`,
+    );
+    const stale = await refund(office, bill, 100, bill.totalCents - 1).expect(
+      409,
+    );
+    expect(stale.body.message).toBe(
+      "Something changed just then. Please check it and try again.",
+    );
+    expect(testPayments().refunds).toEqual([]);
+  });
+
+  test("one not paid has nothing to refund", async () => {
+    const { office, clientId } = await billedJob({ payment: "on_page" });
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    const [summary] = await billsOf(office, clientId);
+    const due = await billOf(office, summary!.id);
+    expect(due.refund).toBeNull();
+    await office
+      .post(`/api/bills/${due.id}/refund`)
+      .send({ cents: 100, leftCents: 0 })
+      .expect(409);
+    expect(testPayments().refunds).toEqual([]);
+  });
+
+  test("turned down by the provider says why and what to do, and moves nothing", async () => {
+    const { office, bill } = await paidBill();
+    testPayments().failRefunds("charge_disputed");
+    const refused = await refund(office, bill, 2000).expect(409);
+    expect(refused.body.message).toMatch(/^Stripe wouldn't make this refund: /);
+    testPayments().failRefunds(null);
+
+    const after = await billOf(office, bill.id);
+    expect(after.refunds).toEqual([
+      expect.objectContaining({ cents: 2000, state: "refused" }),
+    ]);
+    expect(after.billRefundedCents).toBe(0);
+    // and it can be tried again
+    expect(after.refund).toMatchObject({
+      leftCents: bill.totalCents,
+      why: null,
+    });
+    expect(
+      testEmail()
+        .to(BILLING_EMAIL)
+        .filter((e) => e.subject.startsWith("We've refunded")),
+    ).toEqual([]);
+  });
+
+  test("one whose reply was lost is going through, then finished by the Clock and told once", async () => {
+    const { office, bill } = await paidBill();
+    testPayments().loseNextReply();
+    const going = (await refund(office, bill, 2000).expect(200)).body;
+    expect(going.status).toBe("going");
+    expect(going.bill.refund.why).toBe(
+      "A refund on this bill is going through.",
+    );
+    expect(going.bill.refunds).toEqual([
+      expect.objectContaining({ cents: 2000, state: "going" }),
+    ]);
+    // a second press waits on it
+    await refund(office, going.bill, 100, bill.totalCents).expect(409);
+
+    testClock().advance({ minutes: 16 });
+    await settleOpenPayments();
+    await settleOpenPayments();
+    const done = await billOf(office, bill.id);
+    expect(done.billRefundedCents).toBe(2000);
+    expect(done.refund).toMatchObject({
+      leftCents: bill.totalCents - 2000,
+      why: null,
+    });
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([2000]);
+    expect(
+      testEmail()
+        .to(BILLING_EMAIL)
+        .filter((e) => e.subject === "We've refunded $20.00 of bill EC-000001"),
+    ).toHaveLength(1);
+  });
+
+  test("one that fails after it's made is owed again, and that card is refunded no more", async () => {
+    const { office, bill } = await paidBill();
+    await refund(office, bill, 2000).expect(200);
+    const [made] = testPayments().refunds;
+    await webhook(testPayments().failRefund(made!.refundId)).expect(200);
+
+    const after = await billOf(office, bill.id);
+    expect(after.billRefundedCents).toBe(0);
+    expect(after.refunds).toEqual([
+      expect.objectContaining({ cents: 2000, state: "failed" }),
+    ]);
+    expect(after.refund!.why).toBe("A refund to this card didn't go through.");
+    await refund(office, after, 100).expect(409);
+  });
+
+  test("one made in the provider's dashboard tells the Client once", async () => {
+    const { office, bill } = await paidBill();
+    const paying = testPayments().charges.at(-1)!;
+    testPayments().refundAtProvider(paying.chargeId, 1500);
+    await webhook({
+      kind: "charge_refunded",
+      chargeId: paying.chargeId,
+    }).expect(200);
+    await webhook({
+      kind: "charge_refunded",
+      chargeId: paying.chargeId,
+    }).expect(200);
+
+    expect(
+      testEmail()
+        .to(BILLING_EMAIL)
+        .filter((e) => e.subject === "We've refunded $15.00 of bill EC-000001"),
+    ).toHaveLength(1);
+    expect((await billOf(office, bill.id)).billRefundedCents).toBe(1500);
   });
 });
 
