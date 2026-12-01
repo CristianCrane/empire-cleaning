@@ -6,6 +6,7 @@ import {
   expect,
   expectAccessible,
   describeTheHome,
+  headingOf,
   newEmail,
   test,
 } from "./harness.ts";
@@ -76,8 +77,8 @@ test("the Spanish home page is in Spanish, but for the reviews, and has no acces
 }) => {
   await page.goto("/es/");
 
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "Espacios limpios.",
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    headingOf("es"),
   );
   await expect(
     page.getByRole("heading", { level: 2, name: "Lo que limpiamos" }),
@@ -87,6 +88,10 @@ test("the Spanish home page is in Spanish, but for the reviews, and has no acces
     "lang",
     "en",
   );
+  // but the clean each was for, as its card names it, is in Spanish
+  await expect(
+    page.locator("#reviews figcaption [lang=es]").first(),
+  ).toHaveText("· Limpieza estándar");
   // no "Se habla español" to someone reading Spanish
   await expect(page.getByText("Se habla español")).toHaveCount(0);
   // the form too, with the Services' Spanish names (#302)

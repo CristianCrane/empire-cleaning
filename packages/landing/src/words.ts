@@ -9,13 +9,10 @@ export const words = catalog({
     signIn: "Sign in",
     home: "Home",
     breadcrumbs: "Breadcrumbs",
-    slogan: ["Clean spaces.", "Stronger impact."],
     promise: "Exceptional results, every visit.",
     call: (phone: string) => `Call ${phone}`,
     services: {
       title: "What we clean",
-      intro:
-        "Homes, offices and everything in between, done properly the first time.",
     },
     reviews: {
       title: "What our clients say",
@@ -29,7 +26,8 @@ export const words = catalog({
     },
     why: {
       title: "Why Empire",
-      serving: (area: string) => `Serving ${area}`,
+      // the area card's title; the areas themselves follow it, each linked
+      where: "Where we clean",
       // the crew speaks Spanish; said in Spanish, for those it's for
       spanish: "Se habla español.",
       points: [
@@ -90,13 +88,10 @@ export const words = catalog({
     signIn: "Iniciar sesión",
     home: "Inicio",
     breadcrumbs: "Ruta de navegación",
-    slogan: ["Espacios limpios.", "Mayor impacto."],
     promise: "Resultados excepcionales en cada visita.",
     call: (phone: string) => `Llame al ${phone}`,
     services: {
       title: "Lo que limpiamos",
-      intro:
-        "Casas, oficinas y todo lo demás, bien hecho desde la primera vez.",
     },
     reviews: {
       title: "Lo que dicen nuestros clientes",
@@ -109,7 +104,7 @@ export const words = catalog({
     },
     why: {
       title: "Por qué Empire",
-      serving: (area: string) => `Limpiamos en ${area}`,
+      where: "Dónde limpiamos",
       // a Spanish page needn't say it
       spanish: "",
       points: [

@@ -2436,9 +2436,14 @@ export const business = {
     address: "empirecleaningproservices@gmail.com",
     href: "mailto:empirecleaningproservices@gmail.com",
   },
-  // the area served, as printed in each language (the landing site lists
-  // it in full). The Spanish is a draft the owner checks (#206)
-  area: { en: "Queens, NYC and Long Island", es: "Queens, NYC y Long Island" },
+  // the area served, in one phrase in each language: the home page's
+  // heading, the footer and every email's (the landing site
+  // lists its areas in full), "Long Island" kept on one line. The Spanish
+  // is a draft the owner checks (#206)
+  area: {
+    en: "Queens, Brooklyn, Manhattan and Long\u00a0Island",
+    es: "Queens, Brooklyn, Manhattan y Long\u00a0Island",
+  },
 } as const;
 
 // the landing site's home page in each language (ADR-0025): every other

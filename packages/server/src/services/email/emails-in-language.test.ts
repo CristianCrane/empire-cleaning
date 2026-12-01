@@ -600,7 +600,7 @@ const shared = new Set([
     ...Object.values(typed),
     bill.number,
     "Jen Oficina",
-    "Empire Cleaning & Pro Services Inc, Queens, NYC, Long Island",
+    "Empire Cleaning & Pro Services Inc, Queens, Brooklyn, Manhattan, Long Island",
     "empirecleaningandpro.com",
     "Google",
   ]

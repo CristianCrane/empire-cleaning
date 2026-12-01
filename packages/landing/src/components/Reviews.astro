@@ -4,6 +4,7 @@ import { buttonStyles } from "@empire-cleaning/ui";
 import { ChevronLeft, ChevronRight, ExternalLink, Quote } from "lucide-react";
 import { business } from "../business.ts";
 import { reviews } from "../reviews.ts";
+import { serviceWords } from "../services.ts";
 import { words } from "../words.ts";
 import Section from "./Section.astro";
 
@@ -46,7 +47,11 @@ const t = words[lang].reviews;
             </blockquote>
             <figcaption class="text-lg">
               <span class="font-semibold">{r.name}</span>
-              <span class="text-fg-muted"> · {r.service}</span>
+              {/* the clean it was for, as its card names it */}
+              <span lang={lang} class="text-fg-muted">
+                {" "}
+                · {serviceWords[lang][r.service].name}
+              </span>
             </figcaption>
           </figure>
         </div>
