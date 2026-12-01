@@ -58,11 +58,19 @@ export type NextAction = (
 
 // the dialogs of the actions one control holds, one open at a time, each
 // drawn here rather than in the menu or sheet: so they outlive it as it
-// closes, and focus comes back to the control as they close
+// closes, and focus comes back to the control as they close. Each opens
+// new, so it starts from what was saved, never from a problem or an
+// amount left from before (docs/ux.md; #534's Refund dialog, greyed by a
+// refusal it was closed on)
 function useDialogs(actions: PageAction[]) {
   const [open, setOpen] = useState<string | null>(null);
+  const [opens, setOpens] = useState(0);
+  const openOf = (label: string) => {
+    setOpen(label);
+    setOpens((n) => n + 1);
+  };
   const press = (action: PageAction) => () => {
-    if ("dialog" in action) setOpen(action.label);
+    if ("dialog" in action) openOf(action.label);
     else if ("onAction" in action) action.onAction();
     // a menu's item, which can't be a plain link: the app's router reads
     // every link a menu holds
@@ -76,10 +84,11 @@ function useDialogs(actions: PageAction[]) {
   const dialogs = actions.map(
     (action) =>
       "dialog" in action && (
-        <Fragment key={action.label}>
+        <Fragment key={`${action.label} ${opens}`}>
           {action.dialog({
             isOpen: open === action.label,
-            onOpenChange: (isOpen) => setOpen(isOpen ? action.label : null),
+            onOpenChange: (isOpen) =>
+              isOpen ? openOf(action.label) : setOpen(null),
           })}
         </Fragment>
       ),
