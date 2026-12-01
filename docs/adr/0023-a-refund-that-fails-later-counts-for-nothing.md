@@ -9,7 +9,7 @@ We chose this over trying again on the next settling, which would most likely fa
 ## Consequences
 
 - Client portal > Payments no longer shows a refund that failed.
-- Told twice of the same failure, the app counts it once. One of ours whose reply was lost is found by its attempt, when `refund.failed` comes or the next try looks it up (ADR-0022). Only a refund the app never asked for is signalled bare, to look into.
+- Told twice of the same failure, the app counts it once and tells the Office once. One of ours whose reply was lost is found by its attempt, when `refund.failed` comes or the next try looks it up (ADR-0022). A failure heard before the reply that made the refund is read, or before its Refund is committed, still stands: a reply never writes over it, and the Refund is marked failed by one guarded write, whichever path reaches it first. Only a refund the app never asked for is signalled bare, to look into.
 - A Deposit's give-back that fails after it's made is never asked again, and the Office is told which Quote it was. The Deposit's charge attempt is `kept`: closed, so the Client can pay the Quote again, and read as taken, never refunded. Client portal > Payments lists it with no refund, Client portal > Your quote says nothing of it, and Office > Quote leaves it off its unbooked payments. What the Client and the Office are told of it is #534's next step.
 - The provider may say a refund went through (`refund.updated`, or `charge.refunded`) before failing it. A dashboard refund is recorded as given, then marked failed. Asked again later, the provider leaves out a failed refund, so it isn't recorded a second time.
 - A refund still on its way (pending) is recorded as given, as before, and is marked failed if it fails.
