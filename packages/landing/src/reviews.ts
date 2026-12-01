@@ -4,11 +4,7 @@ import type { ServiceKey } from "./services.ts";
 // the owner swaps them here. Names are shortened to a first name and initial.
 // The clean each was for is one of ours, named as its card names it, in the
 // page's language; Sheila C.'s is the owner's to confirm (#206)
-export const reviews: readonly {
-  name: string;
-  service: ServiceKey;
-  text: string;
-}[] = [
+export const reviews = [
   {
     name: "Sheila C.",
     service: "standard",
@@ -34,4 +30,8 @@ export const reviews: readonly {
     service: "deep",
     text: "Jennifer and her team are amazing ! Not only did she do us a huge favor by being so accommodating with a last minute deep clean request, but her professionalism and friendliness was first class. Our apartment was spotless and had never been cleaner !",
   },
-];
+] as const satisfies readonly {
+  name: string;
+  service: ServiceKey;
+  text: string;
+}[];
