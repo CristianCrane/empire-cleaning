@@ -483,10 +483,13 @@ const settledHow = (job: OfficeJob) =>
 // the next Bill takes all of it off; per clean, it's given back from what's
 // left of what they paid, which after a whole Bill's refund is the
 // Deposit, so it's "up to" (C15)
-function RefundedAlready({ job, doing }: { job: OfficeJob; doing: string }) {
-  const refunded = (job.payment?.bills ?? []).filter(
+const refundedOutside = (job: OfficeJob) =>
+  (job.payment?.bills ?? []).filter(
     (b) => b.totalCents > 0 && b.refundedOutsideCents > 0,
   );
+
+function RefundedAlready({ job, doing }: { job: OfficeJob; doing: string }) {
+  const refunded = refundedOutside(job);
   if (refunded.length === 0) return null;
   const back = refunded.reduce(
     (sum, b) => sum + Math.min(b.cents, b.refundedOutsideCents),
@@ -643,7 +646,11 @@ export function UndoCompletion({
             and{" "}
             {job.weeklyBill
               ? `what its bills charged comes off ${firstNameOf(job.client.name)}'s next bill`
-              : "everything paid except the deposit is refunded"}
+              : // after a Bill's refund the Deposit may go too, as the
+                // warning below says (#534's critical review C15)
+                refundedOutside(job).length > 0
+                ? "what it was charged is refunded"
+                : "everything paid except the deposit is refunded"}
             . We email {firstNameOf(job.client.name)}, and the cleaner can mark
             it done again.
           </p>
