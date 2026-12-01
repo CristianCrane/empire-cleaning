@@ -1213,6 +1213,6 @@ test("undoing a clean's completion after its Bill was refunded warns all of it s
   await page.goto(`/office/jobs/${jobId}`);
   await pageAction(page, "Mark not done");
   await expect(page.getByRole("alertdialog")).toContainText(
-    "Bill EC-000001 was already refunded, but all of what its bills charged still comes off the client's next bill too.",
+    "Bill EC-000001 was already refunded, so this gives the client that money back a second time.",
   );
 });

@@ -608,16 +608,18 @@ export function UndoCompletion({
           </p>
           {refunded.length > 0 && (
             <Notice tone="warning">
-              {refunded.length === 1 ? "Bill " : "Bills "}
-              {refunded.map((b, i) => (
-                <Fragment key={b.number}>
-                  {i > 0 && " and "}
-                  <span className="whitespace-nowrap">{b.number}</span>
-                </Fragment>
-              ))}{" "}
-              {refunded.length === 1 ? "was" : "were"} already refunded, but all
-              of what its bills charged still comes off the client's next bill
-              too.
+              {/* one paragraph: Notice stacks each child as its own line */}
+              <p>
+                {refunded.length === 1 ? "Bill " : "Bills "}
+                {refunded.map((b, i) => (
+                  <Fragment key={b.number}>
+                    {i > 0 && " and "}
+                    <span className="whitespace-nowrap">{b.number}</span>
+                  </Fragment>
+                ))}{" "}
+                {refunded.length === 1 ? "was" : "were"} already refunded, so
+                this gives the client that money back a second time.
+              </p>
             </Notice>
           )}
           {action.problem && <Notice tone="danger">{action.problem}</Notice>}
