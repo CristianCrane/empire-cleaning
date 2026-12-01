@@ -1666,3 +1666,52 @@ describe("a Client's past Jobs", () => {
     await other.get(`/api/jobs/mine/${jobId}`).expect(403);
   });
 });
+
+// #534 proofs (N1): red on main, not for merging. Stripe is asked inside the
+// transaction that holds the Job, on a pool of 10 connections, with
+// stripe-node's defaults (80 s a try, 2 retries). Requests for that Job wait
+// on its lock, each holding a connection, so one slow Stripe call can leave
+// nothing for anyone else
+describe("#534 proofs", () => {
+  test("N1: one slow Stripe call on a Job doesn't stall another Client's request", async () => {
+    const { office, cory, client, jobId } = await bookedJob();
+    testPayments().failCharges();
+    await complete(cory.agent, jobId).expect(200);
+    testPayments().failCharges(null);
+
+    // Stripe is slow: the next charge hangs, holding the Job
+    const held = testPayments().holdNextCharge();
+    const first = office.post(`/api/jobs/${jobId}/balance/retry`).then(
+      (r) => r,
+      (e) => e,
+    );
+    await held.reached;
+    // the Client and the Office press Try again meanwhile, as people do
+    // when nothing seems to happen
+    const presses = Array.from({ length: 10 }, (_, i) =>
+      (i % 2
+        ? office.post(`/api/jobs/${jobId}/balance/retry`)
+        : client.post(`/api/jobs/mine/${jobId}/balance/retry`)
+      ).then(
+        (r) => r,
+        (e) => e,
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    // someone else entirely asks for the price list
+    const unrelated = api()
+      .get("/api/services/on-offer")
+      .then((r) => `answered ${r.status}`);
+    const verdict = await Promise.race([
+      unrelated,
+      new Promise((resolve) =>
+        setTimeout(() => resolve("still waiting after 1.5 s"), 1500),
+      ),
+    ]);
+    held.release();
+    await Promise.all([first, ...presses, unrelated]);
+
+    expect(verdict).toMatch(/^answered/);
+  });
+});
