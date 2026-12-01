@@ -7,4 +7,4 @@ This rules out:
 - **"Nassau and western Suffolk"**, or "all of Nassau County and western Suffolk County", in the site's sentences. The counties are named only on their own area pages and in the footer's links to them.
 - **The phrase beside the footer's area links**, a second copy of the same fact a few lines apart.
 
-A page's search title and description keep their own wording, sized for a search result (#171), saying Long Island, never the counties.
+A page's search title and description keep their own wording, sized for a search result (#171): Long Island on the home and service pages, the county on the Nassau and Suffolk area pages.
