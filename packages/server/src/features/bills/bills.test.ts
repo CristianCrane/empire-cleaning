@@ -1919,6 +1919,11 @@ describe("putting Bills right", () => {
     testClock().advance({ days: 1 });
     await makeDueBills();
     expect(testPayments().refunds.map((r) => r.amount)).toEqual([billed]);
+    // done as it's refunded, so no later Bill carries it (#534 critical C12)
+    const [row] = await db.select().from(bills).where(eq(bills.id, credit!.id));
+    expect(row!.creditRefundedAt?.toISOString()).toBe(
+      testClock().now().toISOString(),
+    );
     expect(testEmail().lastTo(BILLING_EMAIL).subject).toBe(
       "We've refunded your credit from bill EC-000002",
     );
