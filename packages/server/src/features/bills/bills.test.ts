@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import type {
   BillPayOutcome,
@@ -19,7 +19,7 @@ import {
   formats,
   paymentNotDone,
 } from "@empire-cleaning/models";
-import { db } from "#db";
+import { apart, db } from "#db";
 import { confirmAssignment, offerAssignment } from "#features/assignments";
 import {
   bills,
@@ -1954,6 +1954,49 @@ describe("putting Bills right", () => {
     testClock().advance({ days: 7 });
     await makeDueBills();
     expect(testPayments().refunds).toHaveLength(1);
+  });
+
+  // #534 critical review C11: refundCredit read the credit, refunded, then
+  // wrote what it read plus what it refunded. An earlier refund of the
+  // credit failing meanwhile puts its amount back on the Bill, and that
+  // write wiped it: the credit read as all refunded with money still owed.
+  // The harness has one connection, so the failure's put-back is made
+  // inside the refund, as markRefundFailed writes it
+  test("a lapsed credit's earlier refund that fails while the rest is refunded is still owed", async () => {
+    const { office, clientId, jobId } = await billedJob();
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    await undoCompletion(jobId);
+    testClock().advance({ days: 7 });
+    await makeDueBills();
+    const [credit] = await billsOf(office, clientId);
+    // a dollar of it refunded earlier
+    await db
+      .update(bills)
+      .set({ creditRefundedCents: 100 })
+      .where(eq(bills.id, credit!.id));
+
+    const refund = testPayments().refund.bind(testPayments());
+    vi.spyOn(testPayments(), "refund").mockImplementationOnce(async (input) => {
+      await apart
+        .update(bills)
+        .set({
+          creditRefundedCents: sql`${bills.creditRefundedCents} - 100`,
+          creditRefundedAt: null,
+        })
+        .where(eq(bills.id, credit!.id));
+      return refund(input);
+    });
+    testClock().advance({ days: 30 });
+    await makeDueBills();
+    vi.restoreAllMocks();
+
+    const [made] = testPayments().refunds;
+    const [row] = await db.select().from(bills).where(eq(bills.id, credit!.id));
+    expect({
+      refunded: row!.creditRefundedCents,
+      done: row!.creditRefundedAt,
+    }).toEqual({ refunded: made!.amount, done: null });
   });
 
   // #241, finding 7: one rule for what a Job owes, billed or not
