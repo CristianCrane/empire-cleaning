@@ -781,6 +781,17 @@ test.describe("the Quote form, as it loads", () => {
       // drawn in the page from the start, its tiles blank
       await expect(page.locator("#quote [aria-busy]")).toBeVisible();
       const before = await height();
+      // from once the page's fonts are in: on a busy machine they land after
+      // the first paint and move text all down the page, which isn't the
+      // form arriving (#593's CI)
+      const settled = await page.evaluate(async () => {
+        await document.fonts.ready;
+        return performance.now();
+      });
+      expect(
+        await page.getByRole("radio", { name: /^Standard Clean/ }).count(),
+        "the Services arrived before the page settled",
+      ).toBe(0);
 
       await expect(
         page.getByRole("radio", { name: /^Standard Clean/ }),
@@ -789,7 +800,7 @@ test.describe("the Quote form, as it loads", () => {
 
       // and the browser saw no layout shift worth the name
       const shift = await page.evaluate(
-        () =>
+        (settled) =>
           new Promise<{ total: number; moved: string[] }>((resolve) => {
             let total = 0;
             const moved: string[] = [];
@@ -798,6 +809,7 @@ test.describe("the Quote form, as it loads", () => {
                 value: number;
                 sources: { node?: Node }[];
               })[]) {
+                if (entry.startTime < settled) continue;
                 total += entry.value;
                 for (const { node } of entry.sources)
                   moved.push(
@@ -809,6 +821,7 @@ test.describe("the Quote form, as it loads", () => {
             }).observe({ type: "layout-shift", buffered: true });
             setTimeout(() => resolve({ total, moved }), 100);
           }),
+        settled,
       );
       expect(shift.total, `moved: ${shift.moved.join(", ")}`).toBeLessThan(
         0.01,
