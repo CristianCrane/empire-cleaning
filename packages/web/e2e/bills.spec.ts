@@ -1106,13 +1106,17 @@ test("Office Staff refund part of a paid Bill, then the rest, and the Client rea
   await expect(titleBadge(page, "Refunded")).toBeVisible();
   await expectNoPageAction(page, "Refund this bill");
 
-  // the Client reads both, where each went, and the bill Refunded
+  // the Client reads both, where they went said once under them, and
+  // the bill Refunded (#534's UX review U10)
   await signedInAs(page, casey.email);
   await page.goto(`/portal/bills/${billId}`);
   await expect(titleBadge(page, "Refunded")).toBeVisible();
   await expect(
-    details(page).getByText(/^Refunded .*, to your Test card ending 4242$/),
+    details(page).getByText(/^Refunded [A-Z][a-z]{2}, /),
   ).toHaveCount(2);
+  await expect(details(page)).toContainText(
+    "Each went back to your Test card ending 4242.",
+  );
 });
 
 // ends on the dialog, for its picture (pr:shots)
@@ -1185,8 +1189,9 @@ test("a refund that fails after it's made asks the Office to give it back anothe
 });
 
 // C3: a Bill's refund names no clean, so undoing a clean's completion after
-// it says what comes off the next Bill no more than the Bill still holds
-test("undoing a clean's completion after its Bill was refunded says nothing more comes off", async ({
+// it warns that all of what its Bills charged still comes off the next Bill
+// (the user's call, C3)
+test("undoing a clean's completion after its Bill was refunded warns all of it still comes off", async ({
   page,
 }) => {
   const { billId, jobId } = await billed();
@@ -1208,6 +1213,6 @@ test("undoing a clean's completion after its Bill was refunded says nothing more
   await page.goto(`/office/jobs/${jobId}`);
   await pageAction(page, "Mark not done");
   await expect(page.getByRole("alertdialog")).toContainText(
-    /and bill EC-000001 was refunded \$[\d.,]+, so nothing comes off the client's next bill\./,
+    "Bill EC-000001 was already refunded, but all of what its bills charged still comes off the client's next bill too.",
   );
 });

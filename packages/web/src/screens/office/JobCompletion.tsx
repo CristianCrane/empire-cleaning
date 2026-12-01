@@ -5,7 +5,7 @@ import {
   ON_THAT_WEEKS_BILL,
   upperFirst,
 } from "@empire-cleaning/models";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import {
   CreditCard,
   Undo2,
@@ -578,55 +578,48 @@ function ConfirmRemove({
   );
 }
 
-// what undoing a weekly-billed Job's completion takes off the next Bill: what
-// its Bills charged for it, but no more than a Bill refunded still holds
-// (C3, #534: the server's heldBack, which also counts its other cleans'
-// corrections, so this is the most it can be)
-const offTheNextBill = (job: OfficeJob) => {
-  const refunded = (job.payment?.bills ?? []).filter(
-    (b) => b.totalCents > 0 && b.billRefundedCents > 0,
-  );
-  if (refunded.length === 0)
-    return "what its bills charged comes off the client's next bill";
-  const off = refunded.reduce(
-    (sum, b) =>
-      sum +
-      Math.max(
-        0,
-        Math.min(b.cents - b.refundedCents, b.totalCents - b.billRefundedCents),
-      ),
-    0,
-  );
-  const back = refunded.reduce((sum, b) => sum + b.billRefundedCents, 0);
-  const named =
-    refunded.length === 1
-      ? `bill ${refunded[0]!.number} was`
-      : `bills ${refunded.map((b) => b.number).join(" and ")} were`;
-  return `${named} refunded ${formatMoney(back)}, so ${
-    off === 0
-      ? "nothing comes off the client's next bill"
-      : `at most ${formatMoney(off)} comes off the client's next bill`
-  }`;
-};
-
 // for a Job marked done by mistake: opened from the Job's header
 export function UndoCompletion({
   job,
   ...state
 }: { job: OfficeJob } & DialogState) {
   const action = useAction("It wasn't undone. Please try again.");
+  // a weekly Bill Jen refunded isn't taken off what comes off the next one
+  // (C3, #534: the user's call), so the dialog says so before she presses
+  const refunded = job.weeklyBill
+    ? (job.payment?.bills ?? []).filter(
+        (b) => b.totalCents > 0 && b.billRefundedCents > 0,
+      )
+    : [];
   return (
     <Dialog title="Mark this job not done?" role="alertdialog" {...state}>
       {({ close }) => (
         <>
           <p>
-            For a job marked done by mistake. It goes back to booked, its price
-            changes are removed, and{" "}
+            It goes back to booked
+            {job.completion?.adjustments.length
+              ? ", its price changes are removed,"
+              : ""}{" "}
+            and{" "}
             {job.weeklyBill
-              ? offTheNextBill(job)
+              ? "what its bills charged comes off the client's next bill"
               : "everything paid except the deposit is refunded"}
             . We email the client, and the cleaner can mark it done again.
           </p>
+          {refunded.length > 0 && (
+            <Notice tone="warning">
+              {refunded.length === 1 ? "Bill " : "Bills "}
+              {refunded.map((b, i) => (
+                <Fragment key={b.number}>
+                  {i > 0 && " and "}
+                  <span className="whitespace-nowrap">{b.number}</span>
+                </Fragment>
+              ))}{" "}
+              {refunded.length === 1 ? "was" : "were"} already refunded, but all
+              of what its bills charged still comes off the client's next bill
+              too.
+            </Notice>
+          )}
           {action.problem && <Notice tone="danger">{action.problem}</Notice>}
           <Actions>
             <Button variant="quiet" onPress={close}>

@@ -1608,15 +1608,19 @@ export const openRefundCents = async (tx: Tx | typeof db, forId: string) =>
  * can be told (#534 P4).
  */
 export const recordRefundsAtProvider = async (gatewayChargeId: string) => {
-  const [charge] = await db
-    .select()
+  const [found] = await db
+    .select({
+      charge: charges,
+      twice: sql<boolean>`${paidTwice(db, charges.id)}`,
+    })
     .from(charges)
     .where(eq(charges.gatewayRef, gatewayChargeId));
-  const told: { charge: Charge; cents: number }[] = [];
-  if (!charge) {
+  const told: { charge: Charge; cents: number; twice: boolean }[] = [];
+  if (!found) {
     monitoring.signal("refunded_at_provider", { ref: gatewayChargeId });
     return told;
   }
+  const { charge } = found;
   for (const refund of await paymentGateway.refundsElsewhere(gatewayChargeId)) {
     const recorded = await db
       .insert(refunds)
@@ -1635,7 +1639,7 @@ export const recordRefundsAtProvider = async (gatewayChargeId: string) => {
         chargeId: charge.id,
         cents: refund.amount,
       });
-      told.push({ charge, cents: refund.amount });
+      told.push({ charge, cents: refund.amount, twice: found.twice });
     }
   }
   return told;
@@ -1762,9 +1766,9 @@ export const openBefore = async (before: Date) => {
 // whether a Charge is a second payment on its Bill, given back as paid
 // twice or being given (#534 F12): no Bill refund takes from it, and what
 // goes back of it isn't the Bill's. The one rule its readers share (F20)
-export const paidTwice = (chargeId: AnyColumn | SQL) =>
+export const paidTwice = (tx: Tx | typeof db, chargeId: AnyColumn | SQL) =>
   exists(
-    db
+    tx
       .select({ one: sql`1` })
       .from(refundAttempts)
       .where(
@@ -1792,7 +1796,7 @@ export const billRefundedOf = async (
             billId: charges.billId,
             cents: sql<number>`coalesce(sum(${refunds.amountCents}), 0)::int`,
             failed: sql<boolean>`${refunds.failedAt} is not null`,
-            twice: sql<boolean>`${paidTwice(charges.id)}`,
+            twice: sql<boolean>`${paidTwice(tx, charges.id)}`,
           })
           .from(refunds)
           .innerJoin(charges, eq(charges.id, refunds.chargeId))

@@ -80,7 +80,6 @@ const lineWords = catalog({
     FLOOR: "The price can't go below $0",
     DEPOSIT: "Deposit paid",
     PAID: "Already paid",
-    REFUNDED: "Already refunded with its bill",
     credit: (number: string) => `Credit from ${number}`,
   },
   es: {
@@ -88,7 +87,6 @@ const lineWords = catalog({
     FLOOR: "El precio no puede bajar de $0",
     DEPOSIT: "Depósito pagado",
     PAID: "Ya pagado",
-    REFUNDED: "Ya devuelto con su factura",
     credit: (number: string) => `Crédito de ${number}`,
   },
 });
@@ -118,7 +116,6 @@ export const lineLabel = (
     fee: () => jobNamed(lang, { clean: line.clean!, fee: line.fee }, onPage),
     deposit: () => about(w.DEPOSIT),
     paid: () => about(w.PAID),
-    refunded: () => about(w.REFUNDED),
     credit: () => w.credit(line.creditFrom!),
   };
   const words = said[kind]!();

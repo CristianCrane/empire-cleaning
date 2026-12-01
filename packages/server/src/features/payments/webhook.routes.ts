@@ -37,12 +37,13 @@ webhookRouter.post(
         break;
       // ours, or one made in the provider's dashboard, which is recorded,
       // and the Client told of one off a Bill's payment, as of the Office's
-      // own (#534 P4)
+      // own (#534 P4); never of a second payment given back, which isn't
+      // the Bill's refund (F19)
       case "charge_refunded":
-        for (const { charge, cents } of await recordRefundsAtProvider(
+        for (const { charge, cents, twice } of await recordRefundsAtProvider(
           event.chargeId,
         )) {
-          if (!charge.billId) continue;
+          if (!charge.billId || twice) continue;
           const billId = charge.billId;
           await notify(`Refund notice for Bill ${billId}`, () =>
             tellBillRefunded(billId, cents, charge.card),
