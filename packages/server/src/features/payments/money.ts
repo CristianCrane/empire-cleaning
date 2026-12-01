@@ -1014,9 +1014,7 @@ export const takeDepositOnce = async (
 };
 
 // a Deposit's charge attempt given back: it no longer holds its Quote, and
-// no sweep reads it again. One whose refund failed since reads given back
-// too, on the Client's Payments and Quote page and the Office's
-// unbooked-payment line, till #534's next step (Q4) gives it its own words
+// no sweep reads it again
 const markGivenBack = async (ref: string) => {
   await apart
     .update(chargeAttempts)
@@ -1025,6 +1023,25 @@ const markGivenBack = async (ref: string) => {
       and(
         eq(chargeAttempts.gatewayRef, ref),
         ne(chargeAttempts.status, "given_back"),
+      ),
+    );
+};
+
+// a Deposit's charge attempt whose give-back was made and failed since,
+// given back or not when its reply came: closed, so it holds its Quote no
+// longer, and read as taken, never refunded (#534 critical review C6, C8).
+// It ended when it's closed, if it hadn't before
+const markKept = async (ref: string) => {
+  await apart
+    .update(chargeAttempts)
+    .set({
+      status: "kept",
+      endedAt: sql`coalesce(${chargeAttempts.endedAt}, ${clock.now().toISOString()}::timestamptz)`,
+    })
+    .where(
+      and(
+        eq(chargeAttempts.gatewayRef, ref),
+        ne(chargeAttempts.status, "kept"),
       ),
     );
 };
@@ -1043,8 +1060,9 @@ const markGivenBack = async (ref: string) => {
  * so holds the Quote (isOpen), till the money's given back; one refused is
  * asked again by the next try, and the Office told the first time (N6).
  * One made and failed since isn't asked again (ADR-0023): failedAfterMade
- * told the Office, and its charge attempt is closed, so the Client can pay
- * the Quote again (#534 critical review C6). Whether it's given back: not yet when its reply isn't
+ * told the Office, and its charge attempt is kept: closed, so the Client
+ * can pay the Quote again (#534 critical review C6), never read as refunded
+ * (C8). Whether it's given back: not yet when its reply isn't
  * known, as when it's refused.
  */
 export const giveBackDeposit = async (
@@ -1068,10 +1086,10 @@ export const giveBackDeposit = async (
       ),
     )
     .orderBy(desc(refundAttempts.askedAt));
-  // made and failed since: never asked again (ADR-0023), and closed as
-  // failedAfterMade closes it, should that have stopped between its writes
+  // made and failed since: never asked again (ADR-0023), and kept as
+  // failedAfterMade keeps it, should that have stopped between its writes
   if (earlier.some((a) => a.reason === FAILED_AFTER_MADE)) {
-    await markGivenBack(ref);
+    await markKept(ref);
     return false;
   }
   const open = earlier.find((a) => a.status !== "refused");
@@ -1279,9 +1297,7 @@ const tellFailedAfterMade = (refund: typeof refunds.$inferSelect) =>
 // outside the caller's transaction, as what the provider said is.
 // A Deposit's give-back has no Refund: its attempt keeps the failure, and
 // the Office is told which Quote's it was (#534 critical review C3). Its
-// charge attempt reads given back, whether or not its reply came (C6), so
-// it no longer holds the Quote: what the Client and the Office read of one
-// failed since is #534's next step (Q4)
+// charge attempt is kept, whether or not its reply came (C6, C8)
 const failedAfterMade = async (attempt: RefundAttempt, refundId: string) => {
   if (attempt.kind === "deposit") {
     const [changed] = await apart
@@ -1306,7 +1322,7 @@ const failedAfterMade = async (attempt: RefundAttempt, refundId: string) => {
         FAILED_AFTER_MADE,
       );
     }
-    await markGivenBack(attempt.chargeRef);
+    await markKept(attempt.chargeRef);
     return;
   }
   // its failed Refund first: an attempt made with no Refund yet would read

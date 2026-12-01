@@ -1060,6 +1060,54 @@ describe("paying the Deposit with a card entered just now", () => {
     expect(testMonitoring().signalled("refund_failed")).toHaveLength(told);
   });
 
+  // critical review C8 (refunds batch 4, recheck 1): a Deposit whose
+  // refund failed after it was made is still with the business, but its
+  // charge attempt is marked given back (as C3's order always left it, and
+  // C6's fix now leaves the lost-reply order too), and every page that
+  // reads "given back" as "refunded" tells the Client and the Office the
+  // money came back: the Quote page's "refunded", a refund line in their
+  // payment history, the Office's "Deposit refunded"
+  test.each([
+    ["its reply lost", true],
+    ["its reply received", false],
+  ])(
+    "a Deposit whose refund failed, %s, isn't shown as refunded",
+    async (_, lost) => {
+      // 8 hours on Monday
+      await cleaners(2, 4);
+      const office = await signInAsOffice();
+      const quote = await sentQuote(office);
+      const client = await signIn(casey.email);
+      testPayments().requireApproval("approved");
+      const waiting = await payNow(client, quote).expect(200);
+      await bookedJob({ startsAt: "2026-01-12T19:00:00Z", labourHours: 7 });
+      await testPayments().paymentOutcome(refOf(waiting.body));
+      if (lost) testPayments().loseNextReply();
+      await finalize(client, quote).expect(409);
+      const [refund] = testPayments().refunds;
+      await webhook(testPayments().failRefund(refund!.refundId)).expect(200);
+      testClock().advance({ minutes: 15 });
+      await settleOpenPayments();
+
+      const page = (
+        await client.get(`/api/quotes/mine/${quote.id}`).expect(200)
+      ).body as QuoteView;
+      const history = (await client.get("/api/payments/mine").expect(200))
+        .body as { kind: string; amountCents: number }[];
+      expect({
+        page: (page.paying as { status?: string } | null)?.status ?? null,
+        history: history.map((h) => h.kind),
+        office: (await quoteOf(office, quote.id)).unbookedPayments.map(
+          (u) => u.amountCents,
+        ),
+      }).toEqual({
+        page: expect.not.stringMatching(/^refunded$/),
+        history: expect.not.arrayContaining(["refund"]),
+        office: [],
+      });
+    },
+  );
+
   test("refunds the Deposit if the Quote expired while the bank was asking", async () => {
     await cleaners();
     const office = await signInAsOffice();

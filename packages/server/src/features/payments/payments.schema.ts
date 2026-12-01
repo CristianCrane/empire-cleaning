@@ -147,8 +147,11 @@ export const refunds = pgTable(
 // comes, which it may never; processing while the provider has it on its
 // way; approving while the Client's bank asks them to approve a Deposit,
 // until it's booked, called off or refused (#534); taken; failed, as when
-// declined, called off or never made; or given back, as a Deposit nothing
-// was booked for
+// declined, called off or never made; given back, as a Deposit nothing
+// was booked for; or kept, a Deposit whose give-back the provider made and
+// failed since, so the money's still with the business and the Office was
+// told (#534 critical review C8): closed, as given back is, but never read
+// as refunded
 export const chargeAttemptStatus = pgEnum("charge_attempt_status", [
   "pending",
   "processing",
@@ -156,6 +159,7 @@ export const chargeAttemptStatus = pgEnum("charge_attempt_status", [
   "taken",
   "failed",
   "given_back",
+  "kept",
 ]);
 
 // Every payment asked of the provider for a Job, a Bill or a Quote's
