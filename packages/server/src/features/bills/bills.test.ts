@@ -50,6 +50,7 @@ import {
   signIn,
   testClock,
   testEmail,
+  testMonitoring,
   testPayments,
 } from "../../../tests/harness.ts";
 import { FAKE_SIGNATURE } from "../../../tests/fakes/payment-gateway.ts";
@@ -2716,5 +2717,211 @@ describe("a weekly Client's retry and next Bill", () => {
     const [bill] = await billsOf(office, found.id);
     expect(bill).toMatchObject({ weekStart: "2026-01-12" });
     expect((await billOf(office, bill!.id)).lines[0]!.jobId).toBe(job.id);
+  });
+});
+
+// Red proofs of #534's claims on main, never merged: each fails on main for
+// the reason its claim gives, or passes where the claim doesn't hold
+describe("#534 proofs", () => {
+  // the next transaction whose work returns what `ended` picks is rolled
+  // back after it, as one that fails at its commit would be
+  const rollBackOnce = (ended: (result: unknown) => boolean) => {
+    const real = db.transaction.bind(db);
+    const spy = vi.spyOn(db, "transaction").mockImplementation(((
+      work: (tx: unknown) => Promise<unknown>,
+      config?: unknown,
+    ) =>
+      real(async (tx) => {
+        const result = await work(tx);
+        if (ended(result)) {
+          spy.mockRestore();
+          throw new Error("rolled back");
+        }
+        return result;
+      }, config as never)) as never);
+    return spy;
+  };
+  const switchOff = async (office: Agent, clientId: string) =>
+    setBilling(office, clientId, { weekly: false }).expect(200);
+  const billCharge = () =>
+    testPayments().charges.find((c) => c.description.endsWith("EC-000001"))!;
+  // refuses only refunds from `chargeId`, as a provider does for a
+  // charge it won't refund
+  const refuseRefundsOf = (chargeId: () => string) => {
+    const gateway = testPayments();
+    const real = gateway.refund.bind(gateway);
+    vi.spyOn(gateway, "refund").mockImplementation(async (input) =>
+      input.chargeId === chargeId()
+        ? { ok: false, reason: "refund_failed" }
+        : real(input),
+    );
+  };
+
+  // N7: "never from its Deposit (#241)"
+  test("N7: a Bill's refund that's refused isn't taken from the Job's Deposit instead", async () => {
+    const { office, clientId, jobId } = await billedJob();
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    await switchOff(office, clientId);
+    const deposit = testPayments().charges[0]!;
+    refuseRefundsOf(() => billCharge().chargeId);
+
+    await undoCompletion(jobId);
+
+    expect(
+      testPayments().refunds.filter((r) => r.chargeId === deposit.chargeId),
+    ).toEqual([]);
+  });
+
+  // N6, for a Job: told once, as a Deposit's give-back is
+  test("N6: a Job's refund that's refused alerts the Office once, however often it's settled", async () => {
+    const { office, clientId, jobId } = await billedJob();
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    await switchOff(office, clientId);
+    testPayments().failRefunds();
+
+    await undoCompletion(jobId);
+    const told = testMonitoring().signalled("refund_failed").length;
+    expect(told).toBeGreaterThan(0);
+    for (let i = 0; i < 3; i++) {
+      testClock().advance({ minutes: 10 });
+      await settleJob(jobId);
+    }
+
+    expect(testMonitoring().signalled("refund_failed")).toHaveLength(told);
+  });
+
+  // F12: the credit email promised a refund
+  test("F12: a lapsed credit, its Bills paid another way, is refunded or the Office is told", async () => {
+    const { office, clientId, jobId } = await billedJob({ payment: "on_page" });
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    const [first] = await billsOf(office, clientId);
+    await office
+      .post(`/api/bills/${first!.id}/outside-payment`)
+      .send({ note: "Cheque 1042" })
+      .expect(200);
+    await undoCompletion(jobId);
+    testClock().advance({ days: 7 });
+    await makeDueBills();
+    expect((await billsOf(office, clientId))[0]!.totalCents).toBeLessThan(0);
+
+    testClock().advance({ days: 31 });
+    await makeDueBills();
+
+    expect(
+      testPayments().refunds.length +
+        testMonitoring().signalled("refund_failed").length,
+    ).toBeGreaterThan(0);
+  });
+
+  // "a weekly Bill charges the full price while an earlier attempt is
+  // unknown": the Job's own Balance, whose reply was lost, waits
+  test("weekly full price: a Job whose Balance reply was lost is charged its price once in all", async () => {
+    const office = await signInAsOffice();
+    const me = (await office.get("/api/me").expect(200))
+      .body as SignedInAccount;
+    const cleaner = await staffMember("Cory Cleaner");
+    const job = await acceptedJob({
+      startsAt: WEDNESDAY_9AM,
+      byAccountId: me.id,
+    });
+    const client = (await findClientByEmail(casey.email))!;
+    await addPremises(client.id);
+    await setBilling(office, client.id, { weekly: false }).expect(200);
+    const offered = await offerAssignment(job.id, cleaner.id, me.id);
+    await confirmAssignment(cleaner.id, offered.assignments[0]!.id);
+    testClock().set(WEDNESDAY_NOON);
+    testPayments().loseNextReply();
+    await completeJob(cleaner.id, job.id, {
+      condition: "moderate",
+      reports: [],
+    });
+    await setBilling(office, client.id).expect(200);
+    const [row] = await db.select().from(jobs).where(eq(jobs.id, job.id));
+    const { totalCents } = await paymentOf(row!);
+
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    testClock().advance({ minutes: 20 });
+    await settleOpenPayments();
+    testClock().advance({ days: 7 });
+    await makeDueBills();
+
+    const charged = testPayments().charges.reduce((s, c) => s + c.amount, 0);
+    const refunded = testPayments().refunds.reduce((s, r) => s + r.amount, 0);
+    expect(charged - refunded).toBe(totalCents);
+  });
+
+  // settleBill's transaction fails after a card payment on the Bill's page
+  // has ended: its end is written apart, so the next run sees nothing new
+  test("settleBill email gap: a page payment found failed is emailed even when settling it fails once", async () => {
+    const { office, clientId } = await billedJob({ payment: "on_page" });
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    const [{ id }] = (await billsOf(office, clientId)) as [BillSummary];
+    const client = await signIn(casey.email);
+    testPayments().goDown();
+    await client
+      .post(`/api/bills/mine/${id}/payment`)
+      .send({ token: testPayments().paymentToken() })
+      .expect(200);
+    testPayments().goDown(false);
+
+    rollBackOnce((r) => typeof r === "object" && r !== null && "endedNow" in r);
+    testClock().advance({ minutes: 20 });
+    await settleOpenPayments().catch(() => undefined);
+    testClock().advance({ minutes: 10 });
+    await settleOpenPayments();
+
+    expect(testEmail().lastTo(BILLING_EMAIL).subject).toBe(
+      "Your payment for bill EC-000001 didn't go through",
+    );
+  });
+
+  // the ~25-minute gap, after a Charge taken whose recording rolled back:
+  // nothing moves money meanwhile, and it's found paid once
+  test("25-minute gap: a Bill whose Charge was taken but not recorded moves no money until found", async () => {
+    const { office, clientId } = await billedJob();
+    rollBackOnce(
+      (r) => typeof r === "object" && r !== null && "becameUnpaid" in r,
+    );
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills().catch(() => undefined);
+    const [{ id, totalCents }] = (await billsOf(office, clientId)) as [
+      BillSummary,
+    ];
+    expect(testPayments().charges.at(-1)!.amount).toBe(totalCents);
+    const client = await signIn(casey.email);
+
+    expect(
+      (await client.get(`/api/bills/mine/${id}`).expect(200)).body,
+    ).toMatchObject({ status: "due", payable: false, paying: null });
+    await client
+      .post(`/api/bills/mine/${id}/payment`)
+      .send({ token: testPayments().paymentToken() })
+      .expect(409);
+    testPayments().goDown();
+    await office
+      .post(`/api/bills/${id}/outside-payment`)
+      .send({ note: "Cheque 1042" })
+      .expect(409);
+    await office
+      .post(`/api/bills/${id}/void`)
+      .send({ reason: "x" })
+      .expect(409);
+    testPayments().goDown(false);
+
+    testClock().advance({ minutes: 20 });
+    await settleOpenPayments();
+    expect(await billOf(office, id)).toMatchObject({
+      status: "paid",
+      paidVia: "charge",
+    });
+    expect(
+      testPayments().charges.filter((c) => c.amount === totalCents),
+    ).toHaveLength(1);
+    expect(testPayments().refunds).toEqual([]);
   });
 });
