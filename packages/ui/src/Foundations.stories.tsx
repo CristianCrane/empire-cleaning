@@ -54,8 +54,8 @@ function Swatches() {
 function Type() {
   return (
     <div className="flex flex-col gap-4">
-      <Heading level={1}>Clean spaces</Heading>
-      <Heading level={2}>Stronger impact</Heading>
+      <Heading level={1}>Page title</Heading>
+      <Heading level={2}>Band title</Heading>
       <Heading level={3}>Section heading</Heading>
       <Heading level={4}>Small heading</Heading>
       <p>
