@@ -133,11 +133,7 @@ function EditStaff({
     <Dialog
       title={`Edit ${member.name}`}
       isOpen={isOpen}
-      onOpenChange={(open) => {
-        // opened afresh, it starts from what's saved
-        if (!open) setRoles(member.roles);
-        onOpenChange(open);
-      }}
+      onOpenChange={onOpenChange}
     >
       {({ close }) => (
         <Form

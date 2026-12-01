@@ -108,15 +108,7 @@ export function CorrectCondition({
   const [condition, setCondition] = useState<Condition>(reported);
   const action = useAction("The condition wasn't saved. Please try again.");
   return (
-    <Dialog
-      title="Correct the condition"
-      {...state}
-      onOpenChange={(isOpen) => {
-        // each time it opens, it starts from what's recorded
-        if (isOpen) setCondition(reported);
-        state.onOpenChange(isOpen);
-      }}
-    >
+    <Dialog title="Correct the condition" {...state}>
       {({ close }) => (
         <Form
           onSubmit={(e) => {

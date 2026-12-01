@@ -65,10 +65,7 @@ export function AnswerRequest({
       title={turningDown ? "Turn down this request?" : "Move this job?"}
       role={turningDown ? "alertdialog" : "dialog"}
       isOpen={isOpen}
-      onOpenChange={(open) => {
-        if (!open) setTurningDown(false);
-        onOpenChange(open);
-      }}
+      onOpenChange={onOpenChange}
     >
       {({ close }) =>
         turningDown ? (
