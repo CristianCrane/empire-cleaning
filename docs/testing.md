@@ -18,6 +18,8 @@ How each package's tests run is in its README.
 
 **After an edit on Office > Draft quote, wait for `saved(page)` before opening or measuring anything built from it**, such as its open times. A save reloads what's keyed on it (`saves`), which redraws it, so a `boundingBox()` or element handle read during that redraw can belong to a node that's already gone. Web-first assertions retry; `boundingBox()` reads only once. A test that didn't wait failed 2 of 20 under load (#373, PR #376).
 
+**A one-off read of the layout straight after `page.setViewportSize` waits two animation frames first.** The resize returns before the page's ResizeObservers have run, so a height set from one (ActionFooter's room, PageHeader's) can still be the old width's: on CI, Office > Draft quote's last control read as under the bar at 320px (run 46735336421, `problemsAtEveryWidth` in `packages/web/e2e/layout.spec.ts`). Web-first assertions retry and don't need it.
+
 **A test moves time with `setClock` (the API's clock and every browser's), never the browser's clock alone.** `page.clock.pauseAt` stops the page's timers and animation frames too, so a test pauses only around the load it times: a phone's ☰ menu never finished closing (#454).
 
 **Switch area with `switchArea(page, area)` from the harness, never by pressing "Switch to …" and waiting on the URL.** Show the person's account first (`openAccount`); `switchArea` presses Switch to and waits until the new area is on screen. The URL changes at once but the old area stays until the new one is ready, so a test going on at the URL can press something in the old area, which the new one throws away. It passed alone and timed out in every full local run (#310).
