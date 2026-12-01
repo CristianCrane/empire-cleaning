@@ -2999,8 +2999,8 @@ describe("a refunded Bill and what's around it", () => {
   );
 
   // what Bills took is given back from their Charges, never from the
-  // Deposit (#241), even when the Bill's Charge can't be refunded: its part
-  // stays owed for the next settling (critical review C20)
+  // Deposit (#241), even when the Bill's Charge turns the refund down: its
+  // part stays owed for the next settling (critical review C20)
   test("billed per clean, when the Bill's Charge turns a refund down, Mark not done keeps the Deposit", async () => {
     const { office, clientId, jobId, bill } = await paidBill();
     await setBilling(office, clientId, { weekly: false }).expect(200);
