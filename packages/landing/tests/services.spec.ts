@@ -194,7 +194,7 @@ test("a service page's only JavaScript is the theme toggle, the Quote form and t
   ).toEqual(["QuoteForm", "ThemeToggleIn"]);
 });
 
-test("the home page's service cards lead to their pages, all but Custom cleaning", async ({
+test("the home page's service cards lead to their pages, and one with no page to the quote form", async ({
   page,
 }) => {
   await page.goto("/");
@@ -203,21 +203,22 @@ test("the home page's service cards lead to their pages, all but Custom cleaning
   for (const { key } of services) {
     const service = servicePages.find((p) => p.card === key);
     const link = cards.getByRole("link", { name: serviceWords.en[key].name });
-    if (service) {
-      await expect(link).toHaveAttribute("href", pathOfService(service));
-    } else {
-      await expect(link).toHaveCount(0);
-    }
+    await expect(link).toHaveAttribute(
+      "href",
+      service ? pathOfService(service) : "#quote",
+    );
   }
   // the whole card leads there, not only its name: a press on its words
   // lands on the link stretched over it
-  const text = cards.getByText(/^Dust, debris/);
-  await text.scrollIntoViewIfNeeded();
-  const words = await text.boundingBox();
-  await page.mouse.click(
-    words!.x + words!.width / 2,
-    words!.y + words!.height / 2,
-  );
+  const pressWords = async (text: RegExp) => {
+    const words = cards.getByText(text);
+    await words.scrollIntoViewIfNeeded();
+    const box = await words.boundingBox();
+    await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  };
+  await pressWords(/^Something else in mind/);
+  await expect(page).toHaveURL(/\/#quote$/);
+  await pressWords(/^Dust, debris/);
   await expect(page).toHaveURL(/\/services\/post-construction-cleaning\/$/);
 });
 
