@@ -8,6 +8,7 @@ import {
   lte,
   ne,
   notExists,
+  notInArray,
   or,
   sql,
 } from "drizzle-orm";
@@ -1014,7 +1015,8 @@ export const takeDepositOnce = async (
 };
 
 // a Deposit's charge attempt given back: it no longer holds its Quote, and
-// no sweep reads it again
+// no sweep reads it again. One kept stays kept, as its refund failed, even
+// when that's heard before the reply that made it is read
 const markGivenBack = async (ref: string) => {
   await apart
     .update(chargeAttempts)
@@ -1022,7 +1024,7 @@ const markGivenBack = async (ref: string) => {
     .where(
       and(
         eq(chargeAttempts.gatewayRef, ref),
-        ne(chargeAttempts.status, "given_back"),
+        notInArray(chargeAttempts.status, ["given_back", "kept"]),
       ),
     );
 };
