@@ -27,9 +27,9 @@ describe("the email layout", () => {
     expect(html).toMatch(
       /<img alt="Empire Cleaning &amp; Pro Services Inc"[^>]* src="https:\/\/landing.example\/email-logo.png"/,
     );
-    expect(html).toContain(business.phone.display);
+    expect(html).toContain("(646) 320-9076");
     expect(text).toBe(
-      `Hello\n\n-- \nEmpire Cleaning & Pro Services Inc · ${business.area.en} · ${business.phone.display} · empirecleaningandpro.com`,
+      `Hello\n\n-- \nEmpire Cleaning & Pro Services Inc · ${business.area.en} · (646) 320-9076 · empirecleaningandpro.com`,
     );
   });
 
@@ -43,7 +43,7 @@ describe("the email layout", () => {
     expect(html).toContain(">Hola, Ana:</p>");
     expect(html).toContain(business.area.es);
     expect(text).toBe(
-      `Hola, Ana:\n\nHola\n\n-- \nEmpire Cleaning & Pro Services Inc · ${business.area.es} · ${business.phone.display} · empirecleaningandpro.com`,
+      `Hola, Ana:\n\nHola\n\n-- \nEmpire Cleaning & Pro Services Inc · ${business.area.es} · (646) 320-9076 · empirecleaningandpro.com`,
     );
   });
 

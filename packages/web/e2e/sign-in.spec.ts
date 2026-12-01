@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
 import {
-  business,
   LANGUAGES,
   LEGAL_KEYS,
   legalPages,
@@ -232,7 +231,8 @@ test.describe("signing up and in with an emailed link", () => {
         status: 429,
         headers: { "retry-after": "720" },
         json: {
-          message: `Too many tries. Please try again in 12 minutes, or call us on ${business.phone.display}.`,
+          message:
+            "Too many tries. Please try again in 12 minutes, or call us on (646) 320-9076.",
         },
       }),
     );
@@ -242,7 +242,7 @@ test.describe("signing up and in with an emailed link", () => {
 
     await expect(
       page.getByText(
-        `Too many tries. Please try again in 12 minutes, or call us on ${business.phone.display}.`,
+        "Too many tries. Please try again in 12 minutes, or call us on (646) 320-9076.",
       ),
     ).toBeVisible();
     await expect(

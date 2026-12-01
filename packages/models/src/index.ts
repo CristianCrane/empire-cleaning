@@ -2428,10 +2428,7 @@ export const business = {
   // the url as printed, e.g. in an email's footer
   site: "empirecleaningandpro.com",
   phone: {
-    // on one line wherever it's printed: a no-break space, and a word
-    // joiner after the hyphen, where a browser would break it (docs/ux.md,
-    // a number stays with its word)
-    display: "(646) 320-⁠9076",
+    display: "(646) 320-9076",
     href: "tel:+16463209076",
     e164: "+1-646-320-9076",
   },
@@ -2440,12 +2437,12 @@ export const business = {
     href: "mailto:empirecleaningproservices@gmail.com",
   },
   // the area served, in one phrase in each language: the home page's
-  // heading, Why Empire, the footer and every email's (the landing site
+  // heading, the footer and every email's (the landing site
   // lists its areas in full), "Long Island" kept on one line. The Spanish
   // is a draft the owner checks (#206)
   area: {
-    en: "Queens, Brooklyn, Manhattan and Long Island",
-    es: "Queens, Brooklyn, Manhattan y Long Island",
+    en: "Queens, Brooklyn, Manhattan and Long\u00a0Island",
+    es: "Queens, Brooklyn, Manhattan y Long\u00a0Island",
   },
 } as const;
 

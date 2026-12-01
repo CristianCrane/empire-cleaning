@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import { business } from "@empire-cleaning/models";
 import { SEEDED } from "#features/services";
 import { tooManyTries } from "#services/rate-limit";
 import { api, signIn, testEmail } from "../../../tests/harness.ts";
@@ -175,7 +174,7 @@ describe("asking in Spanish", () => {
 
   test("says how long to wait in Spanish", () => {
     expect(tooManyTries("es", 60)).toBe(
-      `Demasiados intentos. Vuelva a intentarlo en 1 minuto, o llámenos al ${business.phone.display}.`,
+      "Demasiados intentos. Vuelva a intentarlo en 1 minuto, o llámenos al (646) 320-9076.",
     );
     expect(tooManyTries("es", 3 * 3600)).toContain("en 3 horas,");
     expect(tooManyTries("en", 120)).toContain("in 2 minutes,");
