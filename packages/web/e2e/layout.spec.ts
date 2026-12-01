@@ -238,6 +238,18 @@ const problemsAtEveryWidth = async (page: Page, what: string) => {
   const problems: string[] = [];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
+    // checked as the next frame is drawn, once what the page sizes from the
+    // screen's width has caught up: the room ActionFooter leaves below the
+    // page is set by a ResizeObserver, which the browser runs before it
+    // paints, but after a check sent straight after the resize. On CI the
+    // Draft checked at 320px with 1440px's 0px room, so its last control sat
+    // under the bar (#593's CI, run 46735336421)
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
     for (const problem of await problemsAt(page)) {
       problems.push(`${what} at ${width}px: ${problem}`);
     }

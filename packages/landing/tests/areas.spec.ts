@@ -88,7 +88,10 @@ for (const area of areas) {
       expect(service).toMatchObject({
         "@type": "Service",
         provider: { "@id": place["@id"] },
-        areaServed: { name: area.name, sameAs: area.wiki },
+        areaServed: area.served.map(({ name, wiki }) => ({
+          name,
+          sameAs: wiki,
+        })),
       });
     });
 
@@ -147,7 +150,7 @@ test("the home page links to every area, in Why Empire and the footer", async ({
 
   for (const area of areas) {
     await expect(
-      page.locator("#why-empire").getByRole("link", { name: area.short }),
+      page.locator("#why-empire").getByRole("link", { name: area.name }),
     ).toHaveAttribute("href", pathOfArea(area));
     await expect(
       page

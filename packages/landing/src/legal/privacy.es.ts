@@ -11,7 +11,7 @@ export const privacy: LegalWords = {
     {
       title: "Quiénes somos",
       text: [
-        `${business.name} limpia casas y negocios en Queens, Brooklyn, Manhattan, Nassau y parte de Suffolk, Nueva York. Esta política cubre nuestro sitio web y la aplicación donde los clientes inician sesión.`,
+        `${business.name} limpia casas y negocios en ${business.area.es}, Nueva York. Esta política cubre nuestro sitio web y la aplicación donde los clientes inician sesión.`,
         `Si tiene preguntas sobre ella, llámenos al ${phone.display} o escríbanos a ${email.address}.`,
       ],
     },

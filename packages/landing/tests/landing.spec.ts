@@ -761,18 +761,19 @@ test.describe("on a device set to dark mode", () => {
 });
 
 test.describe("the Quote form, as it loads", () => {
-  // the Services slow to arrive, as on a poor connection
-  test.beforeEach(async ({ page }) => {
-    await page.route("**/api/services/on-offer", async (route) => {
-      await new Promise((r) => setTimeout(r, 1500));
-      await route.continue();
-    });
-  });
-
   test(
     "holds its room, so nothing moves when it arrives",
     { tag: "@desktop" },
     async ({ page }) => {
+      // the Services held back, as on a poor connection, until the page has
+      // settled: its fonts swap in after the first paint, which moves text
+      // down the page on a slow device and isn't the form arriving
+      let release = () => {};
+      const released = new Promise<void>((r) => (release = r));
+      await page.route("**/api/services/on-offer", async (route) => {
+        await released;
+        await route.continue();
+      });
       await page.goto("/#quote");
       const height = () =>
         page
@@ -780,7 +781,10 @@ test.describe("the Quote form, as it loads", () => {
           .evaluate((el) => el.getBoundingClientRect().height);
       // drawn in the page from the start, its tiles blank
       await expect(page.locator("#quote [aria-busy]")).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
       const before = await height();
+      const from = await page.evaluate(() => performance.now());
+      release();
 
       await expect(
         page.getByRole("radio", { name: /^Standard Clean/ }),
@@ -789,7 +793,7 @@ test.describe("the Quote form, as it loads", () => {
 
       // and the browser saw no layout shift worth the name
       const shift = await page.evaluate(
-        () =>
+        (from) =>
           new Promise<{ total: number; moved: string[] }>((resolve) => {
             let total = 0;
             const moved: string[] = [];
@@ -798,6 +802,7 @@ test.describe("the Quote form, as it loads", () => {
                 value: number;
                 sources: { node?: Node }[];
               })[]) {
+                if (entry.startTime < from) continue;
                 total += entry.value;
                 for (const { node } of entry.sources)
                   moved.push(
@@ -809,6 +814,7 @@ test.describe("the Quote form, as it loads", () => {
             }).observe({ type: "layout-shift", buffered: true });
             setTimeout(() => resolve({ total, moved }), 100);
           }),
+        from,
       );
       expect(shift.total, `moved: ${shift.moved.join(", ")}`).toBeLessThan(
         0.01,
@@ -1266,21 +1272,24 @@ test.describe("search engines", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       headingOf("en"),
     );
-    for (const place of [
-      "Brooklyn",
-      "Manhattan",
-      "Nassau",
-      "western Suffolk",
-    ]) {
-      await expect(page.locator("#why-empire")).toContainText(place);
-    }
-    await expect(page.locator('#why-empire [lang="es"]')).toHaveText(
-      "Se habla español.",
+    // where we clean, in the heading's one phrase, each place a link to its
+    // page (areas.spec.ts), and said in the footer only as those links
+    // (#592's U6)
+    await expect(page.locator("#why-empire li p").first()).toHaveText(
+      `${business.area.en}.`,
     );
+    await expect(page.locator("footer")).not.toContainText(business.area.en);
+    // the Spanish said once, in the footer, not in the area's card (U3)
     await expect(page.locator('footer [lang="es"]')).toHaveText(
       "Se habla español",
     );
     await expect(page.locator("footer")).toContainText(businessWords.en.hours);
+
+    // the Spanish card builds the same phrase from the areas' Spanish names
+    await page.goto("/es/");
+    await expect(page.locator("#why-empire li p").first()).toHaveText(
+      `${business.area.es}.`,
+    );
   });
 
   test("get icons for the tab, the home screen and the results", async ({

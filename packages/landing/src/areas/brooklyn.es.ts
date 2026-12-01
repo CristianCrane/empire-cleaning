@@ -6,7 +6,6 @@ import type { AreaWords } from "./index.ts";
 export const brooklyn: AreaWords = {
   slug: "brooklyn",
   name: "Brooklyn",
-  short: "Brooklyn",
   title: "Limpieza de casas en Brooklyn, NY",
   description:
     "Limpieza de apartamentos, brownstones, mudanzas y después de obras en Brooklyn, de Greenpoint a Bay Ridge. Pida una cotización hoy.",

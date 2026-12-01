@@ -39,7 +39,8 @@ const t = words[lang].footer;
      level, as the areas in a row across the top left a gap under them, and
      centred, their widths looked ragged (#223) -->
   <div class="mx-auto flex w-full max-w-5xl flex-col items-center gap-8 px-4 text-center sm:grid sm:grid-cols-3 sm:gap-4">
-    <!-- every area's page, from every page (#176) -->
+    <!-- every area's page, from every page (#176): where we clean, said
+       once here, as these links (#592's U6) -->
     <nav aria-label={t.areas} class="sm:justify-self-start">
       <ul class="flex flex-wrap justify-center gap-x-6 gap-y-2 sm:flex-col sm:items-start">
         {areas.map((area) => (
@@ -56,10 +57,9 @@ const t = words[lang].footer;
     </nav>
     <Logo className="w-36 sm:justify-self-center" />
     <div class="flex flex-col items-center gap-1 text-fg-muted sm:items-end sm:text-right">
-      <a href={business.phone.href} class="font-semibold text-fg">
+      <a href={business.phone.href} class="font-semibold text-primary">
         {business.phone.display}
       </a>
-      <span>{business.area[lang]}</span>
       <span>{businessWords[lang].hours}</span>
       {/* said in Spanish on an English page */}
       {t.spanish && <span lang="es">{t.spanish}</span>}

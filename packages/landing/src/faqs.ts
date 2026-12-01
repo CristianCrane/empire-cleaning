@@ -1,4 +1,5 @@
 import {
+  business,
   CANCELLATION_CUTOFF_HOURS as CUTOFF,
   catalog,
   LATE_RESCHEDULE_HOURS as LATE,
@@ -63,8 +64,7 @@ export const faqs = catalog<Faq[]>({
     },
     {
       question: "Where do you clean?",
-      answer:
-        "Queens, Brooklyn, Manhattan, all of Nassau County and western Suffolk County, in homes and business premises alike.",
+      answer: `${business.area.en}, in homes and business premises alike.`,
     },
     speakSpanish,
   ],

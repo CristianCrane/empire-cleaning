@@ -1,4 +1,5 @@
 import {
+  business,
   CANCELLATION_CUTOFF_HOURS as CUTOFF,
   LATE_RESCHEDULE_HOURS as LATE,
 } from "@empire-cleaning/models";
@@ -51,8 +52,7 @@ export const faqs: Faq[] = [
   },
   {
     question: "¿Dónde limpian?",
-    answer:
-      "En Queens, Brooklyn, Manhattan, todo el condado de Nassau y el oeste del condado de Suffolk, tanto en casas como en negocios.",
+    answer: `En ${business.area.es}, tanto en casas como en negocios.`,
   },
   hablamosEspanol,
 ];

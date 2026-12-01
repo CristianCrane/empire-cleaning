@@ -11,8 +11,9 @@ const lang = languageOf(Astro.currentLocale);
 const t = words[lang].why;
 const icons = [ShieldCheck, Gem, Users];
 
-// the areas, in a sentence: "Queens, Brooklyn, Manhattan, Nassau and
-// western Suffolk", each a link to its page (#176)
+// where we clean, as the hero's phrase says it (`business.area`), each
+// place a link to its page (#176): "Queens, Brooklyn, Manhattan and Long
+// Island"
 const areaList = formats[lang]
   .listParts(areas.map((_, i) => String(i)))
   .map(({ type, value }): { text: string } | { area: Catalog<Area> } =>
@@ -38,17 +39,15 @@ const areaList = formats[lang]
             "area" in part ? (
               <a
                 href={pathOf({ kind: "area", area: part.area.en.key }, lang)}
-                class="font-semibold text-primary"
+                class="font-semibold whitespace-nowrap text-primary"
               >
-                {part.area[lang].short}
+                {part.area[lang].name}
               </a>
             ) : (
               part.text
             ),
           )}
           {"."}
-          {/* the crew speaks Spanish, said in Spanish on an English page */}
-          {t.spanish && <span lang="es"> {t.spanish}</span>}
         </p>
       </div>
     </li>

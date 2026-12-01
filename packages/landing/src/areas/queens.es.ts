@@ -6,7 +6,6 @@ import type { AreaWords } from "./index.ts";
 export const queens: AreaWords = {
   slug: "queens",
   name: "Queens",
-  short: "Queens",
   title: "Limpieza de casas en Queens, NY",
   description:
     "Limpieza de casas, apartamentos, mudanzas y después de obras en todo Queens, de Astoria a Bayside. Pida una cotización en minutos.",

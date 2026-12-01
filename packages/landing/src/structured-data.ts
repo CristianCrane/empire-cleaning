@@ -20,13 +20,15 @@ import { words } from "./words.ts";
 // its own site, and may count them as spam.
 const businessId = `${business.url}#business`;
 
-// a place, by its English name, which says which place it is
-const place = ({ name, wiki }: Area) => ({
-  "@type": "AdministrativeArea",
-  name,
-  sameAs: wiki,
-});
-const everyArea = areas.map((area) => place(area.en));
+// the places an area is, each by its English name and the page that says
+// which place it is
+const places = ({ served }: Area) =>
+  served.map(({ name, wiki }) => ({
+    "@type": "AdministrativeArea",
+    name,
+    sameAs: wiki,
+  }));
+const everyArea = areas.flatMap((area) => places(area.en));
 
 // every page carries the business in full, so whichever page a search engine
 // reads first, it has it; then whatever is particular to that page
@@ -116,7 +118,7 @@ export const areaData = (area: Catalog<Area>, lang: Language) => {
       serviceType: words[lang].houseCleaning,
       url,
       provider: { "@id": businessId },
-      areaServed: place(area.en),
+      areaServed: places(area.en),
     },
   ];
 };

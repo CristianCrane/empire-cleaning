@@ -5,8 +5,9 @@ export const brooklyn: Area = {
   key: "brooklyn",
   slug: "brooklyn",
   name: "Brooklyn",
-  wiki: "https://en.wikipedia.org/wiki/Brooklyn",
-  short: "Brooklyn",
+  served: [
+    { name: "Brooklyn", wiki: "https://en.wikipedia.org/wiki/Brooklyn" },
+  ],
   title: "House Cleaning in Brooklyn, NY",
   description:
     "Apartment, brownstone, move-out and post-construction cleaning in Brooklyn, from Greenpoint to Bay Ridge. Se habla español. Request a quote today.",
