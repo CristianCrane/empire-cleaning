@@ -56,7 +56,7 @@ import {
 import { FAKE_SIGNATURE } from "../../../tests/fakes/payment-gateway.ts";
 import { lineLabel } from "./emails.ts";
 import { refundFrom } from "../payments/money.ts";
-import { charges } from "../payments/payments.schema.ts";
+import { chargeAttempts, charges } from "../payments/payments.schema.ts";
 import {
   acceptedJob,
   addPremises,
@@ -2259,6 +2259,7 @@ describe("refunding a paid Bill", () => {
       expect.objectContaining({ cents: 2000, state: "failed" }),
     ]);
     expect(after.refund!.why).toBe("A refund to this card didn't go through.");
+    expect(after.refundOwedCents).toBe(2000);
     await refund(office, after, 100).expect(409);
   });
 
@@ -3029,7 +3030,11 @@ describe("a refunded Bill and what's around it", () => {
 
   // a second payment taken on a paid Bill is given back as paid twice
   // (settleBill): set up here as settleBill leaves it
-  const paidTwice = async (billId: string, cents: number) => {
+  const paidTwice = async (
+    billId: string,
+    cents: number,
+    { inDashboard = true } = {},
+  ) => {
     const chargeId = `ch_twice_${randomUUID()}`;
     testPayments().charges.push({
       payerId: "payer",
@@ -3056,7 +3061,7 @@ describe("a refunded Bill and what's around it", () => {
       for: second!.id,
     });
     testPayments().failRefunds(null);
-    testPayments().refundAtProvider(chargeId, cents);
+    if (inDashboard) testPayments().refundAtProvider(chargeId, cents);
     return chargeId;
   };
 
@@ -3068,6 +3073,8 @@ describe("a refunded Bill and what's around it", () => {
 
     const after = await billOf(office, bill.id);
     expect(after.billRefundedCents).toBe(0);
+    // given back in the dashboard: nothing's owed (F24)
+    expect(after.refundOwedCents).toBe(0);
     expect(after.refund).toMatchObject({
       leftCents: bill.totalCents,
       why: null,
@@ -3085,6 +3092,51 @@ describe("a refunded Bill and what's around it", () => {
         .map((e) => e.subject)
         .filter((s) => s.startsWith("We've refunded")),
     ).toEqual(["We've refunded bill EC-000001"]);
+  });
+
+  test("a second payment whose giving back was turned down is owed back, on the badge and the alert alike (F24)", async () => {
+    const { office, bill } = await paidBill();
+    await paidTwice(bill.id, 4000, { inDashboard: false });
+    expect((await billOf(office, bill.id)).refundOwedCents).toBe(4000);
+  });
+
+  test("one made in Stripe's dashboard that fails isn't owed back: a discount undone (F24, ADR-0023)", async () => {
+    const { office, bill } = await paidBill();
+    const paying = testPayments().charges.at(-1)!;
+    const refundId = testPayments().refundAtProvider(paying.chargeId, 1500);
+    await webhook({
+      kind: "charge_refunded",
+      chargeId: paying.chargeId,
+    }).expect(200);
+    await webhook(testPayments().failRefund(refundId)).expect(200);
+    const after = await billOf(office, bill.id);
+    expect(after.refunds).toEqual([
+      expect.objectContaining({ cents: 1500, state: "failed" }),
+    ]);
+    expect(after.refundOwedCents).toBe(0);
+  });
+
+  test("one with a second payment going through offers no refund till it's done (O9, F22)", async () => {
+    const { office, bill } = await paidBill();
+    // a second payment on it whose reply hasn't come back
+    await db.insert(chargeAttempts).values({
+      kind: "bill",
+      forId: bill.id,
+      request: { call: "bill" },
+      amountCents: bill.totalCents,
+      askedAt: testClock().now(),
+      sentAt: testClock().now(),
+    });
+    const page = await billOf(office, bill.id);
+    expect(page.refund).toMatchObject({
+      held: "paying",
+      why: "A payment on this bill is going through.",
+    });
+    await office
+      .post(`/api/bills/${bill.id}/refund`)
+      .send({ cents: 1000, leftCents: bill.refund!.leftCents })
+      .expect(409);
+    expect(testPayments().refunds).toEqual([]);
   });
 
   test("one paid another way offers no refund (F22)", async () => {

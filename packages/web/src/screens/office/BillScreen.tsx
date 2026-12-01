@@ -242,14 +242,8 @@ function refundAlerts(bill: BillView): (Alert | false)[] {
   const name = firstNameOf(bill.client.name);
   // the rows under the total say which and when; the alert says what it
   // comes to and what's hers to do, once (#534's UX review U3), a warning
-  // as it waits on her (U2)
-  const owed = bill.refunds
-    .filter((r) =>
-      r.kind === "paidAgain"
-        ? r.state === "failed" || r.state === "refused"
-        : r.state === "failed",
-    )
-    .reduce((sum, r) => sum + r.cents, 0);
+  // as it waits on her (U2): the server's figure, the badge's too (F24)
+  const owed = bill.refundOwedCents;
   const going = bill.refunds.filter(
     (r) => r.kind !== "paidAgain" && r.state === "going",
   );

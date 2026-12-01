@@ -1780,9 +1780,12 @@ export const paidTwice = (tx: Tx | typeof db, chargeId: AnyColumn | SQL) =>
   );
 
 // what's back of what each Bill took, or of its credit (BillSummary
-// billRefundedCents), and what's owed of it again (refundOwedCents): a
-// refund that failed after it was made, the Office's to give back another
-// way, a second payment's included. By its id
+// billRefundedCents), and what's owed of it again (refundOwedCents), the
+// Office's to give back another way: one of our refunds that failed after
+// it was made (a dashboard one failing undoes a discount, so nothing's owed:
+// ADR-0023), and what's still on a second payment whose giving back was
+// refused or failed. The one rule for both, read by the badge and Office >
+// Bill's alert (#534's review F24). By its id
 export const billRefundedOf = async (
   of: Pick<Bill, "id" | "totalCents" | "creditRefundedCents">[],
   tx: Tx | typeof db = db,
@@ -1806,6 +1809,38 @@ export const billRefundedOf = async (
           // by position: the two flags, as Postgres groups by an output's
           // place
           .groupBy(charges.billId, sql`3`, sql`4`);
+  // per Charge: what of ours failed, what's been given back, and whether a
+  // second payment's giving back was refused or failed
+  const owing =
+    ids.length === 0
+      ? []
+      : await tx
+          .select({
+            billId: charges.billId,
+            amountCents: charges.amountCents,
+            twice: sql<boolean>`${paidTwice(tx, charges.id)}`,
+            failedOursCents: sql<number>`coalesce(sum(${refunds.amountCents}) filter (where ${refunds.failedAt} is not null and not ${refunds.atProvider}), 0)::int`,
+            madeCents: sql<number>`coalesce(sum(${refunds.amountCents}) filter (where ${refunds.failedAt} is null), 0)::int`,
+            givingBackStuck: sql<boolean>`(bool_or(${refunds.failedAt} is not null) or ${exists(
+              tx
+                .select({ one: sql`1` })
+                .from(refundAttempts)
+                .where(
+                  and(
+                    eq(refundAttempts.kind, "paid_twice"),
+                    eq(refundAttempts.forId, charges.id),
+                    eq(refundAttempts.status, "refused"),
+                  ),
+                ),
+            )})`,
+          })
+          .from(charges)
+          .leftJoin(
+            refunds,
+            and(eq(refunds.chargeId, charges.id), isNull(refunds.creditBillId)),
+          )
+          .where(inArray(charges.billId, ids))
+          .groupBy(charges.id);
   const sum = (billId: string, failed: boolean, twice?: boolean) =>
     rows
       .filter(
@@ -1820,6 +1855,18 @@ export const billRefundedOf = async (
       bill.totalCents < 0
         ? bill.creditRefundedCents
         : sum(bill.id, false, false),
-    owed: (bill: Pick<Bill, "id">) => sum(bill.id, true),
+    owed: (bill: Pick<Bill, "id">) =>
+      owing
+        .filter((c) => c.billId === bill.id)
+        .reduce(
+          (total, c) =>
+            total +
+            (c.twice
+              ? c.givingBackStuck
+                ? Math.max(0, c.amountCents - c.madeCents)
+                : 0
+              : c.failedOursCents),
+          0,
+        ),
   };
 };
