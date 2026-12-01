@@ -558,23 +558,26 @@ const saved = (method: Stripe.PaymentMethod): SavedPaymentMethod => ({
 // How a PaymentIntent or SetupIntent stands, whichever call made or read it:
 // the one mapping from Stripe's statuses to ours
 // (https://docs.stripe.com/payments/paymentintents/lifecycle). The card it
-// saved is read only when `savesCard`, and needs its payment_method
-// expanded, as every call here asks
+// saved is read only when `savesCard`; it and the card the money came from
+// need its payment_method expanded, as every call here asks
 const outcomeOf = (
   intent: Stripe.PaymentIntent | Stripe.SetupIntent,
   savesCard: boolean,
 ): PaymentResult => {
-  const method = intent.payment_method;
+  const method =
+    intent.payment_method && typeof intent.payment_method !== "string"
+      ? intent.payment_method
+      : null;
   switch (intent.status) {
-    case "succeeded":
+    case "succeeded": {
+      const took = intent.object === "payment_intent";
       return {
         status: "taken",
-        chargeId: intent.object === "payment_intent" ? intent.id : null,
-        saved:
-          savesCard && method && typeof method !== "string"
-            ? saved(method)
-            : null,
+        chargeId: took ? intent.id : null,
+        saved: savesCard && method ? saved(method) : null,
+        card: took && method ? cardOf(method) : null,
       };
+    }
     // the bank wants the Client to approve it
     case "requires_action":
       return {

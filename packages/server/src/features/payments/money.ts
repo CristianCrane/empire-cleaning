@@ -13,7 +13,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { DAY_MS, MINUTE_MS } from "@empire-cleaning/models";
+import { DAY_MS, MINUTE_MS, type Card } from "@empire-cleaning/models";
 import { apart, db, type Tx } from "../../db/index.ts";
 import { clock } from "../../services/clock/index.ts";
 import { monitoring } from "../../services/monitoring/index.ts";
@@ -238,7 +238,7 @@ const update = async (
   set: Partial<
     Pick<
       ChargeAttempt,
-      "status" | "gatewayRef" | "reason" | "sentAt" | "givenBackAt"
+      "status" | "gatewayRef" | "card" | "reason" | "sentAt" | "givenBackAt"
     >
   >,
 ) => {
@@ -263,6 +263,7 @@ const keep = async (
         attempt: await update(attempt, {
           status: "taken",
           gatewayRef: said.chargeId,
+          card: said.card,
         }),
         saved: said.saved,
       };
@@ -388,6 +389,7 @@ const approving = async (
         attempt: await update(attempt, {
           status: "taken",
           gatewayRef: approval.chargeId ?? attempt.gatewayRef,
+          card: approval.card,
         }),
         saved: approval.saved,
       };
@@ -535,6 +537,8 @@ export type Approval =
       status: "taken";
       chargeId: string | null;
       saved: SavedPaymentMethod | null;
+      // the card the money came from (C5)
+      card: Card | null;
     }
   // still asking them, and not called off
   | { status: "approving" }
@@ -593,6 +597,7 @@ export const approvalOf = async (
         status: "taken",
         chargeId: said.chargeId,
         saved: said.saved,
+        card: said.card,
       };
     case "failed": {
       // called off so it can't be paid later with the secret the browser
@@ -679,6 +684,7 @@ const record = async (
       item,
       amountCents: taken.amountCents,
       gatewayRef: taken.gatewayRef!,
+      card: taken.card,
       chargedAt: taken.askedAt,
     })
     .returning();
@@ -981,6 +987,7 @@ export const takeDepositOnce = async (
         status: "taken",
         chargeId: outcome.attempt.gatewayRef!,
         saved: outcome.saved,
+        card: outcome.attempt.card,
       };
     }
     if (
@@ -1001,6 +1008,7 @@ export const takeDepositOnce = async (
         status: "taken",
         chargeId: outcome.attempt.gatewayRef!,
         saved: outcome.saved,
+        card: outcome.attempt.card,
       };
     case "unknown":
       return { status: "failed", reason: outcome.reason };

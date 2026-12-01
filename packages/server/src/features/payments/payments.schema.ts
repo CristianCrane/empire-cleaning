@@ -89,6 +89,9 @@ export const charges = pgTable(
     item: jsonb("item").$type<ChargeItem>(),
     // the Payment Gateway's id for it, for refunds
     gatewayRef: text("gateway_ref").notNull(),
+    // the card it was taken from, so a refund names where it goes back to
+    // (#534 F14); null on Charges taken before it was kept
+    card: jsonb("card").$type<Card>(),
     chargedAt: timestamp("charged_at", { withTimezone: true }).notNull(),
     ...timestamps,
   },
@@ -181,6 +184,8 @@ export const chargeAttempts = pgTable(
     amountCents: integer("amount_cents").notNull(),
     // the Payment Gateway's id for the payment, once known
     gatewayRef: text("gateway_ref"),
+    // the card it was taken from, once taken, for its Charge
+    card: jsonb("card").$type<Card>(),
     reason: text("reason"),
     // by the Clock: the provider forgets its key a day later
     askedAt: timestamp("asked_at", { withTimezone: true }).notNull(),
@@ -208,13 +213,15 @@ export const refundAttemptStatus = pgEnum("refund_attempt_status", [
 
 // what a refund gives back for: a Job (what was paid for it, from its own
 // Charges or the Bills that billed it), a Bill paid twice (the second
-// payment, all of it), a Bill's credit no later Bill took, or a Deposit
-// taken for a Quote that booked nothing, which has no Charge
+// payment, all of it), a Bill's credit no later Bill took, a Deposit
+// taken for a Quote that booked nothing, which has no Charge, or what the
+// Office gave back of a paid Bill (ADR-0038)
 export const refundKind = pgEnum("refund_kind", [
   "job",
   "paid_twice",
   "credit",
   "deposit",
+  "bill",
 ]);
 
 // Every refund we ask of the provider, committed before it's asked, as a

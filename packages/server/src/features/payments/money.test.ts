@@ -57,7 +57,11 @@ describe("charging a saved Payment Method", () => {
 
     expect(result.ok).toBe(true);
     const balance = (await chargesOf(job.id)).find((c) => c.kind === "balance");
-    expect(balance).toMatchObject({ amountCents: 4200 });
+    // with the card it came from, for a refund to name (#534 F14)
+    expect(balance).toMatchObject({
+      amountCents: 4200,
+      card: { brand: "Test card", last4: "4242" },
+    });
     expect(testPayments().charges.at(-1)).toMatchObject({
       amount: 4200,
       paymentMethodId: method.gatewayRef,
@@ -191,7 +195,10 @@ describe("charging again after the provider took the money", () => {
 
     expect(await balance(was)).toMatchObject({ ok: true });
     expect(takenAtProvider()).toHaveLength(1);
-    expect(await balancesOf(was.job.id)).toMatchObject([{ amountCents: 4200 }]);
+    // found later, it still knows the card
+    expect(await balancesOf(was.job.id)).toMatchObject([
+      { amountCents: 4200, card: { last4: "4242" } },
+    ]);
   });
 
   test("a retry a day later, once the provider has forgotten the key, finds it too", async () => {

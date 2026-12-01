@@ -52,6 +52,9 @@ export type PaymentResult =
       chargeId: string | null;
       // set when the source was entered just now, and so saved by this
       saved: SavedPaymentMethod | null;
+      // the card the money was taken from, so a refund can name where it
+      // goes back to (#534 F14); null when nothing was taken
+      card: Card | null;
     }
   | { status: "approving"; ref: string; secret: string }
   | { status: "finishing"; ref: string }
