@@ -238,6 +238,11 @@ _Avoid_: Payment, invoice
 _On screen_: payment
 _Spanish_: pago
 
+**Refund**:
+Money given back, all or part, to the card a Charge took it from: by Office Staff from a Bill's page, by the app when a Job's price comes down, or in Stripe's dashboard, where it's a discount (ADR-0021, ADR-0038). A Bill's refund names no Job, so a Job corrected after it gives back only what the Bill still holds. A Bill reads refunded once all it took is back, worked out from its refunds, never stored.
+_On screen_: refund; what's back is refunded
+_Spanish_: reembolso; on screen what's back is devuelto
+
 **Plan Discount**:
 A reduction, 10% unless set otherwise, on each Job a Service Plan generates, against the same visit as a one-off; not on the First Clean or an Adjustment that adds to the price.
 _Avoid_: Loyalty discount, subscription discount, recurring rate
