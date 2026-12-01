@@ -46,7 +46,11 @@ const t = words[lang].reviews;
             </blockquote>
             <figcaption class="text-lg">
               <span class="font-semibold">{r.name}</span>
-              <span class="text-fg-muted"> · {r.service}</span>
+              {/* the clean it was for is our label, in the page's language */}
+              <span lang={lang} class="text-fg-muted">
+                {" "}
+                · {r.service[lang]}
+              </span>
             </figcaption>
           </figure>
         </div>

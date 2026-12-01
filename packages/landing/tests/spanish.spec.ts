@@ -88,6 +88,10 @@ test("the Spanish home page is in Spanish, but for the reviews, and has no acces
     "lang",
     "en",
   );
+  // but the clean each was for, our label, is in Spanish
+  await expect(
+    page.locator("#reviews figcaption [lang=es]").first(),
+  ).toHaveText("· Limpieza de casa");
   // no "Se habla español" to someone reading Spanish
   await expect(page.getByText("Se habla español")).toHaveCount(0);
   // the form too, with the Services' Spanish names (#302)
