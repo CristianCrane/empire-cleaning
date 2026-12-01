@@ -28,7 +28,7 @@ Their files are in `packages/web/src/screens/portal/`.
 
 ## Client portal > Clean
 
-`/portal/jobs/$jobId` (`PortalJob.tsx`), Record: moves, cancelling, its receipt, price changes, paying. Keeps: next step, the first asking something, none while a move is asked or once cancelled; a payment we retry: "Payment pending", "Nothing you need to do."; the receipt's quoted price only when a change makes the total differ.
+`/portal/jobs/$jobId` (`PortalJob.tsx`), Record: moves, cancelling, its receipt, price changes, paying. Keeps: next step, the first that asks, none while a move's asked or cancelled; a retried payment "Payment pending", "Nothing you need to do."; the quoted price only when the total differs; its Bill's refund apart, $0.00 once whole (#534).
 
 ## Client portal > Your quote
 
@@ -44,4 +44,4 @@ Their files are in `packages/web/src/screens/portal/`.
 
 ## Client portal > Bill
 
-`/portal/bills/$billId` (`PortalBill.tsx`), Record: printing and paying it. Keeps: one invoice-like card (#157); How it's paid says how, any way, the line under the total when; printed, its page by number (the path takes one) or "Online", and its Client (#562); a refused saved card offered a card's fix only (#508).
+`/portal/bills/$billId` (`PortalBill.tsx`), Record: printing, paying. Keeps: one invoice-like card (#157); How it's paid says how, the line under the total when; printed, its page by number or "Online", and its Client (#562); a refused saved card offered a card's fix only (#508); only refunds made, "Refunded" once all's back (#534).
