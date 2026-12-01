@@ -938,10 +938,9 @@ describe("paying the Deposit with a card entered just now", () => {
 
   // critical review C6 (refunds batch 4, diff): the same failure as C3's,
   // but the refund's reply was lost, so the Clock's lookup finds it failed
-  // before its charge attempt was ever marked given back. C3's order closes
-  // it; this one leaves it open for good: looked up at the provider by every
-  // sweep, though it's never asked again, and every try to accept the Quote
-  // is refused "try again in a few minutes", as it can't be given back
+  // before its charge attempt was marked given back. It's kept, so it's
+  // closed as in C3's order: not looked up again, and the Client can pay
+  // the Quote again
   test("a Deposit given back whose reply was lost, found failed since, doesn't stop the Client paying again", async () => {
     // 8 hours on Monday
     await cleaners(2, 4);
@@ -1149,10 +1148,9 @@ describe("paying the Deposit with a card entered just now", () => {
 
   // critical review C9 (refunds batch 4, recheck 2): a give-back whose
   // reply was lost is looked up, and the provider says made; the refund's
-  // failure is told by the webhook before that's written down. The stale
-  // "made" then overwrites what failedAfterMade wrote: the refund attempt
-  // turns made and loses its reason, the charge attempt kept turns given
-  // back, so the pages say refunded again (C8), and nothing reads it again
+  // failure is told by the webhook before that's written down. What the
+  // webhook recorded stands: the refund attempt refused as failed after
+  // it was made, the Deposit kept, and its page says nothing of a refund
   test("a Deposit's give-back found made as its failure is told stays kept", async () => {
     // 8 hours on Monday
     await cleaners(2, 4);
