@@ -26,7 +26,7 @@ export const longIsland: Area = {
     "House cleaning across Nassau County and western Suffolk, from Great Neck to Smithtown: deep, recurring, move-out and post-construction. Se habla español.",
   heading: "House cleaning on Long Island",
   intro:
-    "We clean homes across Nassau County and western Suffolk, in the towns of Huntington, Babylon, Islip and Smithtown. Long Island homes are bigger than city apartments, with more bedrooms, more bathrooms and often a basement, and we clean them from the attic stairs to the laundry room.",
+    "We clean homes across Nassau County and western Suffolk, in the towns of Huntington, Babylon, Islip and Smithtown.",
   places: {
     title: "Where we clean on Long Island",
     list: [

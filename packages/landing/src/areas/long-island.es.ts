@@ -11,7 +11,7 @@ export const longIsland: AreaWords = {
     "Limpieza de casas en el condado de Nassau y el oeste de Suffolk, de Great Neck a Smithtown: profunda, regular, de mudanza y después de obras. Pida una cotización.",
   heading: "Limpieza de casas en Long Island",
   intro:
-    "Limpiamos casas en todo el condado de Nassau y en el oeste de Suffolk, en los pueblos de Huntington, Babylon, Islip y Smithtown. Las casas de Long Island son más grandes que los apartamentos de la ciudad, con más dormitorios, más baños y a menudo un sótano, y las limpiamos desde la escalera del ático hasta el cuarto de lavado.",
+    "Limpiamos casas en todo el condado de Nassau y en el oeste de Suffolk, en los pueblos de Huntington, Babylon, Islip y Smithtown.",
   places: {
     title: "Dónde limpiamos en Long Island",
     list: [
