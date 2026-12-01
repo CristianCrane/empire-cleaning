@@ -179,12 +179,12 @@ test(
     const review = page.getByRole("dialog", { name: "More time" });
     await expect(review).toContainText('"Heavy grease"');
     await expect(review).toContainText("$55.00 before tax");
-    await review.getByRole("button", { name: "Send to the client" }).click();
+    await review.getByRole("button", { name: "Send to Casey" }).click();
     await expect(
-      page.getByText("Sent to the client", { exact: true }),
+      page.getByText("Sent to Casey", { exact: true }),
     ).toBeVisible();
     await expect(review).toBeHidden();
-    await expect(extraTime).toContainText("Waiting on the client");
+    await expect(extraTime).toContainText("Waiting on Casey");
 
     const client = await asCasey(browser);
     await client.goto(

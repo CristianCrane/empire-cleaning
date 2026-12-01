@@ -78,15 +78,24 @@ const onTheNextBill = (job: OfficeJob) =>
 // badge and its row's both say so
 export const TO_REVIEW = "To review";
 
-const statusBadge: Record<AdjustmentStatus, ReactNode> = {
+const statusBadges: Record<Exclude<AdjustmentStatus, "proposed">, ReactNode> = {
   applied: <StatusBadge tone="success">Added</StatusBadge>,
   reported: <StatusBadge tone="warning">{TO_REVIEW}</StatusBadge>,
   dismissed: <StatusBadge>Dismissed</StatusBadge>,
-  proposed: <StatusBadge tone="info">Waiting on the client</StatusBadge>,
   approved: <StatusBadge tone="success">Approved</StatusBadge>,
   declined: <StatusBadge>Declined</StatusBadge>,
   lapsed: <StatusBadge>Not answered</StatusBadge>,
 };
+// waiting on the Client's answer: named, as Office > Job names them (UX
+// review U15)
+const statusBadge = (a: { status: AdjustmentStatus }, job: OfficeJob) =>
+  a.status === "proposed" ? (
+    <StatusBadge tone="info">
+      Waiting on {firstNameOf(job.client.name)}
+    </StatusBadge>
+  ) : (
+    statusBadges[a.status]
+  );
 
 // a Job that won't happen: cancelled, or the crew couldn't get in
 export const wontHappen = (job: {
@@ -274,7 +283,7 @@ export function Adjustments({ job }: { job: OfficeJob }) {
               id={a.id}
               title={whatOf(a)}
               description={<Line parts={[changeOf(a), signed(a.totalCents)]} />}
-              end={statusBadge[a.status]}
+              end={statusBadge(a, job)}
             />
           )}
         </List>
@@ -299,7 +308,7 @@ export function Adjustments({ job }: { job: OfficeJob }) {
                     {signed(a.totalCents)}
                   </span>
                 </Cell>
-                <Cell>{statusBadge[a.status]}</Cell>
+                <Cell>{statusBadge(a, job)}</Cell>
               </Row>
             )}
           </TableBody>
@@ -349,7 +358,7 @@ export function AdjustmentDialog({
         <ConfirmRemove job={job} adjustment={a} close={close} />
       ) : (
         <>
-          <div>{statusBadge[a.status]}</div>
+          <div>{statusBadge(a, job)}</div>
           <Facts>
             <Fact
               icon={ClipboardList}
@@ -426,15 +435,15 @@ function ReviewForm({
     <>
       <p className="text-sm text-fg-muted">
         From the quote's prices, it's {formatMoney(adjustment.workedOutCents)}{" "}
-        before tax. We email the client to approve it, and it's only added if
-        they do.
+        before tax. We email {firstNameOf(job.client.name)} to approve it, and
+        it's only added if they do.
       </p>
       <PriceForm
         label="Price before tax"
         initialCents={adjustment.workedOutCents}
         needsReason={(cents) => cents !== adjustment.workedOutCents}
         fieldErrors={action.fieldErrors}
-        submitLabel="Send to the client"
+        submitLabel={`Send to ${firstNameOf(job.client.name)}`}
         isPending={action.isPending}
         problem={action.problem}
         onCancel={close}
@@ -448,7 +457,7 @@ function ReviewForm({
                     ? {}
                     : { priceCents, reason },
                 ),
-              "Sent to the client",
+              `Sent to ${firstNameOf(job.client.name)}`,
             )
             .then((ok) => ok && close())
         }
@@ -480,27 +489,29 @@ const settledHow = (job: OfficeJob) =>
 // review F25), however the Client is billed now. Only what no Job's ledger
 // counts (refundedOutsideCents: a correction's own refund is counted
 // already, C14), up to this clean's part (UX review U14). Billed weekly,
-// the next Bill takes all of it off; per clean, it's given back from what's
-// left of what they paid, which after a whole Bill's refund is the
-// Deposit, so it's "up to" (C15)
-const refundedOutside = (job: OfficeJob) =>
-  (job.payment?.bills ?? []).filter(
+// what the action takes off the next Bill comes on top. Per clean, what
+// it refunds comes from what's left of what they paid, which after a whole
+// Bill's refund is the Deposit (C15). Neither says how much: what's given
+// again is the action's own amount, not the Bill's refund (critical review
+// C16); Mark not done's dialog says its exact refund above it (`onTop`),
+// from the server (UX review U16, C17)
+function RefundedAlready({
+  job,
+  doing,
+  onTop = false,
+}: {
+  job: OfficeJob;
+  doing: string;
+  onTop?: boolean;
+}) {
+  const refunded = (job.payment?.bills ?? []).filter(
     (b) => b.totalCents > 0 && b.refundedOutsideCents > 0,
   );
-
-function RefundedAlready({ job, doing }: { job: OfficeJob; doing: string }) {
-  const refunded = refundedOutside(job);
   if (refunded.length === 0) return null;
   const back = refunded.reduce(
     (sum, b) => sum + Math.min(b.cents, b.refundedOutsideCents),
     0,
   );
-  const name = firstNameOf(job.client.name);
-  // a Bill with other cleans on it: its refund may be theirs
-  const upTo =
-    !job.weeklyBill || refunded.some((b) => b.cents < b.totalCents)
-      ? "up to "
-      : "";
   return (
     <Notice tone="warning">
       {/* one paragraph: Notice stacks each child as its own line */}
@@ -512,12 +523,17 @@ function RefundedAlready({ job, doing }: { job: OfficeJob; doing: string }) {
             <span className="whitespace-nowrap">{b.number}</span>
           </Fragment>
         ))}{" "}
-        already gave back {formatMoney(back)} for this clean, so {doing} gives{" "}
-        {name} {upTo}that much again,{" "}
-        {job.weeklyBill
-          ? "off their next bill"
-          : "from what's left of what they paid, even the deposit"}
-        .
+        already gave back {formatMoney(back)} for this clean,{" "}
+        {job.weeklyBill ? (
+          <>so what {doing} takes off their next bill is on top of it.</>
+        ) : onTop ? (
+          <>so this refund is on top of it.</>
+        ) : (
+          <>
+            so what {doing} refunds is on top of it, from what's left of what
+            they paid, even the deposit.
+          </>
+        )}
       </p>
     </Notice>
   );
@@ -628,6 +644,20 @@ function ConfirmRemove({
   );
 }
 
+// what Mark not done refunds, billed per clean: all but the Deposit, unless
+// a Bill's refund left little else, when the server's count says how much
+// of the Deposit goes too (#534's critical review C15, UX review U16)
+const undoRefund = (job: OfficeJob) => {
+  const undo = job.payment?.undo;
+  if (!undo || undo.depositCents === 0)
+    return "everything paid except the deposit is refunded";
+  return `${formatMoney(undo.backCents)} is refunded, ${
+    undo.depositCents === undo.backCents
+      ? "all"
+      : formatMoney(undo.depositCents)
+  } of it from the deposit`;
+};
+
 // for a Job marked done by mistake: opened from the Job's header
 export function UndoCompletion({
   job,
@@ -646,15 +676,11 @@ export function UndoCompletion({
             and{" "}
             {job.weeklyBill
               ? `what its bills charged comes off ${firstNameOf(job.client.name)}'s next bill`
-              : // after a Bill's refund the Deposit may go too, as the
-                // warning below says (#534's critical review C15)
-                refundedOutside(job).length > 0
-                ? "what it was charged is refunded"
-                : "everything paid except the deposit is refunded"}
+              : undoRefund(job)}
             . We email {firstNameOf(job.client.name)}, and the cleaner can mark
             it done again.
           </p>
-          <RefundedAlready job={job} doing="this" />
+          <RefundedAlready job={job} doing="this" onTop />
           {action.problem && <Notice tone="danger">{action.problem}</Notice>}
           <Actions>
             <Button variant="quiet" onPress={close}>

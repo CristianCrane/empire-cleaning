@@ -30,6 +30,7 @@ import {
   recordTakenEarlier,
   refundedAtProvider,
   refundFrom,
+  refundParts,
   UNREACHABLE,
 } from "../payments/money.ts";
 import {
@@ -225,6 +226,38 @@ const ledgerOf = async (job: Job, tx: Tx | typeof db): Promise<Ledger> => {
 export const owedOnceDone = async (job: Job, tx: Tx | typeof db = db) =>
   (await ledgerOf({ ...job, status: "completed" }, tx)).owedCents;
 
+// what Mark not done would give back now if no weekly Bill takes it, as
+// settleJob gives it (refundFrom, refundParts): what Bills took for it from
+// their Charges first, then the rest from its own, latest first, so its
+// Deposit last. After a Bill's refund, the Deposit is what's left (#534's
+// critical review C15, UX review U16)
+const undoGives = async (job: Job, before: Ledger, tx: Tx | typeof db) => {
+  const owed = (await ledgerOf({ ...job, status: "booked" }, tx)).owedCents;
+  const all = [...before.billCharges, ...before.charges];
+  const given =
+    all.length === 0
+      ? []
+      : await tx
+          .select()
+          .from(refunds)
+          .where(
+            inArray(
+              refunds.chargeId,
+              all.map((c) => c.id),
+            ),
+          );
+  const sum = (parts: ReturnType<typeof refundParts>) =>
+    parts.reduce((total, p) => total + p.cents, 0);
+  const fromBills = sum(
+    refundParts(before.billCharges, given, Math.min(-owed, before.billedCents)),
+  );
+  const own = refundParts(before.charges, given, -owed - fromBills);
+  return {
+    backCents: fromBills + sum(own),
+    depositCents: sum(own.filter((p) => p.charge.kind === "deposit")),
+  };
+};
+
 // whether all a Job's money is in: it owes nothing, isn't Unpaid, and any
 // Bill that billed it (billed weekly) is paid. Till then, a plan offer for
 // its home waits (WEB-5)
@@ -294,6 +327,7 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
       refundedCents,
     })),
     owedCents: ledger.owedCents,
+    undo: job.status === "completed" ? await undoGives(job, ledger, db) : null,
     // in the reply's language
     paymentMethod: owner?.method
       ? messages[currentLanguage()].card(cardIn(owner.method))

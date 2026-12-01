@@ -1909,6 +1909,10 @@ export type JobPayment = {
   })[];
   // still to take (positive) or to give back (negative)
   owedCents: number;
+  // a done Job: what Mark not done gives back now when no weekly Bill
+  // takes it, and how much of that is its Deposit, which an undo keeps
+  // unless a Bill's refund left nothing else (#534's critical review C15)
+  undo: { backCents: number; depositCents: number } | null;
   // the Client's saved Payment Method, e.g. "Visa ending 4242"
   paymentMethod: string | null;
   unpaid: Unpaid | null;

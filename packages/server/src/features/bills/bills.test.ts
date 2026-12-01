@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, test, vi } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type {
   BillPayOutcome,
   BillSummary,
@@ -56,7 +56,11 @@ import {
 import { FAKE_SIGNATURE } from "../../../tests/fakes/payment-gateway.ts";
 import { lineLabel } from "./emails.ts";
 import { refundFrom } from "../payments/money.ts";
-import { chargeAttempts, charges } from "../payments/payments.schema.ts";
+import {
+  chargeAttempts,
+  charges,
+  refunds,
+} from "../payments/payments.schema.ts";
 import {
   acceptedJob,
   addPremises,
@@ -2951,6 +2955,37 @@ describe("a refunded Bill and what's around it", () => {
       }),
     ]);
   });
+
+  // what Mark not done says it refunds is what it refunds (critical review
+  // C15, UX review U16, change review F31)
+  test.each([
+    ["the whole Bill", (total: number) => total],
+    ["less of it than the Deposit", () => 2000],
+  ])(
+    "billed per clean, after Jen refunds %s, the undo's refund is told as it's given",
+    async (_, cents) => {
+      const { office, clientId, jobId, bill } = await paidBill();
+      await refund(office, bill, cents(bill.totalCents));
+      await setBilling(office, clientId, { weekly: false }).expect(200);
+      const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+      const payment = await paymentOf(row!);
+      const [deposit] = await db
+        .select()
+        .from(charges)
+        .where(and(eq(charges.jobId, jobId), eq(charges.kind, "deposit")));
+      const before = (await db.select().from(refunds)).map((r) => r.id);
+      await undoCompletion(jobId);
+      const made = (await db.select().from(refunds)).filter(
+        (r) => !before.includes(r.id),
+      );
+      expect(payment.undo).toEqual({
+        backCents: made.reduce((sum, r) => sum + r.amountCents, 0),
+        depositCents: made
+          .filter((r) => r.chargeId === deposit!.id)
+          .reduce((sum, r) => sum + r.amountCents, 0),
+      });
+    },
+  );
 
   // the clean undone, a week's Bill made, then done again and billed
   const undoneAndRedone = async (jobId: string) => {

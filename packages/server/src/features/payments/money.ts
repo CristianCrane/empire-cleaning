@@ -1492,6 +1492,32 @@ export const refundableOf = (
     }),
   );
 
+// the parts a refund of `amount` takes from these Charges: latest first,
+// each only as far as it can (refundableOf). refundFrom gives them, and a
+// screen says them before it's pressed (#534's critical review C15)
+export const refundParts = (
+  from: Charge[],
+  given: Parameters<typeof refundableOf>[1],
+  amount: number,
+) => {
+  const refundable = refundableOf(from, given);
+  const latestFirst = [...from].sort(
+    (a, b) =>
+      b.chargedAt.getTime() - a.chargedAt.getTime() ||
+      b.createdAt.getTime() - a.createdAt.getTime(),
+  );
+  const parts: { charge: Charge; cents: number }[] = [];
+  let left = amount;
+  for (const charge of latestFirst) {
+    if (left <= 0) break;
+    const cents = Math.min(left, refundable.get(charge.id)!);
+    if (cents <= 0) continue;
+    parts.push({ charge, cents });
+    left -= cents;
+  }
+  return parts;
+};
+
 /**
  * What a refund came to: how much it gave back; whether the provider
  * turned the last ask down at once, and why (its code, or null), which is
@@ -1536,7 +1562,7 @@ export const refundFrom = async (
   if (earlier.unknown) return answer(null, true);
   if (left === 0 || from.length === 0) return answer();
 
-  const refundable = refundableOf(
+  const parts = refundParts(
     from,
     await tx
       .select()
@@ -1547,17 +1573,10 @@ export const refundFrom = async (
           from.map((c) => c.id),
         ),
       ),
-  );
-  const latestFirst = [...from].sort(
-    (a, b) =>
-      b.chargedAt.getTime() - a.chargedAt.getTime() ||
-      b.createdAt.getTime() - a.createdAt.getTime(),
+    left,
   );
 
-  for (const charge of latestFirst) {
-    if (left === 0) break;
-    const part = Math.min(left, refundable.get(charge.id)!);
-    if (part <= 0) continue;
+  for (const { charge, cents: part } of parts) {
     const [attempt] = await apart
       .insert(refundAttempts)
       .values({
