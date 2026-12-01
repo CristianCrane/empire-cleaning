@@ -289,6 +289,7 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
       totalCents: bill.totalCents,
       billRefundedCents: billRefunded.back(bill),
       refundOwedCents: billRefunded.owed(bill),
+      refundedOutsideCents: billRefunded.outside(bill),
       cents,
       refundedCents,
     })),

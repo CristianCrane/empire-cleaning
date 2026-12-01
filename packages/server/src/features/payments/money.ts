@@ -1785,7 +1785,11 @@ export const paidTwice = (tx: Tx | typeof db, chargeId: AnyColumn | SQL) =>
 // it was made (a dashboard one failing undoes a discount, so nothing's owed:
 // ADR-0023), and what's still on a second payment whose giving back was
 // refused or failed. The one rule for both, read by the badge and Office >
-// Bill's alert (#534's review F24). By its id
+// Bill's alert (#534's review F24). And what's back of it that no Job's
+// ledger counts (`outside`): the Office's "Refund this bill" or the
+// provider's dashboard, not a correction's refund for one of its Jobs
+// (refunds.jobId), which the Job's ledger has already (#534's critical
+// review C14). By its id
 export const billRefundedOf = async (
   of: Pick<Bill, "id" | "totalCents" | "creditRefundedCents">[],
   tx: Tx | typeof db = db,
@@ -1800,15 +1804,16 @@ export const billRefundedOf = async (
             cents: sql<number>`coalesce(sum(${refunds.amountCents}), 0)::int`,
             failed: sql<boolean>`${refunds.failedAt} is not null`,
             twice: sql<boolean>`${paidTwice(tx, charges.id)}`,
+            forJob: sql<boolean>`${refunds.jobId} is not null`,
           })
           .from(refunds)
           .innerJoin(charges, eq(charges.id, refunds.chargeId))
           .where(
             and(inArray(charges.billId, ids), isNull(refunds.creditBillId)),
           )
-          // by position: the two flags, as Postgres groups by an output's
-          // place
-          .groupBy(charges.billId, sql`3`, sql`4`);
+          // by position: the three flags, as Postgres groups by an
+          // output's place
+          .groupBy(charges.billId, sql`3`, sql`4`, sql`5`);
   // per Charge: what of ours failed, what's been given back, and whether a
   // second payment's giving back was refused or failed
   const owing =
@@ -1841,13 +1846,19 @@ export const billRefundedOf = async (
           )
           .where(inArray(charges.billId, ids))
           .groupBy(charges.id);
-  const sum = (billId: string, failed: boolean, twice?: boolean) =>
+  const sum = (
+    billId: string,
+    failed: boolean,
+    twice?: boolean,
+    forJob?: boolean,
+  ) =>
     rows
       .filter(
         (r) =>
           r.billId === billId &&
           r.failed === failed &&
-          (twice === undefined || r.twice === twice),
+          (twice === undefined || r.twice === twice) &&
+          (forJob === undefined || r.forJob === forJob),
       )
       .reduce((total, r) => total + r.cents, 0);
   return {
@@ -1855,6 +1866,7 @@ export const billRefundedOf = async (
       bill.totalCents < 0
         ? bill.creditRefundedCents
         : sum(bill.id, false, false),
+    outside: (bill: Pick<Bill, "id">) => sum(bill.id, false, false, false),
     owed: (bill: Pick<Bill, "id">) =>
       owing
         .filter((c) => c.billId === bill.id)

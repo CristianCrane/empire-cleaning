@@ -287,6 +287,7 @@ describe("making Bills", () => {
         totalCents: priceCents - depositCents,
         billRefundedCents: 0,
         refundOwedCents: 0,
+        refundedOutsideCents: 0,
         cents: priceCents - depositCents,
         refundedCents: 0,
       },
@@ -2256,7 +2257,7 @@ describe("refunding a paid Bill", () => {
     const after = await billOf(office, bill.id);
     expect(after.billRefundedCents).toBe(0);
     expect(after.refunds).toEqual([
-      expect.objectContaining({ cents: 2000, state: "failed" }),
+      expect.objectContaining({ cents: 2000, state: "failed", owed: true }),
     ]);
     expect(after.refund!.why).toBe("A refund to this card failed.");
     expect(after.refundOwedCents).toBe(2000);
@@ -2351,11 +2352,15 @@ describe("switching weekly billing off", () => {
       const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
       const payment = await paymentOf(row!);
       expect(payment.owedCents).toBe(0);
-      // the Bill it went on says what it gave back
+      // the Bill it went on says what it gave back, all of it the Job's
+      // ledger's: nothing a later correction gives back again (#534's
+      // critical review C14)
       expect(payment.bills).toEqual([
         expect.objectContaining({
           number: "EC-000001",
           refundedCents: extra!.totalCents,
+          billRefundedCents: extra!.totalCents,
+          refundedOutsideCents: 0,
         }),
       ]);
       // settling again gives nothing more back
@@ -2934,6 +2939,19 @@ describe("a refunded Bill and what's around it", () => {
       .post(`/api/bills/${bill.id}/refund`)
       .send({ cents, leftCents: bill.refund!.leftCents })
       .expect(200);
+  test("what Jen gives back of a Bill is what its clean's corrections would give back again (C3, C14)", async () => {
+    const { office, jobId, bill } = await paidBill();
+    await refund(office, bill, 2000);
+    const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+    expect((await paymentOf(row!)).bills).toEqual([
+      expect.objectContaining({
+        refundedCents: 0,
+        billRefundedCents: 2000,
+        refundedOutsideCents: 2000,
+      }),
+    ]);
+  });
+
   // the clean undone, a week's Bill made, then done again and billed
   const undoneAndRedone = async (jobId: string) => {
     const [done] = await db.select().from(jobs).where(eq(jobs.id, jobId));
@@ -3073,8 +3091,10 @@ describe("a refunded Bill and what's around it", () => {
 
     const after = await billOf(office, bill.id);
     expect(after.billRefundedCents).toBe(0);
-    // given back in the dashboard: nothing's owed (F24)
+    // given back in the dashboard: nothing's owed, and no row asks for it,
+    // though our own give-back was turned down first (F24, F28)
     expect(after.refundOwedCents).toBe(0);
+    expect(after.refunds).toEqual([]);
     expect(after.refund).toMatchObject({
       leftCents: bill.totalCents,
       why: null,
@@ -3097,7 +3117,12 @@ describe("a refunded Bill and what's around it", () => {
   test("a second payment whose giving back was turned down is owed back, on the badge and the alert alike (F24)", async () => {
     const { office, bill } = await paidBill();
     await paidTwice(bill.id, 4000, { inDashboard: false });
-    expect((await billOf(office, bill.id)).refundOwedCents).toBe(4000);
+    const after = await billOf(office, bill.id);
+    expect(after.refundOwedCents).toBe(4000);
+    // and on its row (F28)
+    expect(after.refunds).toEqual([
+      expect.objectContaining({ kind: "paidAgain", owed: true }),
+    ]);
   });
 
   test("one made in Stripe's dashboard that fails isn't owed back: a discount undone (F24, ADR-0023)", async () => {
@@ -3111,7 +3136,7 @@ describe("a refunded Bill and what's around it", () => {
     await webhook(testPayments().failRefund(refundId)).expect(200);
     const after = await billOf(office, bill.id);
     expect(after.refunds).toEqual([
-      expect.objectContaining({ cents: 1500, state: "failed" }),
+      expect.objectContaining({ cents: 1500, state: "failed", owed: false }),
     ]);
     expect(after.refundOwedCents).toBe(0);
   });

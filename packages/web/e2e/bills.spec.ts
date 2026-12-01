@@ -1221,12 +1221,12 @@ test("undoing a clean's completion after its Bill was refunded warns the money g
   await pageAction(page, "Mark not done");
   const undo = page.getByRole("alertdialog");
   await expect(undo).toContainText(
-    `Bill EC-000001 already gave back ${total} for this clean, so this gives the client that money back a second time, off their next bill.`,
+    `Bill EC-000001 already gave back ${total} for this clean, so this gives Casey that much again, off their next bill.`,
   );
   await undo.getByRole("button", { name: "Keep it" }).click();
 
-  // billed per clean now, the undo refunds the card straight away: still
-  // warned (#534's critical review C11)
+  // billed per clean now, the undo refunds what's left of what they paid,
+  // so up to that much (#534's critical review C11, C15)
   await page.goto(`/office/clients/${clientId}`);
   const billing = page.getByRole("region", { name: "Billing" });
   await billing.getByRole("button", { name: "Edit" }).click();
@@ -1237,6 +1237,6 @@ test("undoing a clean's completion after its Bill was refunded warns the money g
   await page.goto(`/office/jobs/${jobId}`);
   await pageAction(page, "Mark not done");
   await expect(undo).toContainText(
-    `Bill EC-000001 already gave back ${total} for this clean, so this gives the client that money back a second time, to their card.`,
+    `Bill EC-000001 already gave back ${total} for this clean, so this gives Casey up to that much again, from what's left of what they paid, even the deposit.`,
   );
 });

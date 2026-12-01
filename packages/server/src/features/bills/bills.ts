@@ -1448,6 +1448,19 @@ const refundsOn = async (
   const recorded = new Set(given.map((g) => g.refund.gatewayRef));
   const cardOfCharge = new Map(mine.map((c) => [c.id, c.card]));
   const isAgain = new Set(again.map((c) => c.id));
+  // what's owed again, row by row, as billRefundedOf's `owed` adds it up
+  // (#534's review F24, F28): a refund of ours that failed, never one made
+  // in Stripe's dashboard (ADR-0023) or a credit's, which is the Client's
+  // credit again (markRefundFailed); a second payment while it isn't all
+  // given back. One given back in the end shows nothing (O6)
+  const givenBack = (chargeId: string | null) => {
+    const charge = again.find((c) => c.id === chargeId);
+    if (!charge) return false;
+    const made = given
+      .filter((g) => g.refund.chargeId === charge.id && !g.refund.failedAt)
+      .reduce((sum, g) => sum + g.refund.amountCents, 0);
+    return made >= charge.amountCents;
+  };
 
   const rows: BillRefund[] = [
     ...given.map(({ refund, card }): BillRefund => ({
@@ -1464,6 +1477,9 @@ const refundsOn = async (
         : null,
       state: refund.failedAt ? "failed" : "made",
       reason: null,
+      owed: isAgain.has(refund.chargeId)
+        ? !!refund.failedAt && !givenBack(refund.chargeId)
+        : !!refund.failedAt && !refund.atProvider && !refund.creditBillId,
     })),
     ...asked.flatMap((a): BillRefund[] => {
       // one asked again, or recorded as a Refund above
@@ -1479,12 +1495,21 @@ const refundsOn = async (
           // made with no Refund recorded yet: given, the Clock records it
           state: a.status === "refused" ? "refused" : "going",
           reason: a.status === "refused" ? a.reason : null,
+          owed:
+            a.kind === "paid_twice" &&
+            a.status === "refused" &&
+            !givenBack(a.forId),
         },
       ];
     }),
   ]
-    // a second payment given back cancels it out: nothing to show (O6)
-    .filter((r) => !(r.kind === "paidAgain" && r.state === "made"))
+    // a second payment given back cancels it out: nothing to show (O6),
+    // its tries that failed or were turned down on the way included (F28)
+    .filter(
+      (r) =>
+        !(r.kind === "paidAgain" && (r.state === "made" || !r.owed)) ||
+        r.state === "going",
+    )
     .sort((a, b) => a.at.localeCompare(b.at));
 
   const left = [

@@ -1898,8 +1898,14 @@ export type JobPayment = {
     | "billRefundedCents"
     | "refundOwedCents"
   > & {
+    // this Job's share of it, and what's back of that share for the Job
+    // (its ledger's)
     cents: number;
     refundedCents: number;
+    // what's back of the Bill that no Job's ledger counts: the Office's
+    // "Refund this bill" or the provider's dashboard. A correction to the
+    // Job after it gives that back again (#534's critical review C3, C14)
+    refundedOutsideCents: number;
   })[];
   // still to take (positive) or to give back (negative)
   owedCents: number;
@@ -2365,6 +2371,16 @@ export const refundedAll = (
   bill.billRefundedCents > 0 &&
   bill.billRefundedCents >= Math.abs(bill.totalCents);
 
+// what's left of a clean's share on a Bill, as the Client's receipt and
+// the Office's Job page show it: none once the Bill is given back whole,
+// which gave back this clean's share too (#534's review F29)
+export const shareLeft = (
+  bill: Pick<BillSummary, "status" | "totalCents" | "billRefundedCents"> & {
+    cents: number;
+    refundedCents: number;
+  },
+) => (refundedAll(bill) ? 0 : bill.cents - bill.refundedCents);
+
 // why the payment service turned a refund down at once, by its reason, as
 // the Office reads it on the Bill's row and in the dialog, with what to do
 // about it there (#534's design review U9); none for a reason we don't
@@ -2420,6 +2436,9 @@ export type BillRefund = {
   creditFrom: string | null;
   state: "made" | "going" | "failed" | "refused";
   reason: string | null;
+  // whether it's owed to the Client again, so the Office gives it back
+  // another way: the rule refundOwedCents adds up (#534's review F24, F28)
+  owed: boolean;
 };
 
 export type BillPaying =

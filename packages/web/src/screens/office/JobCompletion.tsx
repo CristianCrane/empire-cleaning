@@ -3,7 +3,8 @@ import {
   formats,
   messages,
   ON_THAT_WEEKS_BILL,
-  refundedAll,
+  firstNameOf,
+  shareLeft,
   upperFirst,
 } from "@empire-cleaning/models";
 import { Fragment, useState, type ReactNode } from "react";
@@ -68,8 +69,10 @@ const { formatDate, formatMoney } = formats.en;
 const { feeName } = messages.en;
 
 // where what a weekly-billed Job still owes goes, once its week's Bill is
-// made: the price changes' note and Money's To bill both say it
-const ON_THE_NEXT_BILL = "goes on the client's next bill";
+// made: the price changes' note and Money's To bill both say it. The
+// Client by first name, as Office > Bill names them (#534's UX review U15)
+const onTheNextBill = (job: OfficeJob) =>
+  `goes on ${firstNameOf(job.client.name)}'s next bill`;
 
 // a price change the Cleaner reported, waiting on the Office: the Job's
 // badge and its row's both say so
@@ -469,24 +472,32 @@ function ReviewForm({
 // where a change to a Completed Job's price goes: charged or refunded now,
 // or on the Client's next weekly Bill (ADR-0016)
 const settledHow = (job: OfficeJob) =>
-  job.weeklyBill ? ON_THE_NEXT_BILL : "is charged or refunded straight away";
+  job.weeklyBill ? onTheNextBill(job) : "is charged or refunded straight away";
 
 // a Bill Jen refunded isn't taken off what a correction gives back (C3,
 // #534: the user's call), so each door that can give this clean's money
 // back says so before she presses (#534's critical review C11, change
-// review F25), however the Client is billed now: what's back of each, up
-// to this clean's part of it (UX review U14)
+// review F25), however the Client is billed now. Only what no Job's ledger
+// counts (refundedOutsideCents: a correction's own refund is counted
+// already, C14), up to this clean's part (UX review U14). Billed weekly,
+// the next Bill takes all of it off; per clean, it's given back from what's
+// left of what they paid, which after a whole Bill's refund is the
+// Deposit, so it's "up to" (C15)
 function RefundedAlready({ job, doing }: { job: OfficeJob; doing: string }) {
   const refunded = (job.payment?.bills ?? []).filter(
-    (b) => b.totalCents > 0 && b.billRefundedCents > 0,
+    (b) => b.totalCents > 0 && b.refundedOutsideCents > 0,
   );
   if (refunded.length === 0) return null;
   const back = refunded.reduce(
-    (sum, b) => sum + Math.min(b.cents, b.billRefundedCents),
+    (sum, b) => sum + Math.min(b.cents, b.refundedOutsideCents),
     0,
   );
+  const name = firstNameOf(job.client.name);
   // a Bill with other cleans on it: its refund may be theirs
-  const upTo = refunded.some((b) => b.cents < b.totalCents) ? "up to " : "";
+  const upTo =
+    !job.weeklyBill || refunded.some((b) => b.cents < b.totalCents)
+      ? "up to "
+      : "";
   return (
     <Notice tone="warning">
       {/* one paragraph: Notice stacks each child as its own line */}
@@ -498,10 +509,12 @@ function RefundedAlready({ job, doing }: { job: OfficeJob; doing: string }) {
             <span className="whitespace-nowrap">{b.number}</span>
           </Fragment>
         ))}{" "}
-        already gave back {upTo}
-        {formatMoney(back)} for this clean, so {doing} gives the client that
-        money back a second time,{" "}
-        {job.weeklyBill ? "off their next bill" : "to their card"}.
+        already gave back {formatMoney(back)} for this clean, so {doing} gives{" "}
+        {name} {upTo}that much again,{" "}
+        {job.weeklyBill
+          ? "off their next bill"
+          : "from what's left of what they paid, even the deposit"}
+        .
       </p>
     </Notice>
   );
@@ -579,10 +592,10 @@ function ConfirmRemove({
   return (
     <>
       <p>
-        If it changed the price, the difference {settledHow(job)}, and we email
-        the client.
+        If it changed the price, the difference {settledHow(job)}, and we email{" "}
+        {firstNameOf(job.client.name)}.
       </p>
-      {adjustment.priceCents > 0 && (
+      {counts(adjustment) && adjustment.priceCents > 0 && (
         <RefundedAlready job={job} doing="removing it" />
       )}
       {action.problem && <Notice tone="danger">{action.problem}</Notice>}
@@ -629,9 +642,10 @@ export function UndoCompletion({
               : ""}{" "}
             and{" "}
             {job.weeklyBill
-              ? "what its bills charged comes off the client's next bill"
+              ? `what its bills charged comes off ${firstNameOf(job.client.name)}'s next bill`
               : "everything paid except the deposit is refunded"}
-            . We email the client, and the cleaner can mark it done again.
+            . We email {firstNameOf(job.client.name)}, and the cleaner can mark
+            it done again.
           </p>
           <RefundedAlready job={job} doing="this" />
           {action.problem && <Notice tone="danger">{action.problem}</Notice>}
@@ -765,12 +779,9 @@ export function JobMoney({ job, lineUp }: { job: OfficeJob; lineUp: 2 | 3 }) {
                 key={b.id}
                 icon={Files}
                 label="On a weekly bill"
-                // a Bill given back whole gave back this clean's share
-                // too, and its badge says where it stands, as the Client's
+                // its badge says where it stands, as the Client's
                 // receipt does (#534)
-                value={formatMoney(
-                  refundedAll(b) ? 0 : b.cents - b.refundedCents,
-                )}
+                value={formatMoney(shareLeft(b))}
                 line={
                   <span className="flex flex-wrap items-center gap-x-2">
                     <Link
@@ -804,7 +815,7 @@ export function JobMoney({ job, lineUp }: { job: OfficeJob; lineUp: 2 | 3 }) {
               line={
                 payment.bills.length === 0
                   ? upperFirst(ON_THAT_WEEKS_BILL)
-                  : upperFirst(ON_THE_NEXT_BILL)
+                  : upperFirst(onTheNextBill(job))
               }
             />
           ) : (

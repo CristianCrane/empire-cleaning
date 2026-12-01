@@ -379,8 +379,9 @@ const refundTo = (t: T, r: BillRefund, forClient: boolean) =>
 // `toBelow`: where it went is said once under the rows, not on each;
 // `who`, the Client's first name, as the Office's alerts name them (#534's
 // UX review U12). One that failed says "failed", as the badge and the
-// alert do (U13); a credit's is the Client's credit again
-// (markRefundFailed), so nothing is owed (#534's critical review C12)
+// alert do (U13); whether it's owed, and so a warning, is the server's
+// `owed`, the rule the badge and the alert read (#534's review F28). A
+// credit's is the Client's credit again (markRefundFailed; C12)
 const refundRow = (
   t: T,
   r: BillRefund,
@@ -402,7 +403,7 @@ const refundRow = (
       : {
           label: `Paid again ${day}, ${amount}: giving it back failed.`,
           cents: null,
-          owed: true,
+          owed: r.owed,
         };
   switch (r.state) {
     case "made":
@@ -431,7 +432,7 @@ const refundRow = (
         : {
             label: `Refund of ${amount} on ${day} failed.`,
             cents: null,
-            owed: true,
+            owed: r.owed,
           };
     case "refused": {
       const why = r.reason ? refundRefusals[r.reason]?.why(who) : undefined;

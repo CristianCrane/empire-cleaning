@@ -59,7 +59,7 @@ import {
   oneStop,
   stopAfter,
   onItsPage,
-  refundedAll,
+  shareLeft,
 } from "@empire-cleaning/models";
 import { cleanBadge } from "./clean-badge.tsx";
 import { BillStatusBadge } from "../BillParts.tsx";
@@ -980,10 +980,7 @@ function Receipt({ job }: { job: ClientJobDetail }) {
                 )}
               </span>
             }
-            // a Bill given back whole gave back this clean's share too
-            value={t.formatMoney(
-              refundedAll(bill) ? 0 : bill.cents - bill.refundedCents,
-            )}
+            value={t.formatMoney(shareLeft(bill))}
           />
         ))}
         {payment.bills.length === 0 && (
