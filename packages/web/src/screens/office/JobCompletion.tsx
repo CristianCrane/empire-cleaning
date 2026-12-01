@@ -469,6 +469,42 @@ function ReviewForm({
 const settledHow = (job: OfficeJob) =>
   job.weeklyBill ? ON_THE_NEXT_BILL : "is charged or refunded straight away";
 
+// a Bill Jen refunded isn't taken off what a correction gives back (C3,
+// #534: the user's call), so each door that can give this clean's money
+// back says so before she presses (#534's critical review C11, change
+// review F25), however the Client is billed now: what's back of each, up
+// to this clean's part of it (UX review U14)
+function RefundedAlready({ job, doing }: { job: OfficeJob; doing: string }) {
+  const refunded = (job.payment?.bills ?? []).filter(
+    (b) => b.totalCents > 0 && b.billRefundedCents > 0,
+  );
+  if (refunded.length === 0) return null;
+  const back = refunded.reduce(
+    (sum, b) => sum + Math.min(b.cents, b.billRefundedCents),
+    0,
+  );
+  // a Bill with other cleans on it: its refund may be theirs
+  const upTo = refunded.some((b) => b.cents < b.totalCents) ? "up to " : "";
+  return (
+    <Notice tone="warning">
+      {/* one paragraph: Notice stacks each child as its own line */}
+      <p>
+        {refunded.length === 1 ? "Bill " : "Bills "}
+        {refunded.map((b, i) => (
+          <Fragment key={b.number}>
+            {i > 0 && " and "}
+            <span className="whitespace-nowrap">{b.number}</span>
+          </Fragment>
+        ))}{" "}
+        already gave back {upTo}
+        {formatMoney(back)} for this clean, so {doing} gives the client that
+        money back a second time,{" "}
+        {job.weeklyBill ? "off their next bill" : "to their card"}.
+      </p>
+    </Notice>
+  );
+}
+
 // an Adjustment that counts: change its price, charging or refunding the
 // difference, or remove it
 function CorrectForm({
@@ -491,6 +527,7 @@ function CorrectForm({
           : "This takes the price off the job."}{" "}
         A correction {settledHow(job)}.
       </p>
+      <RefundedAlready job={job} doing="lowering its price" />
       <PriceForm
         label={
           adjustment.priceCents < 0
@@ -543,6 +580,9 @@ function ConfirmRemove({
         If it changed the price, the difference {settledHow(job)}, and we email
         the client.
       </p>
+      {adjustment.priceCents > 0 && (
+        <RefundedAlready job={job} doing="removing it" />
+      )}
       {action.problem && <Notice tone="danger">{action.problem}</Notice>}
       <Actions>
         <Button variant="quiet" onPress={close}>
@@ -576,13 +616,6 @@ export function UndoCompletion({
   ...state
 }: { job: OfficeJob } & DialogState) {
   const action = useAction("It wasn't undone. Please try again.");
-  // a weekly Bill Jen refunded isn't taken off what comes off the next one
-  // (C3, #534: the user's call), so the dialog says so before she presses
-  const refunded = job.weeklyBill
-    ? (job.payment?.bills ?? []).filter(
-        (b) => b.totalCents > 0 && b.billRefundedCents > 0,
-      )
-    : [];
   return (
     <Dialog title="Mark this job not done?" role="alertdialog" {...state}>
       {({ close }) => (
@@ -598,22 +631,7 @@ export function UndoCompletion({
               : "everything paid except the deposit is refunded"}
             . We email the client, and the cleaner can mark it done again.
           </p>
-          {refunded.length > 0 && (
-            <Notice tone="warning">
-              {/* one paragraph: Notice stacks each child as its own line */}
-              <p>
-                {refunded.length === 1 ? "Bill " : "Bills "}
-                {refunded.map((b, i) => (
-                  <Fragment key={b.number}>
-                    {i > 0 && " and "}
-                    <span className="whitespace-nowrap">{b.number}</span>
-                  </Fragment>
-                ))}{" "}
-                {refunded.length === 1 ? "was" : "were"} already refunded, so
-                this gives the client that money back a second time.
-              </p>
-            </Notice>
-          )}
+          <RefundedAlready job={job} doing="this" />
           {action.problem && <Notice tone="danger">{action.problem}</Notice>}
           <Actions>
             <Button variant="quiet" onPress={close}>

@@ -254,7 +254,7 @@ function refundAlerts(bill: BillView): (Alert | false)[] {
       children: (
         <>
           <strong>
-            {formatMoney(owed)} didn't get back to {name}.
+            Refunding {formatMoney(owed)} to {name} failed.
           </strong>{" "}
           Give it back another way.
         </>
@@ -424,10 +424,14 @@ function RefundBill({ bill, ...state }: { bill: BillView } & DialogState) {
   const over = cents > left;
   const can = cents > 0 && !over;
   // Stripe turned this press down for a reason pressing again can't change
-  // (a dispute), so the button greys with it (#534's UX review U5)
+  // (a dispute), so the button greys with it (#534's UX review U5): read
+  // from a row this press added, never an older one, as a press that failed
+  // for another reason adds none (#534's critical review C13)
+  const [rowsAtPress, setRowsAtPress] = useState(bill.refunds.length);
   const last = bill.refunds.at(-1);
   const stuck =
     !!action.problem &&
+    bill.refunds.length > rowsAtPress &&
     last?.state === "refused" &&
     !!last.reason &&
     refundRefusals[last.reason]?.again === false;
@@ -441,6 +445,7 @@ function RefundBill({ bill, ...state }: { bill: BillView } & DialogState) {
           onSubmit={(e) => {
             e.preventDefault();
             if (!can || held) return;
+            setRowsAtPress(bill.refunds.length);
             void action
               .run(
                 () =>

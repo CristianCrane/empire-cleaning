@@ -2258,7 +2258,7 @@ describe("refunding a paid Bill", () => {
     expect(after.refunds).toEqual([
       expect.objectContaining({ cents: 2000, state: "failed" }),
     ]);
-    expect(after.refund!.why).toBe("A refund to this card didn't go through.");
+    expect(after.refund!.why).toBe("A refund to this card failed.");
     expect(after.refundOwedCents).toBe(2000);
     await refund(office, after, 100).expect(409);
   });

@@ -1138,7 +1138,7 @@ test("a refund the provider turns down says why and what to do, and the dialog s
   await amount(dialog).fill("50");
   await dialog.getByRole("button", { name: "Refund $50.00" }).click();
   await expect(dialog.getByRole("alert")).toHaveText(
-    "Stripe turned this refund down: the client had disputed the payment with their bank. Their bank has given it back already. If they should keep it, accept the dispute in Stripe.",
+    "Stripe turned this refund down: Casey had disputed the payment with their bank. Stripe holds what Casey disputed until the bank decides. To give all of it back, accept the dispute in Stripe. To give back less, answer the dispute there and say so.",
   );
   // no amount goes while it's disputed: pressing again can't work
   await expect(
@@ -1161,7 +1161,7 @@ test("a refund that fails after it's made asks the Office to give it back anothe
   await failRefunds(null);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(details(page)).toContainText(
-    "turned down by Stripe: the client had disputed the payment with their bank.",
+    "turned down by Stripe: Casey had disputed the payment with their bank.",
   );
 
   dialog = await refundDialog(page);
@@ -1173,18 +1173,18 @@ test("a refund that fails after it's made asks the Office to give it back anothe
   await page.reload();
   await expect(
     page.getByRole("alert").or(page.getByRole("status")).filter({
-      hasText: "$20.00 didn't get back to Casey. Give it back another way.",
+      hasText: "Refunding $20.00 to Casey failed. Give it back another way.",
     }),
   ).toBeVisible();
   await expect(details(page)).toContainText(
-    /Refund of \$20\.00 on .* didn't go through\./,
+    /Refund of \$20\.00 on .* failed\./,
   );
   // the badge says what waits on her, not Paid's all-clear
   await expect(titleBadge(page, "Refund failed")).toBeVisible();
   await expectGreyedPageActions(
     page,
     ["Refund this bill"],
-    "A refund to this card didn't go through.",
+    "A refund to this card failed.",
   );
 });
 
@@ -1194,10 +1194,13 @@ test("a refund that fails after it's made asks the Office to give it back anothe
 test("undoing a clean's completion after its Bill was refunded warns the money goes back twice", async ({
   page,
 }) => {
-  const { billId, jobId } = await billed();
+  const { billId, jobId, clientId } = await billed();
   await signedInAs(page, olive.email);
   await page.goto(`/office/bills/${billId}`);
   const dialog = await refundDialog(page);
+  const total = (
+    await dialog.getByRole("button", { name: /^Refund \$/ }).innerText()
+  ).replace("Refund ", "");
   await dialog.getByRole("button", { name: /^Refund \$/ }).click();
   await expect(titleBadge(page, "Refunded")).toBeVisible();
 
@@ -1212,7 +1215,24 @@ test("undoing a clean's completion after its Bill was refunded warns the money g
   await signedInAs(page, olive.email);
   await page.goto(`/office/jobs/${jobId}`);
   await pageAction(page, "Mark not done");
-  await expect(page.getByRole("alertdialog")).toContainText(
-    "Bill EC-000001 was already refunded, so this gives the client that money back a second time.",
+  const undo = page.getByRole("alertdialog");
+  await expect(undo).toContainText(
+    `Bill EC-000001 already gave back ${total} for this clean, so this gives the client that money back a second time, off their next bill.`,
+  );
+  await undo.getByRole("button", { name: "Keep it" }).click();
+
+  // billed per clean now, the undo refunds the card straight away: still
+  // warned (#534's critical review C11)
+  await page.goto(`/office/clients/${clientId}`);
+  const billing = page.getByRole("region", { name: "Billing" });
+  await billing.getByRole("button", { name: "Edit" }).click();
+  const switching = page.getByRole("dialog", { name: "Billing" });
+  await switching.getByText("Bill weekly").click();
+  await switching.getByRole("button", { name: "Save" }).click();
+  await expect(billing).toContainText("Per job, when each is done");
+  await page.goto(`/office/jobs/${jobId}`);
+  await pageAction(page, "Mark not done");
+  await expect(undo).toContainText(
+    `Bill EC-000001 already gave back ${total} for this clean, so this gives the client that money back a second time, to their card.`,
   );
 });

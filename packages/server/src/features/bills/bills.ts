@@ -1534,16 +1534,16 @@ const whyNoRefund = ({
     : paying
       ? { held: "paying", why: "A payment on this bill is going through." }
       : left === 0
-        ? { held: "failed", why: "A refund to this card didn't go through." }
+        ? { held: "failed", why: "A refund to this card failed." }
         : { held: null, why: null };
 
 // what Stripe turning a refund down at once says to the Office, by its
 // code: never the card's bank, which turns one down later (C4), each with
-// what to do (#534 design review U9)
-const refusedWords = (reason: string | null) => {
+// what to do (#534 design review U9), naming the Client as `who` (U12)
+const refusedWords = (reason: string | null, who: string) => {
   const said = reason ? refundRefusals[reason] : undefined;
   return said
-    ? `Stripe turned this refund down: ${said.why}. ${said.next}`
+    ? `Stripe turned this refund down: ${said.why(who)}. ${said.next(who)}`
     : "Stripe turned this refund down, so nothing went back. Try again later.";
 };
 
@@ -1606,7 +1606,13 @@ export const refundBill = async (
       for: bill.id,
     });
     if (refunded.given === 0 && refunded.refused) {
-      throw new ConflictError(refusedWords(refunded.refused.reason));
+      const [client] = await tx
+        .select({ name: clients.name })
+        .from(clients)
+        .where(eq(clients.id, bill.clientId));
+      throw new ConflictError(
+        refusedWords(refunded.refused.reason, firstNameOf(client!.name)),
+      );
     }
     return { refunded, card: state.refund.card };
   });

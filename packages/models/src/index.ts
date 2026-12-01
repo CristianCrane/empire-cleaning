@@ -2370,28 +2370,35 @@ export const refundedAll = (
 // about it there (#534's design review U9); none for a reason we don't
 // know. `why` is past, as the row keeps it after the reason is gone (#534's
 // UX review U4); `again`, whether pressing again can work, so the dialog
-// greys its button when it can't (U5). A disputed payment can't be refunded
-// while the dispute is open, and the client's bank has given it back
-// already: accepting the dispute lets them keep it
-// (https://docs.stripe.com/disputes/how-disputes-work, U6). Office words,
-// English (ADR-0025)
+// greys its button when it can't (U5); `who`, the Client's first name, as
+// the rest of the Bill's page names them (U12). A disputed payment can't be
+// refunded while the dispute is open, and Stripe holds what was disputed
+// until the bank decides: accepting the dispute gives all of that back,
+// and answering it is where giving back less is said
+// (https://docs.stripe.com/disputes/how-disputes-work, checked 2026-12-01;
+// U6). Office words, English (ADR-0025)
 export const refundRefusals: Record<
   string,
-  { why: string; next: string; again: boolean }
+  {
+    why: (who: string) => string;
+    next: (who: string) => string;
+    again: boolean;
+  }
 > = {
   charge_disputed: {
-    why: "the client had disputed the payment with their bank",
-    next: "Their bank has given it back already. If they should keep it, accept the dispute in Stripe.",
+    why: (who) => `${who} had disputed the payment with their bank`,
+    next: (who) =>
+      `Stripe holds what ${who} disputed until the bank decides. To give all of it back, accept the dispute in Stripe. To give back less, answer the dispute there and say so.`,
     again: false,
   },
   amount_too_large: {
-    why: "it was more than was left on the payment",
-    next: "Check the bill's refunds and try a smaller amount.",
+    why: () => "it was more than was left on the payment",
+    next: () => "Check the bill's refunds and try a smaller amount.",
     again: true,
   },
   balance_insufficient: {
-    why: "the Stripe balance was too low",
-    next: "Add to it in Stripe, then try again.",
+    why: () => "the Stripe balance was too low",
+    next: () => "Add to it in Stripe, then try again.",
     again: true,
   },
 };

@@ -2,6 +2,7 @@ import {
   CLIENT_TO_APPROVE,
   asksTheClient,
   catalog,
+  firstNameOf,
   type Language,
   onItsPage,
   refundedAll,
@@ -375,12 +376,17 @@ const refundTo = (t: T, r: BillRefund, forClient: boolean) =>
       ? t.w.toPaidWith
       : "to the card it was paid with";
 
-// `toBelow`: where it went is said once under the rows, not on each
+// `toBelow`: where it went is said once under the rows, not on each;
+// `who`, the Client's first name, as the Office's alerts name them (#534's
+// UX review U12). One that failed says "failed", as the badge and the
+// alert do (U13); a credit's is the Client's credit again
+// (markRefundFailed), so nothing is owed (#534's critical review C12)
 const refundRow = (
   t: T,
   r: BillRefund,
   forClient: boolean,
   toBelow: boolean,
+  who: string,
 ): { label: string; cents: number | null; owed: boolean } => {
   const { w, dayOf, formatMoney } = t;
   const day = dayOf(r.at);
@@ -394,7 +400,7 @@ const refundRow = (
           owed: false,
         }
       : {
-          label: `Paid again ${day}, ${amount}: giving it back didn't go through.`,
+          label: `Paid again ${day}, ${amount}: giving it back failed.`,
           cents: null,
           owed: true,
         };
@@ -416,13 +422,19 @@ const refundRow = (
         owed: false,
       };
     case "failed":
-      return {
-        label: `Refund of ${amount} on ${day} didn't go through.`,
-        cents: null,
-        owed: true,
-      };
+      return r.kind === "credit"
+        ? {
+            label: `Refund of ${amount} on ${day} failed, so it's ${who}'s credit again.`,
+            cents: null,
+            owed: false,
+          }
+        : {
+            label: `Refund of ${amount} on ${day} failed.`,
+            cents: null,
+            owed: true,
+          };
     case "refused": {
-      const why = r.reason ? refundRefusals[r.reason]?.why : undefined;
+      const why = r.reason ? refundRefusals[r.reason]?.why(who) : undefined;
       return {
         label: `Refund of ${amount} on ${day} turned down by Stripe${why ? `: ${why}` : ""}.`,
         cents: null,
@@ -585,6 +597,7 @@ export function BillDetail({
                 r,
                 forClient,
                 backTo !== null,
+                firstNameOf(bill.client.name),
               );
               return (
                 <div
