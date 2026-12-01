@@ -1191,7 +1191,7 @@ test("a refund that fails after it's made asks the Office to give it back anothe
 // C3: a Bill's refund names no clean, so undoing a clean's completion after
 // it warns that all of what its Bills charged still comes off the next Bill
 // (the user's call, C3)
-test("undoing a clean's completion after its Bill was refunded warns all of it still comes off", async ({
+test("undoing a clean's completion after its Bill was refunded warns the money goes back twice", async ({
   page,
 }) => {
   const { billId, jobId } = await billed();
