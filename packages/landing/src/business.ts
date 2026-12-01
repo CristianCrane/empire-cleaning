@@ -45,11 +45,11 @@ export const businessWords = catalog({
     // English pages say, in Spanish, that the crew speaks it
     description:
       "House, office and post-construction cleaning in Queens, Brooklyn, Manhattan and Long Island. Se habla español. Request a quote in minutes.",
-    // the page's heading: what we clean, then where, quieter, Long Island
-    // kept on one line (#505)
+    // the page's heading: what we clean, then where, quieter (#505), the
+    // area as Why Empire, the footer and the emails say it
     heading: {
       what: "House and office cleaning",
-      where: "in Queens, Brooklyn, Manhattan and Long Island",
+      where: `in ${shared.area.en}`,
     },
     hours: "Mon–Sat, 8am–6pm",
   },
@@ -59,7 +59,7 @@ export const businessWords = catalog({
       "Limpieza de casas, oficinas y después de obras en Queens, Brooklyn, Manhattan y Long Island. Pida una cotización en minutos.",
     heading: {
       what: "Limpieza de casas y oficinas",
-      where: "en Queens, Brooklyn, Manhattan y Long Island",
+      where: `en ${shared.area.es}`,
     },
     hours: "Lun–Sáb, 8 a.m.–6 p.m.",
   },

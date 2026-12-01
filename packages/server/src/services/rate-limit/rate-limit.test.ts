@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DAY_MS, HOUR_MS, MINUTE_MS } from "@empire-cleaning/models";
+import { business, DAY_MS, HOUR_MS, MINUTE_MS } from "@empire-cleaning/models";
 import { auth } from "#features/auth";
 import {
   api,
@@ -45,7 +45,7 @@ describe("sign-in links (#32)", () => {
     expect(refused.status).toBe(429);
     expect(refused.headers["retry-after"]).toBe("900");
     expect(refused.body.message).toBe(
-      "Too many tries. Please try again in 15 minutes, or call us on (646) 320-9076.",
+      `Too many tries. Please try again in 15 minutes, or call us on ${business.phone.display}.`,
     );
     expect(testEmail().to("casey@example.com")).toHaveLength(6);
 
@@ -111,7 +111,7 @@ describe("sign-in links (#32)", () => {
       String((50 * MINUTE_MS) / 1000),
     );
     expect(refused.body.message).toBe(
-      "Too many tries. Please try again in 50 minutes, or call us on (646) 320-9076.",
+      `Too many tries. Please try again in 50 minutes, or call us on ${business.phone.display}.`,
     );
     expect(testEmail().to("casey@example.com")).toHaveLength(0);
     // real people are being turned away: that's urgent, but once is enough
@@ -153,7 +153,7 @@ describe("Guest Quote Requests (#32)", () => {
     expect(refused.status).toBe(429);
     expect(refused.headers["retry-after"]).toBe(String(DAY_MS / 1000));
     expect(refused.body.message).toBe(
-      "Too many tries. Please try again in 24 hours, or call us on (646) 320-9076.",
+      `Too many tries. Please try again in 24 hours, or call us on ${business.phone.display}.`,
     );
     expect(testEmail().to(casey.email)).toHaveLength(6);
     const office = await signInAsOffice();

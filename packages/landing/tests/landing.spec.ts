@@ -305,8 +305,7 @@ test.describe("requesting a Quote", () => {
         status: 429,
         headers: { "retry-after": "720" },
         json: {
-          message:
-            "Too many tries. Please try again in 12 minutes, or call us on (646) 320-9076.",
+          message: `Too many tries. Please try again in 12 minutes, or call us on ${business.phone.display}.`,
         },
       }),
     );
@@ -316,7 +315,7 @@ test.describe("requesting a Quote", () => {
 
     await expect(
       page.getByText(
-        "Too many tries. Please try again in 12 minutes, or call us on (646) 320-9076.",
+        `Too many tries. Please try again in 12 minutes, or call us on ${business.phone.display}.`,
       ),
     ).toBeVisible();
     await expect(

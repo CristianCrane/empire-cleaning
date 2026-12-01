@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { business } from "@empire-cleaning/models";
 import type {
   BillSummary,
   ClientPastJob,
@@ -370,7 +371,7 @@ describe("Home's hero, with something booked", () => {
       ["Move or skip", "Your Tue, Nov 3 clean"],
       ["How we get in", "Key under the mat"],
       ["Your card", "Visa ending 4242"],
-      ["Call us", "(646) 320-9076"],
+      ["Call us", business.phone.display],
     ]);
   });
 

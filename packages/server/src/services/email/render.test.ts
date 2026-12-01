@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { business } from "@empire-cleaning/models";
 import { renderEmail } from "./render.tsx";
 import {
   amounts,
@@ -26,9 +27,9 @@ describe("the email layout", () => {
     expect(html).toMatch(
       /<img alt="Empire Cleaning &amp; Pro Services Inc"[^>]* src="https:\/\/landing.example\/email-logo.png"/,
     );
-    expect(html).toContain("(646) 320-9076");
+    expect(html).toContain(business.phone.display);
     expect(text).toBe(
-      "Hello\n\n-- \nEmpire Cleaning & Pro Services Inc · Queens, NYC and Long Island · (646) 320-9076 · empirecleaningandpro.com",
+      `Hello\n\n-- \nEmpire Cleaning & Pro Services Inc · ${business.area.en} · ${business.phone.display} · empirecleaningandpro.com`,
     );
   });
 
@@ -40,9 +41,9 @@ describe("the email layout", () => {
 
     expect(html).toMatch(/<html[^>]* lang="es"/);
     expect(html).toContain(">Hola, Ana:</p>");
-    expect(html).toContain("Queens, NYC y Long Island");
+    expect(html).toContain(business.area.es);
     expect(text).toBe(
-      "Hola, Ana:\n\nHola\n\n-- \nEmpire Cleaning & Pro Services Inc · Queens, NYC y Long Island · (646) 320-9076 · empirecleaningandpro.com",
+      `Hola, Ana:\n\nHola\n\n-- \nEmpire Cleaning & Pro Services Inc · ${business.area.es} · ${business.phone.display} · empirecleaningandpro.com`,
     );
   });
 
