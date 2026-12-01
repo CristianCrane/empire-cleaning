@@ -1278,6 +1278,12 @@ test.describe("search engines", () => {
       "Se habla español",
     );
     await expect(page.locator("footer")).toContainText(businessWords.en.hours);
+
+    // the Spanish card builds the same phrase from the areas' Spanish names
+    await page.goto("/es/");
+    await expect(page.locator("#why-empire li p").first()).toHaveText(
+      `${business.area.es}.`,
+    );
   });
 
   test("get icons for the tab, the home screen and the results", async ({
