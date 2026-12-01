@@ -2959,11 +2959,21 @@ describe("a refunded Bill and what's around it", () => {
   // what Mark not done says it refunds is what it refunds (critical review
   // C15, UX review U16, change review F31)
   test.each([
-    ["the whole Bill", (total: number) => total],
-    ["less of it than the Deposit", () => 2000],
+    // the whole Bill: only the Deposit is left to give; $20: what's left of
+    // the Bill's Charge, then $20 of the Deposit (change review F32)
+    [
+      "the whole Bill",
+      (total: number) => total,
+      { backCents: 8982, depositCents: 8982 },
+    ],
+    [
+      "less of it than the Deposit",
+      () => 2000,
+      { backCents: 26947, depositCents: 2000 },
+    ],
   ])(
     "billed per clean, after Jen refunds %s, the undo's refund is told as it's given",
-    async (_, cents) => {
+    async (_, cents, told) => {
       const { office, clientId, jobId, bill } = await paidBill();
       await refund(office, bill, cents(bill.totalCents));
       await setBilling(office, clientId, { weekly: false }).expect(200);
@@ -2978,6 +2988,7 @@ describe("a refunded Bill and what's around it", () => {
       const made = (await db.select().from(refunds)).filter(
         (r) => !before.includes(r.id),
       );
+      expect(payment.undo).toEqual(told);
       expect(payment.undo).toEqual({
         backCents: made.reduce((sum, r) => sum + r.amountCents, 0),
         depositCents: made
@@ -2986,6 +2997,39 @@ describe("a refunded Bill and what's around it", () => {
       });
     },
   );
+
+  // what Bills took is given back from their Charges, never from the
+  // Deposit (#241), even when the Bill's Charge can't be refunded: its part
+  // stays owed for the next settling (critical review C20)
+  test("billed per clean, when the Bill's Charge turns a refund down, Mark not done keeps the Deposit", async () => {
+    const { office, clientId, jobId, bill } = await paidBill();
+    await setBilling(office, clientId, { weekly: false }).expect(200);
+    const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+    expect((await paymentOf(row!)).undo).toEqual({
+      backCents: bill.totalCents,
+      depositCents: 0,
+    });
+    const [deposit] = await db
+      .select()
+      .from(charges)
+      .where(and(eq(charges.jobId, jobId), eq(charges.kind, "deposit")));
+    // Casey disputed the Bill's Charge: Stripe turns its refund down
+    const gateway = testPayments();
+    const refundOf = gateway.refund.bind(gateway);
+    const spy = vi
+      .spyOn(gateway, "refund")
+      .mockImplementation(async (input) =>
+        input.chargeId === deposit!.gatewayRef
+          ? refundOf(input)
+          : { ok: false, reason: "charge_disputed" },
+      );
+    try {
+      await undoCompletion(jobId);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(gateway.refunds).toEqual([]);
+  });
 
   // the clean undone, a week's Bill made, then done again and billed
   const undoneAndRedone = async (jobId: string) => {

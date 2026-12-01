@@ -24,6 +24,7 @@ import type {
   AdjustmentStatus,
   AdjustmentView,
   Condition,
+  JobPayment,
   OfficeJob,
 } from "@empire-cleaning/models";
 import {
@@ -644,18 +645,24 @@ function ConfirmRemove({
   );
 }
 
-// what Mark not done refunds, billed per clean: all but the Deposit, unless
-// a Bill's refund left little else, when the server's count says how much
-// of the Deposit goes too (#534's critical review C15, UX review U16)
-const undoRefund = (job: OfficeJob) => {
-  const undo = job.payment?.undo;
-  if (!undo || undo.depositCents === 0)
-    return "everything paid except the deposit is refunded";
-  return `${formatMoney(undo.backCents)} is refunded, ${
-    undo.depositCents === undo.backCents
-      ? "all"
-      : formatMoney(undo.depositCents)
-  } of it from the deposit`;
+// what Mark not done refunds, billed per clean: the server's count of it
+// and how much from the Deposit, which goes last, so after a Bill's refund
+// it may be all there is, or nothing is (#534's critical review C15, C17
+// and C19, UX review U16)
+export const undoRefund = (
+  payment: Pick<JobPayment, "undo" | "charges"> | null,
+) => {
+  const undo = payment?.undo;
+  if (!undo) return "what was paid is refunded";
+  const back = formatMoney(undo.backCents);
+  if (undo.backCents === 0) return "nothing is refunded";
+  // the whole refund the deposit: one fact, said once (UX review U17)
+  if (undo.depositCents === undo.backCents)
+    return `${back} is refunded from the deposit`;
+  if (undo.depositCents > 0)
+    return `${back} is refunded, ${formatMoney(undo.depositCents)} of it from the deposit`;
+  const deposit = payment?.charges.some((c) => c.kind === "deposit");
+  return `${back} is refunded${deposit ? ", and the deposit stays" : ""}`;
 };
 
 // for a Job marked done by mistake: opened from the Job's header
@@ -676,11 +683,14 @@ export function UndoCompletion({
             and{" "}
             {job.weeklyBill
               ? `what its bills charged comes off ${firstNameOf(job.client.name)}'s next bill`
-              : undoRefund(job)}
+              : undoRefund(job.payment)}
             . We email {firstNameOf(job.client.name)}, and the cleaner can mark
             it done again.
           </p>
-          <RefundedAlready job={job} doing="this" onTop />
+          {/* nothing refunded, nothing on top (C19) */}
+          {(job.weeklyBill || job.payment?.undo?.backCents !== 0) && (
+            <RefundedAlready job={job} doing="this" onTop />
+          )}
           {action.problem && <Notice tone="danger">{action.problem}</Notice>}
           <Actions>
             <Button variant="quiet" onPress={close}>

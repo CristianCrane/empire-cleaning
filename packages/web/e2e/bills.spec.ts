@@ -1241,6 +1241,6 @@ test("undoing a clean's completion after its Bill was refunded warns the money g
     `Bill EC-000001 already gave back ${total} for this clean, so this refund is on top of it.`,
   );
   await expect(undo).toContainText(
-    "It goes back to booked and $89.82 is refunded, all of it from the deposit.",
+    "It goes back to booked and $89.82 is refunded from the deposit.",
   );
 });
