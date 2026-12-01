@@ -441,7 +441,11 @@ export class StripePaymentGateway implements PaymentGateway {
     const refund = refunds.find((r) => r.metadata?.[KEY] === idempotencyKey);
     if (!refund) return null;
     return refund.status === "failed" || refund.status === "canceled"
-      ? { ok: false, reason: refund.failure_reason ?? refund.status }
+      ? {
+          ok: false,
+          reason: refund.failure_reason ?? refund.status,
+          refundId: refund.id,
+        }
       : { ok: true, refundId: refund.id };
   }
 

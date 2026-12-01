@@ -1,10 +1,11 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { ClientPayment, SignedInAccount } from "@empire-cleaning/models";
 import { cancelJob, cancelTermsOf } from "#features/cancellation";
 import { eq } from "drizzle-orm";
-import { db } from "#db";
+import { apart, db } from "#db";
 import { paymentOf, settleJob } from "#features/completion";
 import { jobs } from "#features/jobs";
+import { refunds } from "./payments.schema.ts";
 import { FAKE_SIGNATURE } from "../../../tests/fakes/payment-gateway.ts";
 import {
   api,
@@ -44,6 +45,17 @@ const bookedJob = async (byAccountId: string) => {
   await staffMember("Cory Cleaner");
   return acceptedJob({ startsAt: "2026-01-12T14:00:00Z", byAccountId });
 };
+
+// the Office cancels the Job at the Client's word, for no fee, so all its
+// Deposit is refunded
+const cancelledFree = (jobId: string, byAccountId: string) =>
+  cancelJob(jobId, {
+    by: "client",
+    feeCents: 0,
+    reason: null,
+    byAccountId,
+    byClient: false,
+  });
 
 // someone refunds `amount` of a Charge in the provider's dashboard, and the
 // provider tells us
@@ -119,13 +131,7 @@ describe("a refund made in the provider's dashboard", () => {
       feeCents: 0,
       refundCents: deposit.amount - 1000,
     });
-    await cancelJob(job.id, {
-      by: "client",
-      feeCents: 0,
-      reason: null,
-      byAccountId: me.id,
-      byClient: false,
-    });
+    await cancelledFree(job.id, me.id);
 
     expect(testPayments().refunds.map((r) => r.amount)).toEqual([
       deposit.amount - 1000,
@@ -136,13 +142,7 @@ describe("a refund made in the provider's dashboard", () => {
     const me = await officeAccount();
     const job = await bookedJob(me.id);
     const deposit = testPayments().charges[0]!;
-    await cancelJob(job.id, {
-      by: "client",
-      feeCents: 0,
-      reason: null,
-      byAccountId: me.id,
-      byClient: false,
-    });
+    await cancelledFree(job.id, me.id);
 
     await webhook({ kind: "charge_refunded", chargeId: deposit.chargeId });
 
@@ -197,13 +197,7 @@ describe("a refund that fails after it's made", () => {
     const me = await officeAccount();
     const job = await bookedJob(me.id);
     const deposit = testPayments().charges[0]!;
-    await cancelJob(job.id, {
-      by: "client",
-      feeCents: 0,
-      reason: null,
-      byAccountId: me.id,
-      byClient: false,
-    });
+    await cancelledFree(job.id, me.id);
     const [refund] = testPayments().refunds;
 
     await failed(refund!.refundId);
@@ -224,6 +218,105 @@ describe("a refund that fails after it's made", () => {
     expect(testPayments().refunds).toHaveLength(1);
     // told twice, it's one failure
     await failed(refund!.refundId);
+    expect(testMonitoring().signalled("refund_failed")).toHaveLength(1);
+  });
+
+  // critical review C10 (refunds batch 4, recheck 3): refundFrom's
+  // keepRefund writes the attempt made, apart, then records its Refund in
+  // the caller's transaction. A refund.failed landing before that commits
+  // finds no Refund (Read Committed sees only committed rows), finds the
+  // attempt by its ref, and failedAfterMade's insert waits on the
+  // uncommitted Refund, then does nothing (ON CONFLICT DO NOTHING, as
+  // Postgres's transaction-iso page says). The harness has one connection,
+  // so the webhook's two reads of refunds (its marking and its lookup) are
+  // made to miss, as they would then; the rest runs as is
+  test("of ours, failed before its Refund's transaction commits, counts as not given back and is told", async () => {
+    const me = await officeAccount();
+    const job = await bookedJob(me.id);
+    const deposit = testPayments().charges[0]!;
+    await cancelledFree(job.id, me.id);
+    const [refund] = testPayments().refunds;
+
+    const select = db.select.bind(db);
+    let missed = 0;
+    // its marking misses, through whichever pool it goes
+    for (const pool of [db, apart]) {
+      const update = pool.update.bind(pool);
+      vi.spyOn(pool, "update").mockImplementation(((table: never) =>
+        missed === 0 && table === refunds
+          ? ((missed = 1),
+            { set: () => ({ where: () => ({ returning: async () => [] }) }) })
+          : update(table)) as never);
+    }
+    vi.spyOn(db, "select").mockImplementation(((fields: never) => {
+      const query = select(fields);
+      if (missed !== 1) return query;
+      return {
+        from: (table: never) => {
+          if (table !== refunds) return query.from(table);
+          missed = 2;
+          return { where: async () => [] };
+        },
+      };
+    }) as never);
+    await failed(refund!.refundId);
+    vi.restoreAllMocks();
+
+    expect({
+      missed,
+      owed: (await ledgerOf(job.id)).owedCents,
+      told: testMonitoring().signalled("refund_failed").length,
+    }).toEqual({ missed: 2, owed: -deposit.amount, told: 1 });
+  });
+
+  // #534, F7: a retry asked again with the same key, and the provider
+  // replayed its first reply, the refund made, after it had failed
+  test("of ours whose reply was lost counts as not given back once it's found", async () => {
+    const me = await officeAccount();
+    const job = await bookedJob(me.id);
+    const deposit = testPayments().charges[0]!;
+    testPayments().loseNextReply();
+    await cancelledFree(job.id, me.id);
+    const [refund] = testPayments().refunds;
+
+    await failed(refund!.refundId);
+    // the event found the refund the lost reply was for, so settling again
+    // gives nothing back again
+    await settleJob(job.id);
+
+    expect(testPayments().refunds).toHaveLength(1);
+    expect(await ledgerOf(job.id)).toMatchObject({
+      owedCents: -deposit.amount,
+    });
+    expect(testMonitoring().signalled("refund_failed")).toEqual([
+      expect.objectContaining({
+        urgency: "urgent",
+        context: expect.objectContaining({
+          cents: deposit.amount,
+          atProvider: false,
+        }),
+      }),
+    ]);
+  });
+
+  test("of ours whose reply was lost, found failed before we're told, is told once", async () => {
+    const me = await officeAccount();
+    const job = await bookedJob(me.id);
+    const deposit = testPayments().charges[0]!;
+    testPayments().loseNextReply();
+    await cancelledFree(job.id, me.id);
+    const [refund] = testPayments().refunds;
+
+    // it fails at the provider, and the Clock looks it up before the
+    // provider's event arrives
+    const event = testPayments().failRefund(refund!.refundId);
+    await settleJob(job.id);
+    await webhook(event).expect(200);
+
+    expect(testPayments().refunds).toHaveLength(1);
+    expect(await ledgerOf(job.id)).toMatchObject({
+      owedCents: -deposit.amount,
+    });
     expect(testMonitoring().signalled("refund_failed")).toHaveLength(1);
   });
 });

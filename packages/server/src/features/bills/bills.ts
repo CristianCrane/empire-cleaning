@@ -14,6 +14,7 @@ import {
   ne,
   notInArray,
   or,
+  sql,
 } from "drizzle-orm";
 import { currentLanguage } from "#services/request";
 import type {
@@ -1050,6 +1051,7 @@ export const settleBill = async (
   if (next?.kind === "refund") {
     for (const charge of next.taken) {
       const refunded = await refundFrom(db, [charge], charge.amountCents, {
+        kind: "paid_twice",
         for: charge.id,
       });
       if (refunded < charge.amountCents) {
@@ -1403,14 +1405,18 @@ const refundCredit = async (clientId: string, cutoff: Date) =>
       tx,
       theirs.map((t) => t.charge),
       credit.cents,
-      { for: credit.bill.id, creditBillId: credit.bill.id },
+      { kind: "credit", for: credit.bill.id, creditBillId: credit.bill.id },
     );
     if (cents === 0) return null;
+    // added to what's stored, not to what was read: an earlier refund of
+    // this credit that fails meanwhile puts its amount back on the Bill
+    // (markRefundFailed), and that must still count (#534 critical C11)
+    const refunded = sql`${bills.creditRefundedCents} + ${cents}`;
     await tx
       .update(bills)
       .set({
-        creditRefundedCents: credit.bill.creditRefundedCents + cents,
-        ...(cents === credit.cents && { creditRefundedAt: clock.now() }),
+        creditRefundedCents: refunded,
+        creditRefundedAt: sql`case when ${refunded} >= -${bills.totalCents} then ${clock.now()}::timestamptz end`,
       })
       .where(eq(bills.id, credit.bill.id));
     return { billId: credit.bill.id, cents };

@@ -782,7 +782,7 @@ export class FakePaymentGateway implements PaymentGateway {
     const refundId = this.madeRefunds.get(idempotencyKey);
     if (!refundId) return null;
     return this.refundStatus.get(refundId) === "failed"
-      ? { ok: false, reason: "failed" }
+      ? { ok: false, reason: "failed", refundId }
       : { ok: true, refundId };
   }
 

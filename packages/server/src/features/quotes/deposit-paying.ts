@@ -102,6 +102,10 @@ export const depositPaying = async (
     const of = { serviceKey, depositCents: attempt.amountCents };
     const held = holds(quote.id);
     if (held && !held.onClient) return { status: "goingThrough", ...of };
+    // its give-back failed since: the money's with the business, and the
+    // Office was told, so there's nothing to say here (#534 critical review
+    // C8); what the Client is told of it is #534's next step (Q4)
+    if (attempt.status === "kept") return null;
     if (attempt.status === "given_back") {
       return row?.unbookedWhy
         ? {

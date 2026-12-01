@@ -282,7 +282,10 @@ describe("charging again after the provider took the money", () => {
 });
 
 // what refunds in these tests give back for: the Job the Charges are for
-const forId = (taken: { jobId: string | null }[]) => taken[0]!.jobId!;
+const forJob = (taken: { jobId: string | null }[]) => ({
+  kind: "job" as const,
+  for: taken[0]!.jobId!,
+});
 
 describe("refunding from Charges", () => {
   // the Deposit, then a $100 Balance an hour later
@@ -307,9 +310,7 @@ describe("refunding from Charges", () => {
   test("gives back from the latest Charge first, then the one before", async () => {
     const { taken, deposit, balance } = await twoCharges();
 
-    const given = await refundFrom(db, taken, 10000 + 100, {
-      for: forId(taken),
-    });
+    const given = await refundFrom(db, taken, 10000 + 100, forJob(taken));
 
     expect(given).toBe(10100);
     expect(await refundsOf(balance.id)).toMatchObject([{ amountCents: 10000 }]);
@@ -318,9 +319,9 @@ describe("refunding from Charges", () => {
 
   test("gives back only what hasn't been refunded already", async () => {
     const { taken, deposit, balance } = await twoCharges();
-    await refundFrom(db, taken, 6000, { for: forId(taken) });
+    await refundFrom(db, taken, 6000, forJob(taken));
 
-    const given = await refundFrom(db, taken, 5000, { for: forId(taken) });
+    const given = await refundFrom(db, taken, 5000, forJob(taken));
 
     expect(given).toBe(5000);
     expect(await refundsOf(balance.id)).toMatchObject([
@@ -333,20 +334,25 @@ describe("refunding from Charges", () => {
   test("never gives back more than was charged", async () => {
     const { taken, deposit, balance } = await twoCharges();
 
-    const given = await refundFrom(db, taken, 1_000_000, { for: forId(taken) });
+    const given = await refundFrom(db, taken, 1_000_000, forJob(taken));
 
     expect(given).toBe(balance.amountCents + deposit.amountCents);
   });
 
-  test("stops at a refund that fails, and a later try takes up from there", async () => {
+  // looked up, never asked again under its key (#534, F7): not found, it
+  // may still be on its way for a quarter hour, and after that it was never
+  // made, so it's asked afresh
+  test("stops at a refund that fails, and a later try takes up from there once it can't still be made", async () => {
     const { taken, balance } = await twoCharges();
     testPayments().goDown();
 
-    expect(await refundFrom(db, taken, 3000, { for: forId(taken) })).toBe(0);
+    expect(await refundFrom(db, taken, 3000, forJob(taken))).toBe(0);
     expect(await refundsOf(balance.id)).toEqual([]);
 
     testPayments().goDown(false);
-    expect(await refundFrom(db, taken, 3000, { for: forId(taken) })).toBe(3000);
+    expect(await refundFrom(db, taken, 3000, forJob(taken))).toBe(0);
+    testClock().advance({ minutes: 15 });
+    expect(await refundFrom(db, taken, 3000, forJob(taken))).toBe(3000);
     expect(await refundsOf(balance.id)).toMatchObject([{ amountCents: 3000 }]);
   });
 
@@ -356,11 +362,11 @@ describe("refunding from Charges", () => {
     const { taken, balance } = await twoCharges();
     testPayments().loseNextReply();
 
-    expect(await refundFrom(db, taken, 3000, { for: forId(taken) })).toBe(0);
-    expect(await chargeOpen(forId(taken))).toBe(true);
+    expect(await refundFrom(db, taken, 3000, forJob(taken))).toBe(0);
+    expect(await chargeOpen(forJob(taken).for)).toBe(true);
 
-    expect(await refundFrom(db, taken, 3000, { for: forId(taken) })).toBe(3000);
-    expect(await chargeOpen(forId(taken))).toBe(false);
+    expect(await refundFrom(db, taken, 3000, forJob(taken))).toBe(3000);
+    expect(await chargeOpen(forJob(taken).for)).toBe(false);
     expect(await refundsOf(balance.id)).toMatchObject([{ amountCents: 3000 }]);
   });
 
@@ -368,7 +374,7 @@ describe("refunding from Charges", () => {
     const { taken, balance } = await twoCharges();
     testPayments().failRefunds("insufficient_funds");
 
-    await refundFrom(db, taken, 3000, { for: forId(taken) });
+    await refundFrom(db, taken, 3000, forJob(taken));
 
     expect(testMonitoring().signalled("refund_failed")).toEqual([
       {
@@ -403,14 +409,14 @@ describe("refunding again after the provider made the refund", () => {
     const taken = await chargesOf(job.id);
     await expect(
       db.transaction(async (tx) => {
-        await refundFrom(tx, taken, 3000, { for: forId(taken) });
+        await refundFrom(tx, taken, 3000, forJob(taken));
         throw new Error("the commit failed");
       }),
     ).rejects.toThrow("the commit failed");
 
     testClock().advance({ hours: 25 });
     testPayments().forgetKeys();
-    expect(await refundFrom(db, taken, 3000, { for: forId(taken) })).toBe(3000);
+    expect(await refundFrom(db, taken, 3000, forJob(taken))).toBe(3000);
 
     expect(givenAtProvider()).toEqual([3000]);
     const balance = taken.find((c) => c.kind === "balance")!;
@@ -422,10 +428,10 @@ describe("refunding again after the provider made the refund", () => {
     const taken = await chargesOf(job.id);
     testPayments().loseNextReply();
 
-    expect(await refundFrom(db, taken, 1000, { for: forId(taken) })).toBe(0);
+    expect(await refundFrom(db, taken, 1000, forJob(taken))).toBe(0);
     testClock().advance({ hours: 25 });
     testPayments().forgetKeys();
-    expect(await refundFrom(db, taken, 1000, { for: forId(taken) })).toBe(1000);
+    expect(await refundFrom(db, taken, 1000, forJob(taken))).toBe(1000);
 
     expect(givenAtProvider()).toEqual([1000]);
   });

@@ -88,6 +88,9 @@ export const settleOpenPayments = async () => {
       .select()
       .from(charges)
       .where(eq(charges.id, chargeId));
-    await refundFrom(db, [charge!], charge!.amountCents, { for: charge!.id });
+    await refundFrom(db, [charge!], charge!.amountCents, {
+      kind: "paid_twice",
+      for: charge!.id,
+    });
   });
 };

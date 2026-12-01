@@ -466,11 +466,12 @@ export const settleJob = async (
         tx,
         ledger.billCharges,
         Math.min(-ledger.owedCents, ledger.billedCents),
-        { for: jobId, item, jobId },
+        { kind: "job", for: jobId, item, jobId },
       );
       settled.refundedCents +=
         fromBills +
         (await refundFrom(tx, ledger.charges, -ledger.owedCents - fromBills, {
+          kind: "job",
           for: jobId,
           item,
         }));

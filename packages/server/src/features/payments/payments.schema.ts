@@ -147,8 +147,11 @@ export const refunds = pgTable(
 // comes, which it may never; processing while the provider has it on its
 // way; approving while the Client's bank asks them to approve a Deposit,
 // until it's booked, called off or refused (#534); taken; failed, as when
-// declined, called off or never made; or given back, as a Deposit nothing
-// was booked for
+// declined, called off or never made; given back, as a Deposit nothing
+// was booked for; or kept, a Deposit whose give-back the provider made and
+// failed since, so the money's still with the business and the Office was
+// told (#534 critical review C8): closed, as given back is, but never read
+// as refunded
 export const chargeAttemptStatus = pgEnum("charge_attempt_status", [
   "pending",
   "processing",
@@ -156,6 +159,7 @@ export const chargeAttemptStatus = pgEnum("charge_attempt_status", [
   "taken",
   "failed",
   "given_back",
+  "kept",
 ]);
 
 // Every payment asked of the provider for a Job, a Bill or a Quote's
@@ -202,19 +206,36 @@ export const refundAttemptStatus = pgEnum("refund_attempt_status", [
   "refused",
 ]);
 
+// what a refund gives back for: a Job (what was paid for it, from its own
+// Charges or the Bills that billed it), a Bill paid twice (the second
+// payment, all of it), a Bill's credit no later Bill took, or a Deposit
+// taken for a Quote that booked nothing, which has no Charge
+export const refundKind = pgEnum("refund_kind", [
+  "job",
+  "paid_twice",
+  "credit",
+  "deposit",
+]);
+
 // Every refund we ask of the provider, committed before it's asked, as a
 // Charge attempt is (ADR-0022): a retry after a lost reply or a rolled-back
 // transaction records what was given back instead of giving it again. One
-// that was made is done once a Refund records it. No references: it's written
-// outside the transaction that holds the Job or Bill it's for, which a
-// reference's check would wait on.
+// that was made is done once a Refund records it, or, a Deposit's, once its
+// Charge attempt is marked given back. No references: it's written outside
+// the transaction that holds the Job or Bill it's for, which a reference's
+// check would wait on.
 export const refundAttempts = pgTable(
   "refund_attempts",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    // what it gives back for: a Job, a Bill paid twice, or a Bill's credit
+    kind: refundKind("kind").notNull(),
+    // the Job, the Bill paid twice's Charge, the Bill whose credit it is,
+    // or the Quote, as `kind` says
     forId: uuid("for_id").notNull(),
-    chargeId: uuid("charge_id").notNull(),
+    // the Charge it's from; none for a Deposit's
+    chargeId: uuid("charge_id"),
+    // the Payment Gateway's id for the payment it gives back
+    chargeRef: text("charge_ref").notNull(),
     amountCents: integer("amount_cents").notNull(),
     // as its Refund will have them
     item: jsonb("item").$type<ChargeItem>(),
@@ -224,11 +245,21 @@ export const refundAttempts = pgTable(
     // the Payment Gateway's id for the refund, once made
     gatewayRef: text("gateway_ref"),
     reason: text("reason"),
-    // by the Clock: the provider forgets its key a day later
+    // not found a quarter hour after it was asked, it was never made
+    // (mayStillBeMade)
     askedAt: timestamp("asked_at", { withTimezone: true }).notNull(),
     ...timestamps,
   },
-  (t) => [index("refund_attempts_for_idx").on(t.forId)],
+  (t) => [
+    index("refund_attempts_for_idx").on(t.forId),
+    index("refund_attempts_charge_ref_idx").on(t.chargeRef),
+    // one Deposit's give-back at a time: two callers at once would ask
+    // twice, and the second, refused, would send the Office to refund by
+    // hand what was given back (#534 critical review C4)
+    uniqueIndex("refund_attempts_deposit_idx")
+      .on(t.chargeRef)
+      .where(sql`${t.kind} = 'deposit' and ${t.status} <> 'refused'`),
+  ],
 );
 
 export type Charge = typeof charges.$inferSelect;

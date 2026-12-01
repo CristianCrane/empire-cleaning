@@ -93,8 +93,11 @@ export type ChargeLookup = {
   again: string | null;
 };
 
+// a refund made, or refused; one refundOutcome finds made and failed
+// since also carries its id (#534, F7)
 export type RefundResult =
-  { ok: true; refundId: string } | { ok: false; reason: string };
+  | { ok: true; refundId: string }
+  | { ok: false; reason: string; refundId?: string };
 
 // how to find a refund asked for before: by the idempotency key it was
 // asked with, among its Charge's
@@ -183,7 +186,7 @@ export interface PaymentGateway {
   chargeOutcome(lookup: ChargeLookup): Promise<PaymentResult | null>;
   refund(input: RefundInput): Promise<RefundResult>;
   // a refund whose reply never came, as the provider has it now; null if it
-  // was never made
+  // was never made. Asks afresh, as chargeOutcome does
   refundOutcome(lookup: RefundLookup): Promise<RefundResult | null>;
   // a Charge's refunds made outside the app, as far as they've gone through
   // or are on their way

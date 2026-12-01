@@ -154,20 +154,23 @@ export const paymentHistoryFor = async (
     quote: null,
   });
 
-  // a Quote's Deposit given back unbooked, with money in it (a 0%
+  // a Quote's Deposit given back unbooked, or kept as its give-back failed
+  // after it was made (#534 critical review C8), with money in it (a 0%
   // Deposit's card saved took none), by the Service it was to book: its
   // pending Deposit's, else what it asked for, else the Quote's own (on
   // one asked before attempts kept it), as its pages read it
   // (depositPaying)
-  const givenBack = (
+  const unbooked = (
     await attemptsFor(
       "deposit",
       ownQuotes.map((q) => q.id),
     )
   ).filter(
-    ({ attempt }) => attempt.status === "given_back" && attempt.amountCents > 0,
+    ({ attempt }) =>
+      (attempt.status === "given_back" || attempt.status === "kept") &&
+      attempt.amountCents > 0,
   );
-  const refs = givenBack.flatMap(({ attempt }) => attempt.gatewayRef ?? []);
+  const refs = unbooked.flatMap(({ attempt }) => attempt.gatewayRef ?? []);
   const pending =
     refs.length === 0
       ? []
@@ -186,7 +189,7 @@ export const paymentHistoryFor = async (
     return held && !held.onClient && held.attempt.amountCents > 0 ? held : [];
   });
   const services =
-    givenBack.length + going.length === 0 ? [] : await currentServices();
+    unbooked.length + going.length === 0 ? [] : await currentServices();
   const quoteNamed = (
     quoteId: string,
     key: string | null,
@@ -202,7 +205,7 @@ export const paymentHistoryFor = async (
       ).name,
     };
   };
-  const quoteOf = ({ attempt, offer }: (typeof givenBack)[number]) =>
+  const quoteOf = ({ attempt, offer }: (typeof unbooked)[number]) =>
     quoteNamed(
       attempt.forId,
       pending.find((p) => p.gatewayRef === attempt.gatewayRef)?.serviceKey ??
@@ -261,8 +264,9 @@ export const paymentHistoryFor = async (
     }),
     // taken when it was found taken, by the Clock; one their bank approved
     // is found taken only as it's given back (finalizeDeposit), so then.
-    // The refund first, as newest, when both were at once
-    ...givenBack.flatMap((row) => {
+    // The refund first, as newest, when both were at once; a kept one has
+    // none
+    ...unbooked.flatMap((row) => {
       const { attempt } = row;
       const of = {
         job: null,
@@ -273,13 +277,17 @@ export const paymentHistoryFor = async (
         item: null,
       };
       return [
-        {
-          id: `${attempt.id}-back`,
-          at: attempt.givenBackAt!.toISOString(),
-          kind: "refund" as const,
-          amountCents: -attempt.amountCents,
-          ...of,
-        },
+        ...(attempt.status === "given_back"
+          ? [
+              {
+                id: `${attempt.id}-back`,
+                at: attempt.givenBackAt!.toISOString(),
+                kind: "refund" as const,
+                amountCents: -attempt.amountCents,
+                ...of,
+              },
+            ]
+          : []),
         {
           id: attempt.id,
           at: (attempt.endedAt ?? attempt.givenBackAt!).toISOString(),
