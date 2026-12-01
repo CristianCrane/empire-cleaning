@@ -2279,6 +2279,45 @@ describe("refunding a paid Bill", () => {
     ).toHaveLength(1);
     expect((await billOf(office, bill.id)).billRefundedCents).toBe(1500);
   });
+
+  // C3: a Bill's refund names no clean, so a clean corrected after it gives
+  // back only what the Bill still holds, never the money a second time
+  const correctedAfter = async (cents: (total: number) => number) => {
+    const { office, clientId, jobId, bill } = await paidBill();
+    await refund(office, bill, cents(bill.totalCents)).expect(200);
+    await undoCompletion(jobId);
+    testClock().advance({ days: 7 });
+    await makeDueBills();
+    const [next] = await billsOf(office, clientId);
+    return { bill, next: await billOf(office, next!.id) };
+  };
+
+  test("a clean corrected after its Bill was refunded whole gives nothing back again", async () => {
+    const { bill, next } = await correctedAfter((total) => total);
+    expect(next).toMatchObject({ number: "EC-000002", totalCents: 0 });
+    // under its clean's row, which names it
+    expect(next.lines.map((l) => l.label)).toEqual([
+      expect.stringMatching(/^Corrected: Deep Clean, /),
+      "Corrected: Deposit paid",
+      "Already refunded with its bill",
+    ]);
+    testClock().advance({ days: 30 });
+    await makeDueBills();
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([
+      bill.totalCents,
+    ]);
+  });
+
+  test("a clean corrected after part of its Bill was refunded gives back only the rest", async () => {
+    const { bill, next } = await correctedAfter(() => 2000);
+    expect(next.totalCents).toBe(-(bill.totalCents - 2000));
+    testClock().advance({ days: 30 });
+    await makeDueBills();
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([
+      2000,
+      bill.totalCents - 2000,
+    ]);
+  });
 });
 
 describe("switching weekly billing off", () => {

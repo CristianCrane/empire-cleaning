@@ -290,6 +290,100 @@ const partsOf = (job: Job, read: PartsRead): Part[] => {
   return parts;
 };
 
+/**
+ * A clean corrected down after its Bill was refunded gives back only what
+ * that Bill still holds (C3, #534): what it took, less what's back of it
+ * (billRefundedOf) and less what corrections of its cleans have already
+ * put on later Bills, so two corrected cleans share it. The rest is a
+ * "refunded" line for the clean, which said "Already refunded with its
+ * bill" makes up the difference. A Bill's refund names no clean, so this
+ * keeps the Client from getting back more than the whole Bill took, not
+ * more than one clean cost.
+ */
+const heldBack = async (
+  lines: NewLine[],
+  onBills: Map<string, Awaited<ReturnType<typeof billLinesOf>>>,
+  tx: Tx | typeof db,
+): Promise<NewLine[]> => {
+  const down = Map.groupBy(
+    lines.filter((l) => l.jobId),
+    (l) => l.jobId!,
+  );
+  const earlier = new Map<string, Bill>();
+  for (const jobId of down.keys())
+    for (const { bill } of onBills.get(jobId) ?? [])
+      if (bill.totalCents > 0) earlier.set(bill.id, bill);
+  const backOf = await billRefundedOf([...earlier.values()], tx);
+  const refunded = [...earlier.values()].filter((b) => backOf(b) > 0);
+  if (refunded.length === 0) return lines;
+
+  // what's left on each refunded Bill, less what later Bills have credited
+  // for its cleans already
+  const on = await tx
+    .selectDistinct({ billId: billLines.billId, jobId: billLines.jobId })
+    .from(billLines)
+    .where(
+      inArray(
+        billLines.billId,
+        refunded.map((b) => b.id),
+      ),
+    );
+  const after = await billLinesOf(
+    on.flatMap((r) => (r.jobId ? [r.jobId] : [])),
+    tx,
+  );
+  const holds = new Map<string, number>();
+  for (const bill of refunded) {
+    const its = new Set(
+      on.filter((r) => r.billId === bill.id).map((r) => r.jobId),
+    );
+    const credited = after
+      .filter(
+        ({ line, bill: later }) =>
+          later.number > bill.number &&
+          its.has(line.jobId) &&
+          (line.corrected || line.key === "refunded"),
+      )
+      .reduce((sum, { line }) => sum + line.amountCents, 0);
+    holds.set(
+      bill.id,
+      Math.max(0, bill.totalCents - backOf(bill) + Math.min(0, credited)),
+    );
+  }
+
+  const capped = [...lines];
+  for (const [jobId, its] of down) {
+    const given = -its.reduce((sum, l) => sum + l.amountCents, 0);
+    const from = refunded.filter((b) =>
+      (onBills.get(jobId) ?? []).some((r) => r.bill.id === b.id),
+    );
+    if (given <= 0 || from.length === 0) continue;
+    let left = Math.min(
+      given,
+      from.reduce((sum, b) => sum + holds.get(b.id)!, 0),
+    );
+    const kept = given - left;
+    // what this run gives back comes off what those Bills still hold
+    for (const b of from) {
+      const take = Math.min(left, holds.get(b.id)!);
+      holds.set(b.id, holds.get(b.id)! - take);
+      left -= take;
+    }
+    if (kept === 0) continue;
+    const taxCents = -its.reduce((sum, l) => sum + l.taxCents, 0);
+    capped.push({
+      jobId,
+      key: "refunded",
+      corrected: false,
+      fee: null,
+      change: null,
+      amountCents: kept,
+      taxCents: Math.round((taxCents * kept) / given),
+    });
+  }
+  return capped;
+};
+
 type NewLine = Omit<
   BillLine,
   "id" | "billId" | "position" | "createdAt" | "updatedAt"
@@ -321,6 +415,8 @@ const linesFor = (
   const lines: NewLine[] = [];
   const keys = new Set([...parts.map((p) => p.key), ...billed.keys()]);
   for (const key of keys) {
+    // what a Bill's refund gave back already stays as it was (heldBack)
+    if (key === "refunded") continue;
     const part = parts.find((p) => p.key === key);
     const was = billed.get(key);
     const amountCents = (part?.amountCents ?? 0) - (was?.amountCents ?? 0);
@@ -420,8 +516,10 @@ export const billedNow = async (
     billing.filter(owesOnBill).map((job) => job.id),
     tx,
   );
-  const lines = billing.flatMap((job) =>
-    linesFor(job, onBills.get(job.id) ?? [], read),
+  const lines = await heldBack(
+    billing.flatMap((job) => linesFor(job, onBills.get(job.id) ?? [], read)),
+    onBills,
+    tx,
   );
   if (lines.length === 0) return null;
 

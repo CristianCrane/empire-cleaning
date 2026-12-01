@@ -1169,3 +1169,22 @@ test("a refund that fails after it's made asks the Office to give it back anothe
     "A refund to this card didn't go through.",
   );
 });
+
+// C3: a Bill's refund names no clean, so undoing a clean's completion after
+// it says what comes off the next Bill no more than the Bill still holds
+test("undoing a clean's completion after its Bill was refunded says nothing more comes off", async ({
+  page,
+}) => {
+  const { billId, jobId } = await billed();
+  await signedInAs(page, olive.email);
+  await page.goto(`/office/bills/${billId}`);
+  const dialog = await refundDialog(page);
+  await dialog.getByRole("button", { name: /^Refund \$/ }).click();
+  await expect(titleBadge(page, "Refunded")).toBeVisible();
+
+  await page.goto(`/office/jobs/${jobId}`);
+  await pageAction(page, "Mark not done");
+  await expect(page.getByRole("alertdialog")).toContainText(
+    /and bill EC-000001 was refunded \$[\d.,]+, so nothing comes off the client's next bill\./,
+  );
+});
