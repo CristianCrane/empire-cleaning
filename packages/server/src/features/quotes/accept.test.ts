@@ -1118,15 +1118,17 @@ describe("paying the Deposit with a card entered just now", () => {
     await testPayments().paymentOutcome(refOf(waiting.body));
     // the provider's "refund failed" lands while the reply that made it is
     // still on its way to us
+    let failed: unknown = null;
     const refund = testPayments().refund.bind(testPayments());
     vi.spyOn(testPayments(), "refund").mockImplementationOnce(async (input) => {
       const made = await refund(input);
-      if (made.ok) {
-        await webhook(testPayments().failRefund(made.refundId)).expect(200);
-      }
+      if (made.ok) failed = testPayments().failRefund(made.refundId);
+      if (failed) await webhook(failed).expect(200);
       return made;
     });
     await finalize(client, quote).expect(409);
+    // and is told again, as a provider may
+    await webhook(failed).expect(200);
 
     const page = (await client.get(`/api/quotes/mine/${quote.id}`).expect(200))
       .body as QuoteView;
@@ -1135,9 +1137,88 @@ describe("paying the Deposit with a card entered just now", () => {
     expect({
       page: (page.paying as { status?: string } | null)?.status ?? null,
       history: history.map((h) => h.kind),
+      emailed: testEmail().lastTo(casey.email)?.subject ?? null,
+      told: testMonitoring().signalled("refund_failed").length,
     }).toEqual({
       page: expect.not.stringMatching(/^refunded$/),
       history: expect.not.arrayContaining(["refund"]),
+      emailed: expect.not.stringMatching(/^We've refunded your deposit$/),
+      told: 1,
+    });
+  });
+
+  // critical review C9 (refunds batch 4, recheck 2): a give-back whose
+  // reply was lost is looked up, and the provider says made; the refund's
+  // failure is told by the webhook before that's written down. The stale
+  // "made" then overwrites what failedAfterMade wrote: the refund attempt
+  // turns made and loses its reason, the charge attempt kept turns given
+  // back, so the pages say refunded again (C8), and nothing reads it again
+  test("a Deposit's give-back found made as its failure is told stays kept", async () => {
+    // 8 hours on Monday
+    await cleaners(2, 4);
+    const office = await signInAsOffice();
+    const quote = await sentQuote(office);
+    const client = await signIn(casey.email);
+    testPayments().requireApproval("approved");
+    const waiting = await payNow(client, quote).expect(200);
+    await bookedJob({ startsAt: "2026-01-12T19:00:00Z", labourHours: 7 });
+    await testPayments().paymentOutcome(refOf(waiting.body));
+    testPayments().loseNextReply();
+    await finalize(client, quote).expect(409);
+    const [refund] = testPayments().refunds;
+    const [charge] = testPayments().charges;
+
+    // the lookup's reply is "made"; the failure lands before it's written
+    const lookUp = testPayments().refundOutcome.bind(testPayments());
+    let raced = false;
+    const spy = vi
+      .spyOn(testPayments(), "refundOutcome")
+      .mockImplementation(async (asked) => {
+        const reply = await lookUp(asked);
+        if (!raced) {
+          raced = true;
+          await webhook(testPayments().failRefund(refund!.refundId)).expect(
+            200,
+          );
+        }
+        return reply;
+      });
+    const given = await giveBackDeposit(
+      refOf(waiting.body),
+      charge!.amount,
+      quote.id,
+    );
+    spy.mockRestore();
+    testClock().advance({ hours: 1 });
+    await settleOpenPayments();
+
+    const page = (await client.get(`/api/quotes/mine/${quote.id}`).expect(200))
+      .body as QuoteView;
+    expect({
+      raced,
+      given,
+      charge: (
+        await db.execute(
+          sql`select status from charge_attempts where gateway_ref = ${refOf(waiting.body)}`,
+        )
+      ).rows.map((r) => r.status),
+      refund: (
+        await db.execute(
+          sql`select status, reason from refund_attempts where kind = 'deposit'`,
+        )
+      ).rows,
+      page: (page.paying as { status?: string } | null)?.status ?? null,
+    }).toEqual({
+      raced: true,
+      given: false,
+      charge: ["kept"],
+      refund: [
+        {
+          status: "refused",
+          reason: "failed at the provider after it was made",
+        },
+      ],
+      page: null,
     });
   });
 

@@ -4,6 +4,7 @@ import {
   eq,
   gt,
   inArray,
+  isNotNull,
   isNull,
   lte,
   ne,
@@ -1120,7 +1121,10 @@ export const giveBackDeposit = async (
   if (refunded.ok) return givenBack();
   // taken but not booked: refund it by hand, if it's still refused. Told
   // once, however often it's tried again
-  if (!earlier.some((a) => a.status === "refused" && a.reason !== NEVER_MADE)) {
+  if (
+    refunded.reason !== FAILED_AFTER_MADE &&
+    !earlier.some((a) => a.status === "refused" && a.reason !== NEVER_MADE)
+  ) {
     tellDepositNotGivenBack(ref, quoteId, amount, refunded.reason);
   }
   return false;
@@ -1194,20 +1198,49 @@ export const giveBackUnbookedDeposits = async (
 // (giveBackDeposit), with no Charge to record a Refund against.
 
 // what the provider said of a refund attempt, kept outside the caller's
-// transaction
+// transaction while it's pending. One heard of meanwhile, as when the
+// provider's "refund failed" lands before the reply that made it is read,
+// keeps what was heard: a reply never writes over it (#534 critical review
+// C9, review F15)
 const keepRefund = async (
   attempt: RefundAttempt,
   reply: RefundResult,
 ): Promise<RefundResult> => {
-  await apart
+  const [kept] = await apart
     .update(refundAttempts)
     .set(
       reply.ok
         ? { status: "made", gatewayRef: reply.refundId }
         : { status: "refused", reason: reply.reason },
     )
+    .where(
+      and(
+        eq(refundAttempts.id, attempt.id),
+        eq(refundAttempts.status, "pending"),
+      ),
+    )
+    .returning();
+  return kept ? reply : heardOf(attempt);
+};
+
+// what a refund attempt no longer pending was heard to come to: a refusal,
+// or a refund made, which counts for nothing if it failed since
+const heardOf = async (attempt: RefundAttempt): Promise<RefundResult> => {
+  const [heard] = await apart
+    .select()
+    .from(refundAttempts)
     .where(eq(refundAttempts.id, attempt.id));
-  return reply;
+  const refundId = heard!.gatewayRef ?? undefined;
+  if (heard!.status === "refused") {
+    return { ok: false, reason: heard!.reason ?? "", refundId };
+  }
+  const [failed] = await apart
+    .select({ id: refunds.id })
+    .from(refunds)
+    .where(and(eq(refunds.gatewayRef, refundId!), isNotNull(refunds.failedAt)));
+  return failed
+    ? { ok: false, reason: FAILED_AFTER_MADE, refundId }
+    : { ok: true, refundId: refundId! };
 };
 
 // asks the provider with the attempt's key; null when no reply came, which
@@ -1496,11 +1529,14 @@ export const refundFrom = async (
     const refunded = await askRefund(attempt!);
     if (!refunded) break;
     if (!refunded.ok) {
-      monitoring.signal("refund_failed", {
-        chargeId: charge.id,
-        cents: part,
-        reason: refunded.reason,
-      });
+      // one made and failed since was told as it was heard
+      if (refunded.reason !== FAILED_AFTER_MADE) {
+        monitoring.signal("refund_failed", {
+          chargeId: charge.id,
+          cents: part,
+          reason: refunded.reason,
+        });
+      }
       break;
     }
     await recordRefund(tx, attempt!, refunded.refundId);
