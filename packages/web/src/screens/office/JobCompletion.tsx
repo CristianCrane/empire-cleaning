@@ -3,6 +3,7 @@ import {
   formats,
   messages,
   ON_THAT_WEEKS_BILL,
+  refundedAll,
   upperFirst,
 } from "@empire-cleaning/models";
 import { Fragment, useState, type ReactNode } from "react";
@@ -58,6 +59,7 @@ import {
 import { deleteJson, patchJson, postJson } from "../../api.ts";
 import { linkTo } from "../../links.ts";
 import { useAction } from "../action.ts";
+import { BillStatusBadge } from "../BillParts.tsx";
 import { dollars, typedHours } from "../format.ts";
 import { ConditionField } from "./PropertyFields.tsx";
 
@@ -763,16 +765,24 @@ export function JobMoney({ job, lineUp }: { job: OfficeJob; lineUp: 2 | 3 }) {
                 key={b.id}
                 icon={Files}
                 label="On a weekly bill"
-                value={formatMoney(b.cents - b.refundedCents)}
+                // a Bill given back whole gave back this clean's share
+                // too, and its badge says where it stands, as the Client's
+                // receipt does (#534)
+                value={formatMoney(
+                  refundedAll(b) ? 0 : b.cents - b.refundedCents,
+                )}
                 line={
-                  <Link
-                    href={linkTo({
-                      to: "/office/bills/$billId",
-                      params: { billId: b.id },
-                    })}
-                  >
-                    On bill {b.number}
-                  </Link>
+                  <span className="flex flex-wrap items-center gap-x-2">
+                    <Link
+                      href={linkTo({
+                        to: "/office/bills/$billId",
+                        params: { billId: b.id },
+                      })}
+                    >
+                      On bill {b.number}
+                    </Link>
+                    <BillStatusBadge bill={b} />
+                  </span>
                 }
               />
             )),

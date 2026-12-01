@@ -1214,6 +1214,10 @@ test("undoing a clean's completion after its Bill was refunded warns the money g
 
   await signedInAs(page, olive.email);
   await page.goto(`/office/jobs/${jobId}`);
+  // the Office's Money says so too, as the receipt does
+  await expect(
+    page.getByRole("link", { name: "On bill EC-000001" }).locator(".."),
+  ).toHaveText("On bill EC-000001Refunded");
   await pageAction(page, "Mark not done");
   const undo = page.getByRole("alertdialog");
   await expect(undo).toContainText(
