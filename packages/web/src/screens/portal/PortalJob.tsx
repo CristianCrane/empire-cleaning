@@ -27,6 +27,7 @@ import {
   Dialog,
   DialogTrigger,
   Link,
+  linkStyles,
   Notice,
   Fact,
   Figure,
@@ -115,9 +116,10 @@ const words = catalog({
     // `to`: models' refundTo
     refunding: (amount: string, to: string) =>
       `We're refunding ${amount} ${to}.`,
-    // an open Stuck Refund: the app has stopped trying (#534 part 2b)
-    stuck: (amount: string, phone: string) =>
-      `Your refund of ${amount} couldn't go through. Please give us a call at ${phone}.`,
+    // an open Stuck Refund: the card's bank turned it down, so the Client
+    // calls us (#534 part 2b); the number follows, a link to dial
+    stuck: (amount: string) =>
+      `Your refund of ${amount} couldn't go through. Please give us a call at`,
     sorry: "We're sorry, we had to cancel this clean.",
     notCharged: "You haven't been charged anything for it.",
     // shown after that day too, so its day ("came on", as "came at" takes
@@ -203,8 +205,8 @@ const words = catalog({
       oneStop(`No pudimos reprogramarla para el ${when}.`),
     refunding: (amount: string, to: string) =>
       `Le estamos devolviendo ${amount} ${to}.`,
-    stuck: (amount: string, phone: string) =>
-      `Su reembolso de ${amount} no se pudo completar. Por favor, llámenos al ${phone}.`,
+    stuck: (amount: string) =>
+      `Su reembolso de ${amount} no se pudo completar. Por favor, llámenos al`,
     sorry: "Lo sentimos, tuvimos que cancelar esta limpieza.",
     notCharged: "No se le cobró nada por ella.",
     teamCame: (when: string, reason: string) =>
@@ -724,9 +726,17 @@ function Refund({ payment }: { payment: JobPayment }) {
       )}
       {payment.owedCents < 0 && (
         <p>
-          {payment.refundStuck
-            ? t.w.stuck(owed, business.phone.display)
-            : t.w.refunding(owed, t.refundTo(payment.refundTo))}
+          {payment.refundStuck ? (
+            <>
+              {t.w.stuck(owed)}{" "}
+              <a className={linkStyles()} href={business.phone.href}>
+                {business.phone.display}
+              </a>
+              .
+            </>
+          ) : (
+            t.w.refunding(owed, t.refundTo(payment.refundTo))
+          )}
         </p>
       )}
     </>

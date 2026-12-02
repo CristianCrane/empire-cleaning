@@ -173,6 +173,10 @@ test("a cancelled clean whose refund couldn't go through says to call us", async
   await expect(cancelled).toContainText(
     "Your refund of $89.82 couldn't go through. Please give us a call at (646) 320-9076.",
   );
+  // the number dials, as the Client's on their phone
+  await expect(
+    cancelled.getByRole("link", { name: "(646) 320-9076" }),
+  ).toHaveAttribute("href", /^tel:/);
   await expect(cancelled).not.toContainText("We're refunding");
   await failRefunds(null);
 });
