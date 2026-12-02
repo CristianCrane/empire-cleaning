@@ -56,7 +56,7 @@ Their files are in `packages/web/src/screens/office/`.
 
 ## Office > Bill
 
-`/office/bills/$billId` (`BillScreen.tsx`), Record: voiding unpaid, recording a payment made elsewhere, refunding all or part once paid. Keeps: one invoice-like card (#157); "Charged to their card", whichever press took it (#508); no alert gives the total; refunds as rows under it; Refunded once all is back, "Refund failed" while owed (#534).
+`/office/bills/$billId` (`BillScreen.tsx`), Record: voiding unpaid, recording a payment made elsewhere, refunding all or part once paid. Keeps: one invoice-like card (#157); "Charged to their card", whichever press took it (#508); no alert gives the total; refunds under their own heading; Refunded once all is back, "Refund failed" while owed (#534).
 
 ## Office > Staff
 
