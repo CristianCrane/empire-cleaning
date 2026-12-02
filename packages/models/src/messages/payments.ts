@@ -51,6 +51,13 @@ export const payments = catalog({
     REFUND_TAKES_DAYS,
     refundedTo: (amount: string, card: string) =>
       `We've refunded ${amount} to your ${card}. ${REFUND_TAKES_DAYS}`,
+    // where a refund goes: the one card the payments it came from used, or
+    // "the card you paid with" when they recorded none or used two (#534
+    // F14)
+    refundTo: (card: Card | null) =>
+      card
+        ? `to your ${card.brand} ending ${card.last4}`
+        : "to the card you paid with",
     // where a card is typed, as the Client is told
     NEVER_SEE_CARD:
       "It goes straight into our payment service's secure form, so we never see your card number.",
@@ -136,6 +143,10 @@ export const payments = catalog({
     REFUND_TAKES_DAYS: REFUND_TAKES_DAYS_ES,
     refundedTo: (amount: string, card: string) =>
       `Le devolvimos ${amount} a su ${card}. ${REFUND_TAKES_DAYS_ES}`,
+    refundTo: (card: Card | null) =>
+      card
+        ? `a su ${card.brand} terminada en ${card.last4}`
+        : "a la tarjeta con la que pagó",
     NEVER_SEE_CARD:
       "Se escribe directamente en el formulario seguro de nuestro servicio de pagos, así que nunca vemos el número de su tarjeta.",
     cardConsent: (paying: boolean) =>

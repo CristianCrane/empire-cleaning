@@ -1,15 +1,19 @@
 import {
+  business,
   catalog,
   type BillPayment,
   type Card,
   type Language,
+  formats,
   messages,
   firstNameOf,
 } from "@empire-cleaning/models";
 import {
   button,
+  cleanDetails,
   greeting,
   paragraph,
+  type Clean,
   type Email,
 } from "../../services/email/blocks.ts";
 
@@ -73,3 +77,124 @@ const cardWords = catalog({
 // where none is saved to name it by
 export const cardOf = (lang: Language, card: Card | null) =>
   card ? messages[lang].card(card) : cardWords[lang].CARD;
+
+// what a refund that didn't reach the Client was for, as its email names it
+export type BouncedFor =
+  | { kind: "job"; clean: Clean }
+  | { kind: "deposit" }
+  | { kind: "bill"; number: string }
+  | { kind: "credit"; number: string }
+  | { kind: "paidTwice"; number: string };
+
+const bouncedWords = catalog({
+  en: {
+    subject: "Your refund couldn't go through",
+    forWhat: (f: BouncedFor) =>
+      f.kind === "job"
+        ? "for your clean"
+        : f.kind === "deposit"
+          ? "of your deposit"
+          : f.kind === "bill"
+            ? `of bill ${f.number}`
+            : f.kind === "credit"
+              ? `of your credit on bill ${f.number}`
+              : "of your second payment",
+    // a second payment is given back unasked, so its email says why first
+    PAID_TWICE: (number: string) => `You paid bill ${number} twice.`,
+    // refused at once: nothing moved
+    tried: (amount: string, what: string, to: string) =>
+      `We tried to refund ${amount} ${what} ${to}, but it couldn't go through.`,
+    // made, then failed at the card's bank days later
+    madeThenFailed: (amount: string, what: string, to: string, on: string) =>
+      `On ${on} we refunded ${amount} ${what} ${to}, but it didn't reach you.`,
+    // why, only where the Client knows it or can act on it: Stripe's
+    // failure_reason (https://docs.stripe.com/api/refunds/object) or, refused
+    // at once, its error code (https://docs.stripe.com/refunds#failed-refunds)
+    why: {
+      expired_or_canceled_card: "The card has expired or been closed.",
+      lost_or_stolen_card: "The card was reported lost or stolen.",
+      charge_for_pending_refund_disputed:
+        "The payment is in dispute with your bank.",
+      charge_disputed: "The payment is in dispute with your bank.",
+    } as Record<string, string>,
+    ASK: "Please give us a call and we'll get it back to you another way.",
+    call: (phone: string) => `Call ${phone}`,
+  },
+  es: {
+    subject: "Su reembolso no se pudo completar",
+    forWhat: (f: BouncedFor) =>
+      f.kind === "job"
+        ? "por su limpieza"
+        : f.kind === "deposit"
+          ? "de su depósito"
+          : f.kind === "bill"
+            ? `de la factura ${f.number}`
+            : f.kind === "credit"
+              ? `de su crédito en la factura ${f.number}`
+              : "de su segundo pago",
+    PAID_TWICE: (number: string) =>
+      `Usted pagó la factura ${number} dos veces.`,
+    tried: (amount: string, what: string, to: string) =>
+      `Intentamos reembolsarle ${amount} ${what} ${to}, pero no se pudo completar.`,
+    madeThenFailed: (amount: string, what: string, to: string, on: string) =>
+      `El ${on} le reembolsamos ${amount} ${what} ${to}, pero no le llegó.`,
+    why: {
+      expired_or_canceled_card: "La tarjeta venció o fue cancelada.",
+      lost_or_stolen_card: "La tarjeta fue reportada como perdida o robada.",
+      charge_for_pending_refund_disputed:
+        "El pago está en disputa con su banco.",
+      charge_disputed: "El pago está en disputa con su banco.",
+    } as Record<string, string>,
+    ASK: "Por favor, llámenos y se lo devolveremos de otra forma.",
+    call: (phone: string) => `Llamar al ${phone}`,
+  },
+});
+
+// A refund of ours that didn't reach the Client: refused at once, or made
+// and then failed (`madeAt`). Sent once per thing owed back, when we learn
+// it (the Stuck Refund's first insert); what they can do is call us, so
+// that's its one button (#534 part 2b)
+export const refundBouncedEmail = (
+  lang: Language,
+  {
+    name,
+    for: what,
+    cents,
+    card,
+    reason,
+    madeAt,
+  }: {
+    name: string;
+    for: BouncedFor;
+    cents: number;
+    card: Card | null;
+    reason: string | null;
+    madeAt: Date | null;
+  },
+): Email => {
+  const w = bouncedWords[lang];
+  const { formatMoney, formatDate } = formats[lang];
+  const amount = formatMoney(cents);
+  const to = messages[lang].refundTo(card);
+  const lead = madeAt
+    ? w.madeThenFailed(amount, w.forWhat(what), to, formatDate(madeAt))
+    : w.tried(amount, w.forWhat(what), to);
+  const why = reason ? w.why[reason] : undefined;
+  return {
+    lang,
+    subject: w.subject,
+    blocks: [
+      greeting(firstNameOf(name)),
+      paragraph(
+        [
+          ...(what.kind === "paidTwice" ? [w.PAID_TWICE(what.number)] : []),
+          lead,
+          ...(why ? [why] : []),
+          w.ASK,
+        ].join(" "),
+      ),
+      ...(what.kind === "job" ? [cleanDetails(lang, what.clean)] : []),
+      button(w.call(business.phone.display), business.phone.href),
+    ],
+  };
+};

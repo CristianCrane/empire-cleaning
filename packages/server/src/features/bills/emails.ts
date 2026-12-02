@@ -218,8 +218,6 @@ const words = catalog({
         `We've refunded ${amount} of bill ${number} ${to}.`,
       all: (number: string, amount: string, to: string) =>
         `We've refunded bill ${number}, ${amount}, ${to}.`,
-      toCard: (card: string) => `to your ${card}`,
-      TO_PAID_WITH: "to the card you paid with",
     },
   },
   es: {
@@ -312,8 +310,6 @@ const words = catalog({
         `Le reembolsamos ${amount} de la factura ${number} ${to}.`,
       all: (number: string, amount: string, to: string) =>
         `Le reembolsamos la factura ${number}, de ${amount}, ${to}.`,
-      toCard: (card: string) => `a su ${card}`,
-      TO_PAID_WITH: "a la tarjeta con la que pagó",
     },
   },
 });
@@ -685,7 +681,7 @@ export const billRefundedEmail = (
   const w = words[lang].billRefunded;
   const { formatMoney } = formats[lang];
   const all = cents >= Math.abs(totalCents);
-  const to = card ? w.toCard(cardOf(lang, card)) : w.TO_PAID_WITH;
+  const to = messages[lang].refundTo(card);
   return {
     lang,
     subject: all
