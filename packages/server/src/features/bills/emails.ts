@@ -189,6 +189,8 @@ const words = catalog({
     chargedCents: (amount: string) => `charged ${amount}`,
     refundedCents: (amount: string) => `refunded ${amount}`,
     couldntTake: (amount: string) => `couldn't take ${amount}`,
+    takenAndRefunded: (card: string) =>
+      `Payments are taken from your ${card}, and refunds go back to it.`,
     taken: (card: string) => `Payments are taken from your ${card}.`,
     // `to`: models' refundTo
     refundsTo: (to: string) => `Refunds go back ${to}.`,
@@ -281,6 +283,8 @@ const words = catalog({
     chargedCents: (amount: string) => `se cobraron ${amount}`,
     refundedCents: (amount: string) => `se reembolsaron ${amount}`,
     couldntTake: (amount: string) => `no se pudieron cobrar ${amount}`,
+    takenAndRefunded: (card: string) =>
+      `Los pagos se cobran a su ${card}, y los reembolsos vuelven a ella.`,
     taken: (card: string) => `Los pagos se cobran a su ${card}.`,
     refundsTo: (to: string) => `Los reembolsos vuelven ${to}.`,
     REFUND_DAYS: "Un reembolso puede tardar unos días en llegarle.",
@@ -546,13 +550,12 @@ const settledLines = (lang: Language, settled: SettledJob[]) => {
   const { formatMoney } = formats[lang];
   // payments from the Client's saved card, the same for every Job; a
   // refund to the card its Jobs' refunds all went to, if one (F12)
-  const card = cardOf(lang, settled[0]?.settled.paymentMethod ?? null);
-  const refundTo = messages[lang].refundTo(
-    refundedTo(
-      settled
-        .filter((s) => s.settled.refundedCents > 0)
-        .map((s) => ({ card: s.settled.refundedTo })),
-    ),
+  const paidWith = settled[0]?.settled.paymentMethod ?? null;
+  const card = cardOf(lang, paidWith);
+  const back = refundedTo(
+    settled
+      .filter((s) => s.settled.refundedCents > 0)
+      .map((s) => ({ card: s.settled.refundedTo })),
   );
   const lines = [
     settled
@@ -575,10 +578,21 @@ const settledLines = (lang: Language, settled: SettledJob[]) => {
   const charged = settled.some((s) => s.settled.chargedCents > 0);
   const refunded = settled.some((s) => s.settled.refundedCents > 0);
   if (charged || refunded) {
-    const what = [
-      ...(charged ? [w.taken(card)] : []),
-      ...(refunded ? [w.refundsTo(refundTo), w.REFUND_DAYS] : []),
-    ];
+    // one card for both, named once (review F24)
+    const oneCard =
+      charged &&
+      refunded &&
+      !!paidWith &&
+      !!back &&
+      refundedTo([{ card: paidWith }, { card: back }]) !== null;
+    const what = oneCard
+      ? [w.takenAndRefunded(card), w.REFUND_DAYS]
+      : [
+          ...(charged ? [w.taken(card)] : []),
+          ...(refunded
+            ? [w.refundsTo(messages[lang].refundTo(back)), w.REFUND_DAYS]
+            : []),
+        ];
     lines.push(what.join(" "));
   }
   const failed = failedOf(settled);

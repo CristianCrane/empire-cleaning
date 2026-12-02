@@ -14,4 +14,5 @@ CREATE TABLE "stuck_refunds" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX "stuck_refunds_open_idx" ON "stuck_refunds" ("kind","for_id") WHERE "resolved_at" is null;
+CREATE UNIQUE INDEX "stuck_refunds_open_idx" ON "stuck_refunds" ("kind","for_id") WHERE "resolved_at" is null and "kind" <> 'deposit';--> statement-breakpoint
+CREATE UNIQUE INDEX "stuck_refunds_open_deposit_idx" ON "stuck_refunds" ("for_id","charge_ref") WHERE "resolved_at" is null and "kind" = 'deposit';

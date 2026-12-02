@@ -1102,7 +1102,7 @@ export const giveBackDeposit = async (
   if (!ref) return true;
   const givenBack = async () => {
     await markGivenBack(ref);
-    await unstuck("deposit", quoteId);
+    await unstuck("deposit", quoteId, ref);
     return true;
   };
   if (amount === 0) return givenBack();
@@ -1349,7 +1349,10 @@ type Stuck = {
 
 /**
  * A refund the app couldn't make, kept as a Stuck Refund: one per thing
- * owed back while it's open, its amount what's owed back as last heard.
+ * owed back while it's open (a Deposit by its own ref), its amount what's
+ * owed back: a refusal says all that's left, and a refund made and failed
+ * since adds its own to it (review C9, F20); a Job's settling then sets it
+ * to what the Job owes back (jobStuck).
  * Only the first tells, so it's told once however often it's tried again
  * (#534 N6): the urgent refund_failed signal, with the caller's `context`,
  * for the Office to give it back another way; and the Client's email that
@@ -1374,15 +1377,33 @@ const stuck = async (s: Stuck, context: Context) => {
       madeAt: s.madeAt,
       since: clock.now(),
     })
-    .onConflictDoUpdate({
-      target: [stuckRefunds.kind, stuckRefunds.forId],
-      targetWhere: isNull(stuckRefunds.resolvedAt),
-      set: { amountCents: s.cents },
-    })
+    .onConflictDoUpdate(
+      s.kind === "deposit"
+        ? {
+            target: [stuckRefunds.forId, stuckRefunds.chargeRef],
+            targetWhere: sql`${stuckRefunds.resolvedAt} is null and ${stuckRefunds.kind} = 'deposit'`,
+            set: { amountCents: s.cents },
+          }
+        : {
+            target: [stuckRefunds.kind, stuckRefunds.forId],
+            targetWhere: sql`${stuckRefunds.resolvedAt} is null and ${stuckRefunds.kind} <> 'deposit'`,
+            set: {
+              amountCents: s.madeAt
+                ? sql`${stuckRefunds.amountCents} + excluded.amount_cents`
+                : s.cents,
+            },
+          },
+    )
     // a row inserted, not one updated: the first time it's stuck
     .returning({ first: sql<boolean>`xmax = 0` });
   if (!row!.first) return;
-  monitoring.signal("refund_failed", context);
+  // which thing, and all it owes back, in the one place (review F23)
+  monitoring.signal("refund_failed", {
+    ...context,
+    kind: s.kind,
+    forId: s.forId,
+    owedCents: s.cents,
+  });
   if (
     !owner ||
     (s.kind === "bill" && !s.madeAt) ||
@@ -1426,8 +1447,12 @@ export const nothingToRefundFrom = (
   );
 
 // the app gave back all that was owed after all: its Stuck Refund, if
-// any, closes, and the next one is told afresh
-const unstuck = (kind: RefundAttempt["kind"], forId: string) =>
+// any, closes, and the next one is told afresh; a Deposit's by its ref
+const unstuck = (
+  kind: RefundAttempt["kind"],
+  forId: string,
+  ref: string | null = null,
+) =>
   apart
     .update(stuckRefunds)
     .set({ resolvedAt: clock.now() })
@@ -1435,9 +1460,34 @@ const unstuck = (kind: RefundAttempt["kind"], forId: string) =>
       and(
         eq(stuckRefunds.kind, kind),
         eq(stuckRefunds.forId, forId),
+        ...(kind === "deposit" ? [eq(stuckRefunds.chargeRef, ref!)] : []),
         isNull(stuckRefunds.resolvedAt),
       ),
     );
+
+/**
+ * A Job's Stuck Refund, once its settling has moved what it could: only
+ * the settling knows what the Job still owes back, however it was given
+ * (a refund call, or one whose lost reply it found). Owing nothing back,
+ * it closes; still owed, its amount is what's owed (review C7, C8, C9;
+ * F19, F20). Not while a refund's outcome isn't known.
+ */
+export const jobStuck = async (jobId: string, owedCents: number) => {
+  if (owedCents >= 0) {
+    await unstuck("job", jobId);
+    return;
+  }
+  await apart
+    .update(stuckRefunds)
+    .set({ amountCents: -owedCents })
+    .where(
+      and(
+        eq(stuckRefunds.kind, "job"),
+        eq(stuckRefunds.forId, jobId),
+        isNull(stuckRefunds.resolvedAt),
+      ),
+    );
+};
 
 // the card a Charge, or a Deposit's charge attempt by its ref, was taken
 // from
@@ -1758,8 +1808,11 @@ export const refundFrom = async (
   ): Promise<Refunded> => {
     // all that was owed is given back after all: a Stuck Refund for it
     // closes. Not by a call for less than all, as one the caller follows
-    // with another (`after`) is (review F7)
-    if (left === 0 && !unknown && after.cents === 0) await unstuck(kind, forId);
+    // with another (`after`) is (review F7); a Job's is its settling's,
+    // as only it knows what the Job still owes (jobStuck)
+    if (left === 0 && !unknown && after.cents === 0 && kind !== "job") {
+      await unstuck(kind, forId);
+    }
     const cards =
       givenFrom.length === 0
         ? []

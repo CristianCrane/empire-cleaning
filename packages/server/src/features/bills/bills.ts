@@ -138,7 +138,7 @@ import {
 } from "./billed-weekly.ts";
 import { billLines, bills, type Bill, type BillLine } from "./bills.schema.ts";
 import { cleanOf } from "../services/services.ts";
-import { log, monitoring } from "../../services/monitoring/index.ts";
+import { monitoring } from "../../services/monitoring/index.ts";
 
 // a credit no Bill follows within this long is refunded (ADR-0016)
 const CREDIT_REFUND_DAYS = 30;
@@ -1069,16 +1069,12 @@ export const settleBill = async (
   const next = done?.next;
   if (next?.kind === "refund") {
     for (const charge of next.taken) {
-      const refunded = await refundFrom(db, [charge], charge.amountCents, {
+      // one that can't go through is a Stuck Refund, its signal naming
+      // the Charge paid twice (review F23)
+      await refundFrom(db, [charge], charge.amountCents, {
         kind: "paid_twice",
         for: charge.id,
       });
-      if (refunded.given < charge.amountCents) {
-        // refund_failed was raised; this says which Bill
-        log.error(
-          `a second payment for Bill ${billId} couldn't be refunded: refund it by hand`,
-        );
-      }
     }
   }
   if (next?.kind === "paid") await tellPaid(billId, next.plan);

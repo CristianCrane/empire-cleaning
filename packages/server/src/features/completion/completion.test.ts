@@ -1377,6 +1377,12 @@ describe("Office Staff correcting a completion", () => {
     const told = testEmail().lastTo(casey.email).text;
     expect(told).toContain("to your Test card ending 4242.");
     expect(told).not.toContain("4444");
+    // and the clean's page names it too (review F21)
+    const { body } = await client.get(`/api/jobs/mine/${jobId}`).expect(200);
+    expect(body.payment.refundTo).toEqual({
+      brand: "Test card",
+      last4: "4242",
+    });
   });
 
   // #534, F1: owing nothing now, the Job is never settled through

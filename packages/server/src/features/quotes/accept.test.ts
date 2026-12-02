@@ -941,6 +941,46 @@ describe("paying the Deposit with a card entered just now", () => {
     await payNow(client, revised).expect(200);
   });
 
+  // #534 part 2b's review F18: a Quote can take a second Deposit once its
+  // first failed after it was given back (ADR-0023), and each is its own
+  // thing owed back: the second refused is told too, and given back later
+  // it doesn't close the first's
+  test("a second Deposit's refund that's refused is told too, and closing it leaves the first's open", async () => {
+    await cleaners(2, 4);
+    const office = await signInAsOffice();
+    const quote = await sentQuote(office);
+    const client = await signIn(casey.email);
+    testPayments().requireApproval("approved");
+    await client.post(`/api/quotes/mine/${quote.id}/accept`).send({
+      serviceKey: SEEDED.deep,
+      revisionId: quote.offer!.id,
+      paymentToken: testPayments().paymentToken("refundFails"),
+    });
+    await bookedJob({ startsAt: "2026-01-12T19:00:00Z", labourHours: 7 });
+    await finalize(client, quote).expect(409);
+    const [refund] = testPayments().refunds;
+    await webhook(testPayments().failRefund(refund!.refundId)).expect(200);
+    testPayments().requireApproval(null);
+    const revised = await revise(office, quote, {
+      proposedStart: { date: "2026-01-14", time: "09:00" },
+    });
+    testPayments().failRefunds();
+    await refusingInserts("charges", () => payNow(client, revised).expect(500));
+
+    expect(testMonitoring().signalled("refund_failed")).toHaveLength(2);
+    const open = async () =>
+      (
+        await db.execute<{ open: number }>(
+          sql`select count(*)::int as open from stuck_refunds where kind = 'deposit' and for_id = ${quote.id} and resolved_at is null`,
+        )
+      ).rows[0]!.open;
+    expect(await open()).toBe(2);
+    testPayments().failRefunds(null);
+    testClock().advance({ minutes: 15 });
+    await settleOpenPayments();
+    expect(await open()).toBe(1);
+  });
+
   // critical review C6 (refunds batch 4, diff): the same failure as C3's,
   // but the refund's reply was lost, so the Clock's lookup finds it failed
   // before its charge attempt was marked given back. It's kept, so it's

@@ -977,17 +977,13 @@ export const finalizeDeposit = async (ref: string): Promise<Finalized> => {
     return settledAs(await depositAttemptOf(ref));
   }
   if (result.status === "refunded") {
-    const { chargeId, saved } = approved!;
+    const { chargeId } = approved!;
     // a card saved with nothing charged has nothing to give back, but is
     // marked so, and they're told as one given back is: the only word for
     // one who approved in their bank's app and never came back to the page
     // (#534 critical review C5)
     if (await giveBackDeposit(ref, pending.depositCents, quote.id)) {
-      await tellUnbooked(
-        pending,
-        result.unbookable.reason,
-        saved?.card ?? null,
-      );
+      await tellUnbooked(pending, result.unbookable.reason);
     }
     return chargeId
       ? result
@@ -1081,11 +1077,7 @@ export const settleQuotePayments = async (
       .from(pendingDeposits)
       .where(eq(pendingDeposits.gatewayRef, ref));
     if (pending?.unbookedWhy) {
-      await tellUnbooked(
-        pending,
-        pending.unbookedWhy,
-        await cardOfDeposit(ref),
-      );
+      await tellUnbooked(pending, pending.unbookedWhy);
     }
   }
   const pendingsOf = async (refs: string[]) =>
@@ -1216,7 +1208,6 @@ const depositFor = async (pending: PendingDeposit) => {
 const tellUnbooked = async (
   pending: PendingDeposit,
   why: DepositRefundedWhy,
-  card: Card | null,
 ) => {
   try {
     const { client, deposit } = await depositFor(pending);
@@ -1225,7 +1216,7 @@ const tellUnbooked = async (
       ...depositUnbookedEmail(client.preferredLanguage, {
         ...deposit,
         why,
-        card,
+        card: await cardOfDeposit(pending.gatewayRef),
       }),
     });
   } catch (error) {

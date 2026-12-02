@@ -30,6 +30,7 @@ import {
   recordGivenEarlier,
   recordTakenEarlier,
   refundedAtProvider,
+  jobStuck,
   refundFrom,
   refundParts,
   UNREACHABLE,
@@ -266,6 +267,8 @@ const refundPlan = async (ledger: Ledger, tx: Tx | typeof db) => {
   const own = refundParts(ledger.charges, given, owed - sum(fromBills));
   return {
     from: [...fromBills, ...own].map((p) => p.charge),
+    // the Job's own Charges its own part comes from (review C10)
+    ownFrom: own.map((p) => p.charge),
     fromBillsCents: sum(fromBills),
     ownCents: sum(own),
     depositCents: sum(own.filter((p) => p.charge.kind === "deposit")),
@@ -556,6 +559,9 @@ export const settleJob = async (
       ...before.charges,
       ...before.billCharges,
     ].filter((c) => given.from.includes(c.id));
+    // what the Job owes back once this settling's refunds are given, for
+    // its Stuck Refund; not while one's outcome isn't known
+    let owedAfter: number | null = moves ? ledger.owedCents : null;
     if (moves && ledger.owedCents < 0) {
       const plan = await refundPlan(ledger, tx);
       const fromBills = await refundFrom(
@@ -567,7 +573,7 @@ export const settleJob = async (
           for: jobId,
           item,
           jobId,
-          after: { cents: plan.ownCents, from: ledger.charges },
+          after: { cents: plan.ownCents, from: plan.ownFrom },
         },
       );
       // refused, its own Charges wait for the next settling, so one
@@ -580,13 +586,16 @@ export const settleJob = async (
               for: jobId,
               item,
             });
+      if (fromBills.unknown || own?.unknown) owedAfter = null;
       for (const call of [fromBills, own]) {
         if (!call?.given) continue;
+        if (owedAfter !== null) owedAfter += call.given;
         settled.refundedCents += call.given;
         gaveTo.push({ card: call.to });
       }
     }
     settled.refundedTo = refundedTo(gaveTo);
+    if (owedAfter !== null) await jobStuck(jobId, owedAfter);
 
     // once their bank's check is done, nothing new is asked for: one they
     // turned down is theirs to try again (REFUSED, #534's review F18), the

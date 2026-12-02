@@ -300,10 +300,15 @@ export const stuckRefunds = pgTable(
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
     ...timestamps,
   },
+  // one open per thing owed back: a Deposit is its own, as a Quote can
+  // take more than one (ADR-0023; review F18)
   (t) => [
     uniqueIndex("stuck_refunds_open_idx")
       .on(t.kind, t.forId)
-      .where(sql`${t.resolvedAt} is null`),
+      .where(sql`${t.resolvedAt} is null and ${t.kind} <> 'deposit'`),
+    uniqueIndex("stuck_refunds_open_deposit_idx")
+      .on(t.forId, t.chargeRef)
+      .where(sql`${t.resolvedAt} is null and ${t.kind} = 'deposit'`),
   ],
 );
 

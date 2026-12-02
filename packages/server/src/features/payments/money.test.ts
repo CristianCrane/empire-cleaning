@@ -20,11 +20,19 @@ import {
   chargeOpen,
   chargeSaved,
   PROCESSING,
+  recordRefundFailed,
   refundableOf,
+  jobStuck,
   refundFrom,
 } from "./money.ts";
 import { paymentMethodOf } from "./payments.ts";
-import { charges, payers, refundAttempts, refunds } from "./payments.schema.ts";
+import {
+  charges,
+  payers,
+  refundAttempts,
+  refunds,
+  stuckRefunds,
+} from "./payments.schema.ts";
 
 // Casey's Deep Clean, accepted by the Office with a 25% Deposit taken from
 // Casey's saved card, with a cleaner free to do it
@@ -407,6 +415,9 @@ describe("refunding from Charges", () => {
           chargeId: balance.id,
           cents: 3000,
           reason: "insufficient_funds",
+          kind: "job",
+          forId: forJob(taken).for,
+          owedCents: 3000,
         },
       },
     ]);
@@ -423,6 +434,8 @@ describe("refunding from Charges", () => {
     expect((await refundFrom(db, taken, 1000, forJob(taken))).given).toBe(0);
     testPayments().failRefunds(null);
     expect((await refundFrom(db, taken, 1000, forJob(taken))).given).toBe(1000);
+    // its settling, owing nothing back now, closes its Stuck Refund
+    await jobStuck(forJob(taken).for, 0);
 
     // the price lowered again: 500 more owed back, from the same Charge
     testPayments().failRefunds("charge_disputed");
@@ -474,6 +487,35 @@ describe("refunding from Charges", () => {
         .from(refundAttempts)
         .where(eq(refundAttempts.chargeRef, balance.gatewayRef)),
     ).toEqual([{ status: "refused", reason: "charge_disputed" }]);
+  });
+
+  // refunds-batch-4c's critical review, diff pass: a Stuck Refund's amount
+  // is all that's owed back (survey Design 2, 11), so one failing after it
+  // was made, while one refused since is stuck, adds to it, not replaces it
+  test("a refund that fails later, while a later one is stuck, keeps both owed on the Stuck Refund", async () => {
+    const { taken, balance } = await twoCharges();
+    // 3000 given back, then 2000 more owed back, refused at once
+    expect((await refundFrom(db, taken, 3000, forJob(taken))).given).toBe(3000);
+    const [made] = testPayments().refunds;
+    testPayments().failRefunds("charge_disputed");
+    expect((await refundFrom(db, taken, 2000, forJob(taken))).given).toBe(0);
+    testPayments().failRefunds(null);
+
+    // the first fails at the card's bank days later
+    const event = testPayments().failRefund(
+      made!.refundId,
+      "expired_or_canceled_card",
+    );
+    if (event.kind !== "refund_failed") throw new Error(event.kind);
+    await recordRefundFailed(event.refundId, balance.gatewayRef, event.reason);
+
+    // nothing of the 5000 reached the Client
+    expect(
+      await db
+        .select({ cents: stuckRefunds.amountCents })
+        .from(stuckRefunds)
+        .where(eq(stuckRefunds.forId, forJob(taken).for)),
+    ).toEqual([{ cents: 3000 + 2000 }]);
   });
 });
 

@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "e8ca4c52-f207-41fe-871f-578d6c90965e",
+  "id": "93e77452-140d-445b-a284-a337e01ed0bd",
   "prevIds": [
     "e5d14026-cbe8-4d8f-be89-7f7f18823cd1"
   ],
@@ -7195,11 +7195,39 @@
         }
       ],
       "isUnique": true,
-      "where": "\"resolved_at\" is null",
+      "where": "\"resolved_at\" is null and \"kind\" <> 'deposit'",
       "with": "",
       "method": "btree",
       "concurrently": false,
       "name": "stuck_refunds_open_idx",
+      "entityType": "indexes",
+      "schema": "public",
+      "table": "stuck_refunds"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "for_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "charge_ref",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "\"resolved_at\" is null and \"kind\" = 'deposit'",
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "stuck_refunds_open_deposit_idx",
       "entityType": "indexes",
       "schema": "public",
       "table": "stuck_refunds"
