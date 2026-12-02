@@ -243,6 +243,11 @@ Money given back, all or part, to the card a Charge took it from: by Office Staf
 _On screen_: refund; what's back is refunded
 _Spanish_: reembolso; on screen what's back is devuelto
 
+**Stuck Refund**:
+Money of ours owed back to a Client that the card's bank turned down, at once or after it was made, or a lapsed credit with nothing left to refund it from: one per thing owed back, open until it's given back in full (ADR-0041).
+_On screen_: couldn't go through
+_Spanish_: no se pudo completar
+
 **Plan Discount**:
 A reduction, 10% unless set otherwise, on each Job a Service Plan generates, against the same visit as a one-off; not on the First Clean or an Adjustment that adds to the price.
 _Avoid_: Loyalty discount, subscription discount, recurring rate
