@@ -16,12 +16,14 @@ const textOf = (block: Block, lang: Language) => {
       return lines(block.rows);
     case "amounts":
       return lines([...block.rows, block.total]);
+    // a phone number's button says the number: its tel: link is no page
+    // to open (#534 part 2b's design review U4)
     case "button":
-      return block.href;
+      return block.href.startsWith("tel:") ? block.label : block.href;
   }
 };
 
-// the text part: one paragraph per block, the button as its raw URL, and the
+// the text part: one paragraph per block, a page's button as its raw URL, and the
 // footer after the usual "-- " signature line
 const emailText = (email: Email) =>
   [

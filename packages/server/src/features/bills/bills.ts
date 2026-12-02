@@ -43,6 +43,7 @@ import {
   messages,
   paymentNotDone,
   refundRefusals,
+  refundedTo,
   type Language,
 } from "@empire-cleaning/models";
 import { db, type Tx } from "../../db/index.ts";
@@ -88,6 +89,7 @@ import {
   paidTwice,
   NEVER_MADE,
   NOT_APPROVED,
+  nothingToRefundFrom,
   openOn,
   openRefundCents,
   recordTakenEarlier,
@@ -97,6 +99,7 @@ import {
   WAITING_ON_PROVIDER,
   waitOf,
 } from "../payments/money.ts";
+import { billClient } from "../payments/owners.ts";
 import { cardIn } from "../payments/payments.ts";
 import {
   charges,
@@ -135,7 +138,7 @@ import {
 } from "./billed-weekly.ts";
 import { billLines, bills, type Bill, type BillLine } from "./bills.schema.ts";
 import { cleanOf } from "../services/services.ts";
-import { log, monitoring } from "../../services/monitoring/index.ts";
+import { monitoring } from "../../services/monitoring/index.ts";
 
 // a credit no Bill follows within this long is refunded (ADR-0016)
 const CREDIT_REFUND_DAYS = 30;
@@ -1066,16 +1069,12 @@ export const settleBill = async (
   const next = done?.next;
   if (next?.kind === "refund") {
     for (const charge of next.taken) {
-      const refunded = await refundFrom(db, [charge], charge.amountCents, {
+      // one that can't go through is a Stuck Refund, its signal naming
+      // the Charge paid twice (review F23)
+      await refundFrom(db, [charge], charge.amountCents, {
         kind: "paid_twice",
         for: charge.id,
       });
-      if (refunded.given < charge.amountCents) {
-        // refund_failed was raised; this says which Bill
-        log.error(
-          `a second payment for Bill ${billId} couldn't be refunded: refund it by hand`,
-        );
-      }
     }
   }
   if (next?.kind === "paid") await tellPaid(billId, next.plan);
@@ -1512,12 +1511,11 @@ const refundsOn = async (
     )
     .sort((a, b) => a.at.localeCompare(b.at));
 
-  const left = [
-    ...refundableOf(
-      paying,
-      given.map((g) => g.refund),
-    ).values(),
-  ].reduce((sum, cents) => sum + cents, 0);
+  const refundable = refundableOf(
+    paying,
+    given.map((g) => g.refund),
+  );
+  const left = [...refundable.values()].reduce((sum, cents) => sum + cents, 0);
   const failed = given.some(
     (g) => g.refund.failedAt && !isAgain.has(g.refund.chargeId),
   );
@@ -1537,7 +1535,10 @@ const refundsOn = async (
         ? null
         : {
             leftCents: left,
-            card: paying.at(-1)?.card ?? null,
+            // where what's left would go (F14)
+            card: refundedTo(
+              paying.filter((c) => (refundable.get(c.id) ?? 0) > 0),
+            ),
             ...whyNoRefund({ going, paying: holds(on) || on.open, left }),
           },
   };
@@ -1639,15 +1640,15 @@ export const refundBill = async (
         refusedWords(refunded.refused.reason, firstNameOf(client!.name)),
       );
     }
-    return { refunded, card: state.refund.card };
+    return refunded;
   });
-  if (done.refunded.given > 0) {
+  if (done.given > 0) {
     await notify(`Refund notice for Bill ${billId}`, () =>
-      tellBillRefunded(billId, done.refunded.given, done.card),
+      tellBillRefunded(billId, done.given, done.to),
     );
   }
   return {
-    status: done.refunded.unknown ? "going" : "made",
+    status: done.unknown ? "going" : "made",
     bill: await billView(billId),
   };
 };
@@ -1665,15 +1666,11 @@ export const settleBillRefund = async (billId: string) => {
     const asked = await openRefundCents(tx, bill.id);
     if (asked === 0) return null;
     const { paying } = await payingCharges(bill.id, tx);
-    const { given } = await refundFrom(tx, paying, asked, {
-      kind: "bill",
-      for: bill.id,
-    });
-    return { given, card: paying.at(-1)?.card ?? null };
+    return refundFrom(tx, paying, asked, { kind: "bill", for: bill.id });
   });
   if (done && done.given > 0) {
     await notify(`Refund notice for Bill ${billId}`, () =>
-      tellBillRefunded(billId, done.given, done.card),
+      tellBillRefunded(billId, done.given, done.to),
     );
   }
 };
@@ -1734,12 +1731,22 @@ const refundCredit = async (clientId: string, cutoff: Date) =>
       .from(charges)
       .innerJoin(bills, eq(bills.id, charges.billId))
       .where(eq(bills.clientId, clientId));
-    const { given: cents } = await refundFrom(
+    const {
+      given: cents,
+      refused,
+      unknown,
+    } = await refundFrom(
       tx,
       theirs.map((t) => t.charge),
       credit.cents,
       { kind: "credit", for: credit.bill.id, creditBillId: credit.bill.id },
     );
+    // none of their Bills' Charges has anything left to give it back
+    // from, as when they were paid another way: the Office gives it back
+    // (#534 F12)
+    if (cents === 0 && !refused && !unknown) {
+      await nothingToRefundFrom("credit", credit.bill.id, credit.cents);
+    }
     if (cents === 0) return null;
     // added to what's stored, not to what was read: an earlier refund of
     // this credit that fails meanwhile puts its amount back on the Bill
@@ -2164,14 +2171,9 @@ export const tellBillRefunded = async (
   cents: number,
   card: Card | null,
 ) => {
-  const [found] = await db
-    .select({ bill: bills, client: clients })
-    .from(bills)
-    .innerJoin(clients, eq(clients.id, bills.clientId))
-    .where(eq(bills.id, billId));
-  const { bill, client } = found!;
+  const { bill, client, to } = (await billClient(db, billId))!;
   await email.send({
-    to: client.billingEmail ?? client.email,
+    to,
     ...billRefundedEmail(client.preferredLanguage, {
       name: client.name,
       billId,
@@ -2184,14 +2186,9 @@ export const tellBillRefunded = async (
 };
 
 const tellCreditRefunded = async (billId: string, cents: number) => {
-  const [found] = await db
-    .select({ bill: bills, client: clients })
-    .from(bills)
-    .innerJoin(clients, eq(clients.id, bills.clientId))
-    .where(eq(bills.id, billId));
-  const { bill, client } = found!;
+  const { bill, client, to } = (await billClient(db, billId))!;
   await email.send({
-    to: client.billingEmail ?? client.email,
+    to,
     ...creditRefundedEmail(client.preferredLanguage, {
       name: client.name,
       billId,

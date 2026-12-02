@@ -136,7 +136,13 @@ export type PaymentEvent =
   | { kind: "charge_refunded"; chargeId: string }
   // a refund, ours or one made in the dashboard, failed after it was made:
   // the money wasn't given back
-  | { kind: "refund_failed"; chargeId: string; refundId: string }
+  | {
+      kind: "refund_failed";
+      chargeId: string;
+      refundId: string;
+      // why, as the provider says (failure_reason), if it does
+      reason: string | null;
+    }
   | { kind: "dispute_opened"; chargeId: string };
 
 // why a payment waiting on the Client's bank is called off: they tried

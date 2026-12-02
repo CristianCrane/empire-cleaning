@@ -28,7 +28,7 @@ Their files are in `packages/web/src/screens/portal/`.
 
 ## Client portal > Clean
 
-`/portal/jobs/$jobId` (`PortalJob.tsx`), Record: moves, cancelling, its receipt, price changes, paying. Keeps: next step, the first that asks, none while a move's asked or cancelled; a retried payment "Payment pending", "Nothing you need to do."; the quoted price only when the total differs; its Bill's refund apart, $0.00 once whole (#534).
+`/portal/jobs/$jobId` (`PortalJob.tsx`), Record: moves, cancelling, receipt, price changes, paying. Keeps: next step the first asking (a stuck refund's Call us before Review), none while a move's asked; retried, "Payment pending", "Nothing you need to do."; the quoted price if the total differs; refunds: its Bill's apart, $0.00 once whole.
 
 ## Client portal > Your quote
 

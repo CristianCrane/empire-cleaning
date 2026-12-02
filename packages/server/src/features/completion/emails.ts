@@ -208,7 +208,9 @@ const moneyLines = (lang: Language, settled: Settled, owedCents: number) => {
     lines.push(w.charged(formatMoney(settled.chargedCents), card));
   }
   if (settled.refundedCents > 0) {
-    lines.push(refundedTo(formatMoney(settled.refundedCents), card));
+    lines.push(
+      refundedTo(formatMoney(settled.refundedCents), settled.refundedTo),
+    );
   }
   if (settled.failure) {
     lines.push(

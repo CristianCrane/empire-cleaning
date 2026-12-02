@@ -21,6 +21,7 @@ import {
   formats,
   messages,
   firstNameOf,
+  refundedTo,
 } from "@empire-cleaning/models";
 import type { Settled } from "../completion/balance.ts";
 import { changeLabel, type Changed } from "../completion/emails.ts";
@@ -191,7 +192,8 @@ const words = catalog({
     takenAndRefunded: (card: string) =>
       `Payments are taken from your ${card}, and refunds go back to it.`,
     taken: (card: string) => `Payments are taken from your ${card}.`,
-    refundsTo: (card: string) => `Refunds go back to your ${card}.`,
+    // `to`: models' refundTo
+    refundsTo: (to: string) => `Refunds go back ${to}.`,
     REFUND_DAYS: "A refund can take a few days to reach you.",
     // "We couldn't take payment …"
     PAYMENT: "payment",
@@ -218,8 +220,6 @@ const words = catalog({
         `We've refunded ${amount} of bill ${number} ${to}.`,
       all: (number: string, amount: string, to: string) =>
         `We've refunded bill ${number}, ${amount}, ${to}.`,
-      toCard: (card: string) => `to your ${card}`,
-      TO_PAID_WITH: "to the card you paid with",
     },
   },
   es: {
@@ -286,7 +286,7 @@ const words = catalog({
     takenAndRefunded: (card: string) =>
       `Los pagos se cobran a su ${card}, y los reembolsos vuelven a ella.`,
     taken: (card: string) => `Los pagos se cobran a su ${card}.`,
-    refundsTo: (card: string) => `Los reembolsos vuelven a su ${card}.`,
+    refundsTo: (to: string) => `Los reembolsos vuelven ${to}.`,
     REFUND_DAYS: "Un reembolso puede tardar unos días en llegarle.",
     PAYMENT: "el pago",
     perClean: {
@@ -312,8 +312,6 @@ const words = catalog({
         `Le reembolsamos ${amount} de la factura ${number} ${to}.`,
       all: (number: string, amount: string, to: string) =>
         `Le reembolsamos la factura ${number}, de ${amount}, ${to}.`,
-      toCard: (card: string) => `a su ${card}`,
-      TO_PAID_WITH: "a la tarjeta con la que pagó",
     },
   },
 });
@@ -550,7 +548,15 @@ const settledLines = (lang: Language, settled: SettledJob[]) => {
   const w = words[lang];
   const { clientFix, notTaken, PLAN_BACK_ON, noMoreCleans } = messages[lang];
   const { formatMoney } = formats[lang];
-  const card = cardOf(lang, settled[0]?.settled.paymentMethod ?? null);
+  // payments from the Client's saved card, the same for every Job; a
+  // refund to the card its Jobs' refunds all went to, if one (F12)
+  const paidWith = settled[0]?.settled.paymentMethod ?? null;
+  const card = cardOf(lang, paidWith);
+  const back = refundedTo(
+    settled
+      .filter((s) => s.settled.refundedCents > 0)
+      .map((s) => ({ card: s.settled.refundedTo })),
+  );
   const lines = [
     settled
       .map((s) => {
@@ -572,13 +578,22 @@ const settledLines = (lang: Language, settled: SettledJob[]) => {
   const charged = settled.some((s) => s.settled.chargedCents > 0);
   const refunded = settled.some((s) => s.settled.refundedCents > 0);
   if (charged || refunded) {
-    const what =
-      charged && refunded
-        ? w.takenAndRefunded(card)
-        : charged
-          ? w.taken(card)
-          : w.refundsTo(card);
-    lines.push(`${what}${refunded ? ` ${w.REFUND_DAYS}` : ""}`);
+    // one card for both, named once (review F24)
+    const oneCard =
+      charged &&
+      refunded &&
+      !!paidWith &&
+      !!back &&
+      refundedTo([{ card: paidWith }, { card: back }]) !== null;
+    const what = oneCard
+      ? [w.takenAndRefunded(card), w.REFUND_DAYS]
+      : [
+          ...(charged ? [w.taken(card)] : []),
+          ...(refunded
+            ? [w.refundsTo(messages[lang].refundTo(back)), w.REFUND_DAYS]
+            : []),
+        ];
+    lines.push(what.join(" "));
   }
   const failed = failedOf(settled);
   if (failed) {
@@ -685,7 +700,7 @@ export const billRefundedEmail = (
   const w = words[lang].billRefunded;
   const { formatMoney } = formats[lang];
   const all = cents >= Math.abs(totalCents);
-  const to = card ? w.toCard(cardOf(lang, card)) : w.TO_PAID_WITH;
+  const to = messages[lang].refundTo(card);
   return {
     lang,
     subject: all

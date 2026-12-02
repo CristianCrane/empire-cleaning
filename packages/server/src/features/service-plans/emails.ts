@@ -169,7 +169,7 @@ export const planEndedEmail = (
           ? [
               messages[lang].refundedTo(
                 formatMoney(settled.refundedCents),
-                card,
+                settled.refundedTo,
               ),
             ]
           : []),

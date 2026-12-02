@@ -52,7 +52,7 @@ webhookRouter.post(
         break;
       // ours, or one made in the dashboard, made and then failed
       case "refund_failed":
-        await recordRefundFailed(event.refundId, event.chargeId);
+        await recordRefundFailed(event.refundId, event.chargeId, event.reason);
         break;
       case "dispute_opened":
         monitoring.signal("dispute_opened", { ref: event.chargeId });

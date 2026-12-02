@@ -793,6 +793,8 @@ export const paymentGatewayContract = (
             kind: "refund_failed",
             chargeId,
             refundId: refund.refundId,
+            // why, which the bounce email says (#534 part 2b)
+            reason: expect.any(String),
           });
           // looked up, it's failed, and says which it was (#534, F7)
           expect(

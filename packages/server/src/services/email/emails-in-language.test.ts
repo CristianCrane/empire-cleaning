@@ -32,7 +32,11 @@ import {
   unpaidEmail,
 } from "../../features/completion/emails.ts";
 import { reminderEmail } from "../../features/jobs/emails.ts";
-import { paymentMethodLinkEmail } from "../../features/payments/emails.ts";
+import {
+  paymentMethodLinkEmail,
+  refundBouncedEmail,
+  type BouncedFor,
+} from "../../features/payments/emails.ts";
 import {
   askClashEmail,
   bookingConfirmationEmail,
@@ -108,6 +112,8 @@ const nothing: Settled = {
   leftCents: 0,
   becameUnpaid: false,
   paymentMethod: card,
+  refundedTo: null,
+  refundStuck: false,
   plan: null,
   billed: false,
 };
@@ -118,6 +124,7 @@ const settlings: Settled[] = [
   { ...nothing, failure: "card_declined", plan: "held", paymentMethod: null },
   { ...nothing, failure: "processing" },
   { ...nothing, billed: true },
+  { ...nothing, refundStuck: true },
 ];
 // each kind of price change
 const changes = [
@@ -229,6 +236,30 @@ const emailsIn = (lang: Language): Email[] => [
   crewMovedEmail(lang, { name, jobId, clean, from: wednesday }),
   crewLostEmail(lang, { name, clean, from: wednesday }),
   crewCancelledEmail(lang, { name, clean }),
+  // a refund that didn't reach them, of each kind, refused at once or
+  // failed after it was made, with and without Stripe's why (#534 part 2b)
+  ...(
+    [
+      { kind: "job", clean },
+      { kind: "deposit" },
+      { kind: "bill", number: bill.number },
+      { kind: "credit", number: bill.number },
+      { kind: "paidTwice", number: bill.number },
+    ] satisfies BouncedFor[]
+  ).flatMap((what) =>
+    [null, wednesday].map((madeAt) =>
+      refundBouncedEmail(lang, {
+        name,
+        for: what,
+        cents: 4000,
+        // refused at once, it was to several cards and failed on one
+        card: madeAt ? card : null,
+        failedCard: card,
+        reason: madeAt ? "expired_or_canceled_card" : "lost_or_stolen_card",
+        madeAt,
+      }),
+    ),
+  ),
   staffInviteEmail(lang, { name, email }),
   signInEmail(lang, { path: "/sign-in/link?token=t" }),
   emailChangeEmail(lang, { token: "t" }),

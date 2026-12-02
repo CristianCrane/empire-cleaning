@@ -525,7 +525,12 @@ export class StripePaymentGateway implements PaymentGateway {
         const refund = event.data.object;
         const chargeId = idOf(refund.payment_intent);
         return chargeId
-          ? { kind: "refund_failed", chargeId, refundId: refund.id }
+          ? {
+              kind: "refund_failed",
+              chargeId,
+              refundId: refund.id,
+              reason: refund.failure_reason ?? null,
+            }
           : null;
       }
       case "charge.dispute.created": {

@@ -6,6 +6,7 @@ import {
   type JobPayment,
   formats,
   messages,
+  refundedTo,
 } from "@empire-cleaning/models";
 import { db, type Tx } from "../../db/index.ts";
 import { clock } from "../../services/clock/index.ts";
@@ -29,6 +30,7 @@ import {
   recordGivenEarlier,
   recordTakenEarlier,
   refundedAtProvider,
+  jobStuck,
   refundFrom,
   refundParts,
   UNREACHABLE,
@@ -37,6 +39,7 @@ import {
   charges,
   paymentMethods,
   refunds,
+  stuckRefunds,
   cardIn,
   type Charge,
   type ChargeItem,
@@ -89,8 +92,10 @@ type Ledger = {
   // what Bills not voided have billed for it (ADR-0016), less what was
   // refunded from their Charges for it
   billedCents: number;
-  // the Charges of those Bills, which a Refund for it comes from first
+  // the Charges of those Bills, which a Refund for it comes from first,
+  // and those that have given back for it
   billCharges: Charge[];
+  billRefundedFrom: Charge[];
   // those Bills, each once, with what each billed for it and what its
   // Charges gave back for it
   bills: { bill: Bill; cents: number; refundedCents: number }[];
@@ -214,6 +219,9 @@ const ledgerOf = async (job: Job, tx: Tx | typeof db): Promise<Ledger> => {
     refundedAtProviderCents,
     billedCents,
     billCharges,
+    billRefundedFrom: billCharges.filter((c) =>
+      fromBills.some((r) => r.chargeId === c.id),
+    ),
     bills: [...onBills.values()],
     owedCents:
       Math.max(owes - refundedAtProviderCents, 0) - paidCents - billedCents,
@@ -258,6 +266,9 @@ const refundPlan = async (ledger: Ledger, tx: Tx | typeof db) => {
   );
   const own = refundParts(ledger.charges, given, owed - sum(fromBills));
   return {
+    from: [...fromBills, ...own].map((p) => p.charge),
+    // the Job's own Charges its own part comes from (review C10)
+    ownFrom: own.map((p) => p.charge),
     fromBillsCents: sum(fromBills),
     ownCents: sum(own),
     depositCents: sum(own.filter((p) => p.charge.kind === "deposit")),
@@ -290,7 +301,7 @@ export const paidUp = async (job: Job, tx: Tx | typeof db = db) => {
 
 // where a Job's money stands, for the Office and its Client
 export const paymentOf = async (job: Job): Promise<JobPayment> => {
-  const [ledger, [owner]] = await Promise.all([
+  const [ledger, [owner], [stuck]] = await Promise.all([
     ledgerOf(job, db),
     db
       .select({ method: paymentMethods })
@@ -300,8 +311,18 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
         eq(paymentMethods.clientId, properties.clientId),
       )
       .where(eq(properties.id, job.propertyId)),
+    db
+      .select({ id: stuckRefunds.id })
+      .from(stuckRefunds)
+      .where(
+        and(
+          eq(stuckRefunds.kind, "job"),
+          eq(stuckRefunds.forId, job.id),
+          isNull(stuckRefunds.resolvedAt),
+        ),
+      ),
   ]);
-  const [onBills, billRefunded] = await Promise.all([
+  const [onBills, billRefunded, plan] = await Promise.all([
     paymentOn(
       "bill",
       ledger.bills.map(({ bill }) => bill.id),
@@ -310,6 +331,7 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
       ledger.bills.map(({ bill }) => bill),
       db,
     ),
+    refundPlan(ledger, db),
   ]);
   return {
     quotedCents: ledger.quotedCents,
@@ -350,6 +372,12 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
     paymentMethod: owner?.method
       ? messages[currentLanguage()].card(cardIn(owner.method))
       : null,
+    refundTo: refundedTo([
+      ...ledger.charges.filter((c) => c.refundedCents > 0),
+      ...ledger.billRefundedFrom,
+      ...plan.from,
+    ]),
+    refundStuck: stuck !== undefined,
     unpaid: unpaidOf(
       currentLanguage(),
       job.unpaidSince,
@@ -373,6 +401,13 @@ export type Settled = {
   becameUnpaid: boolean;
   // the card it was taken from, or would have been
   paymentMethod: Card | null;
+  // the card what it gave back went to (refundedTo): none when it gave
+  // nothing back, or from several cards
+  refundedTo: Card | null;
+  // what it owes back is a Stuck Refund still open: its page leads with
+  // calling us, so an email says nothing more for the Client to do
+  // (UX review U5)
+  refundStuck: boolean;
   // what it did to the plan of a plan Job: put it On Hold, or resumed it
   plan: "held" | "resumed" | null;
   // its money goes on its Client's weekly Bill instead (ADR-0016), so none
@@ -513,6 +548,8 @@ export const settleJob = async (
       leftCents: 0,
       becameUnpaid: false,
       paymentMethod: method && cardIn(method),
+      refundedTo: null,
+      refundStuck: false,
       plan: null,
       billed,
     };
@@ -522,24 +559,54 @@ export const settleJob = async (
     // Unpaid before weekly billing was switched on this week no longer is.
     // Given by refundPlan; a refund that fails is tried again by the next
     // settling.
+    // where what it gave back went: a lost reply's Charges first
+    const gaveTo: { card: Card | null }[] = [
+      ...before.charges,
+      ...before.billCharges,
+    ].filter((c) => given.from.includes(c.id));
+    // its Stuck Refund follows what the Job owes back once this settling's
+    // refunds are given; not while one's outcome isn't known
+    let known = moves;
     if (moves && ledger.owedCents < 0) {
       const plan = await refundPlan(ledger, tx);
-      settled.refundedCents +=
-        (
-          await refundFrom(tx, ledger.billCharges, plan.fromBillsCents, {
-            kind: "job",
-            for: jobId,
-            item,
-            jobId,
-          })
-        ).given +
-        (
-          await refundFrom(tx, ledger.charges, plan.ownCents, {
-            kind: "job",
-            for: jobId,
-            item,
-          })
-        ).given;
+      const fromBills = await refundFrom(
+        tx,
+        ledger.billCharges,
+        plan.fromBillsCents,
+        {
+          kind: "job",
+          for: jobId,
+          item,
+          jobId,
+          after: { cents: plan.ownCents, from: plan.ownFrom },
+        },
+      );
+      // refused, its own Charges wait for the next settling, so one
+      // settling can't both be refused and give all back (review F7)
+      const own =
+        fromBills.refused || fromBills.unknown
+          ? null
+          : await refundFrom(tx, ledger.charges, plan.ownCents, {
+              kind: "job",
+              for: jobId,
+              item,
+            });
+      if (fromBills.unknown || own?.unknown) known = false;
+      for (const call of [fromBills, own]) {
+        if (!call?.given) continue;
+        settled.refundedCents += call.given;
+        gaveTo.push({ card: call.to });
+      }
+    }
+    settled.refundedTo = refundedTo(gaveTo);
+    // read again, not summed from the ledger read before the refund
+    // calls: a refund failing meanwhile reopens what it gave back
+    // (critical review C12)
+    if (known) {
+      settled.refundStuck = await jobStuck(
+        jobId,
+        (await ledgerOf(job!, tx)).owedCents,
+      );
     }
 
     // once their bank's check is done, nothing new is asked for: one they
@@ -647,6 +714,8 @@ export const settleAfterChange = async (
       leftCents: 0,
       becameUnpaid: false,
       paymentMethod: null,
+      refundedTo: null,
+      refundStuck: false,
       plan,
       billed: false,
     };

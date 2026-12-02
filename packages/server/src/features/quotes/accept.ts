@@ -47,6 +47,7 @@ import {
 import {
   APPROVAL_MS,
   approvalOf,
+  cardOfDeposit,
   depositAttemptOf,
   giveBackDeposit,
   giveBackUnbookedDeposits,
@@ -976,17 +977,13 @@ export const finalizeDeposit = async (ref: string): Promise<Finalized> => {
     return settledAs(await depositAttemptOf(ref));
   }
   if (result.status === "refunded") {
-    const { chargeId, saved } = approved!;
+    const { chargeId } = approved!;
     // a card saved with nothing charged has nothing to give back, but is
     // marked so, and they're told as one given back is: the only word for
     // one who approved in their bank's app and never came back to the page
     // (#534 critical review C5)
     if (await giveBackDeposit(ref, pending.depositCents, quote.id)) {
-      await tellUnbooked(
-        pending,
-        result.unbookable.reason,
-        saved?.card ?? null,
-      );
+      await tellUnbooked(pending, result.unbookable.reason);
     }
     return chargeId
       ? result
@@ -1080,7 +1077,7 @@ export const settleQuotePayments = async (
       .from(pendingDeposits)
       .where(eq(pendingDeposits.gatewayRef, ref));
     if (pending?.unbookedWhy) {
-      await tellUnbooked(pending, pending.unbookedWhy, null);
+      await tellUnbooked(pending, pending.unbookedWhy);
     }
   }
   const pendingsOf = async (refs: string[]) =>
@@ -1203,20 +1200,14 @@ const depositFor = async (pending: PendingDeposit) => {
   };
 };
 
-// the card the Client has saved, if any
-const savedCardOf = async (clientId: string) => {
-  const saved = await paymentMethodOf(clientId);
-  return saved ? cardIn(saved) : null;
-};
-
 // The Client's record of what their bank approved that couldn't be booked,
 // a Deposit given back or a card saved with nothing charged: the only word
-// for one who never came back to the Quote's page. An email that can't go
-// mustn't undo the refund
+// for one who never came back to the Quote's page, naming the card the
+// Deposit was taken from (#534 F14). An email that can't go mustn't undo
+// the refund
 const tellUnbooked = async (
   pending: PendingDeposit,
   why: DepositRefundedWhy,
-  card: Card | null,
 ) => {
   try {
     const { client, deposit } = await depositFor(pending);
@@ -1225,7 +1216,7 @@ const tellUnbooked = async (
       ...depositUnbookedEmail(client.preferredLanguage, {
         ...deposit,
         why,
-        card: card ?? (await savedCardOf(client.id)),
+        card: await cardOfDeposit(pending.gatewayRef),
       }),
     });
   } catch (error) {

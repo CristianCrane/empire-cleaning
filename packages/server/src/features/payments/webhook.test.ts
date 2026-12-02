@@ -3,13 +3,14 @@ import type { ClientPayment, SignedInAccount } from "@empire-cleaning/models";
 import { cancelJob, cancelTermsOf } from "#features/cancellation";
 import { eq } from "drizzle-orm";
 import { apart, db } from "#db";
-import { paymentOf, settleJob } from "#features/completion";
+import { paymentOf, settleJob, undoCompletion } from "#features/completion";
 import { jobs } from "#features/jobs";
-import { refunds } from "./payments.schema.ts";
+import { refundAttempts, refunds } from "./payments.schema.ts";
 import { FAKE_SIGNATURE } from "../../../tests/fakes/payment-gateway.ts";
 import {
   api,
   signIn,
+  testEmail,
   testMonitoring,
   testPayments,
 } from "../../../tests/harness.ts";
@@ -200,11 +201,24 @@ describe("a refund that fails after it's made", () => {
     await cancelledFree(job.id, me.id);
     const [refund] = testPayments().refunds;
 
-    await failed(refund!.refundId);
+    await webhook(
+      testPayments().failRefund(refund!.refundId, "expired_or_canceled_card"),
+    ).expect(200);
 
     expect(await ledgerOf(job.id)).toMatchObject({
       owedCents: -deposit.amount,
+      refundStuck: true,
     });
+    // the Client is told it didn't reach them, why, and to call (#534
+    // part 2b)
+    const bounced = () =>
+      testEmail()
+        .to(casey.email)
+        .filter((m) => m.subject === "Your refund couldn't go through");
+    expect(bounced()).toHaveLength(1);
+    expect(bounced()[0]!.text).toMatch(
+      /On .*January 5.*, we refunded \$[\d.]+ for your clean to your Test card ending 4242, but it didn't reach you\. That card has expired or been closed\./,
+    );
     expect(testMonitoring().signalled("refund_failed")).toEqual([
       expect.objectContaining({
         urgency: "urgent",
@@ -219,6 +233,149 @@ describe("a refund that fails after it's made", () => {
     // told twice, it's one failure
     await failed(refund!.refundId);
     expect(testMonitoring().signalled("refund_failed")).toHaveLength(1);
+    expect(bounced()).toHaveLength(1);
+  });
+
+  // refunds-batch-4c's critical review, diff pass: a Stuck Refund closes
+  // only once all that's owed is given back (ADR-0041). Settling again
+  // gives back what the Deposit can, less than the failed refund, as the
+  // Balance's Charge gives nothing more once its refund failed
+  test("of ours, given back in part by a later settling, is still stuck for the rest", async () => {
+    const me = await officeAccount();
+    const { job } = await completedFirstClean({ byAccountId: me.id });
+    const [deposit, balance] = testPayments().charges;
+    // Mark not done: the Balance is given back, the Deposit kept
+    await undoCompletion(job.id);
+    const [refund] = testPayments().refunds;
+    expect(refund!.amount).toBe(balance!.amount);
+    expect(deposit!.amount).toBeLessThan(balance!.amount);
+    await webhook(
+      testPayments().failRefund(refund!.refundId, "expired_or_canceled_card"),
+    ).expect(200);
+    expect(await ledgerOf(job.id)).toMatchObject({
+      owedCents: -balance!.amount,
+      refundStuck: true,
+    });
+
+    await settleJob(job.id);
+
+    // the Deposit went back; the rest of the Balance is still owed
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([
+      balance!.amount,
+      deposit!.amount,
+    ]);
+    expect(await ledgerOf(job.id)).toMatchObject({
+      owedCents: -(balance!.amount - deposit!.amount),
+      refundStuck: true,
+    });
+  });
+
+  // refunds-batch-4c's critical review, recheck 1: jobStuck sets a Job's
+  // Stuck Refund from the ledger settleJob read before its refund calls.
+  // An earlier refund's failure, heard while those calls are out, opens the
+  // row apart (refundFailed), and the stale ledger then closes it
+  test("failing while a later settling is giving back more, is still stuck", async () => {
+    const me = await officeAccount();
+    const { job } = await completedFirstClean({ byAccountId: me.id });
+    const [deposit, balance] = testPayments().charges;
+    // Mark not done: the Balance is given back
+    await undoCompletion(job.id);
+    const [first] = testPayments().refunds;
+    expect(first!.amount).toBe(balance!.amount);
+
+    // cancelled by us, for no fee: the Deposit is given back too, and the
+    // Balance's refund fails at the card's bank while that call is out
+    const gateway = testPayments();
+    const refund = gateway.refund.bind(gateway);
+    vi.spyOn(gateway, "refund").mockImplementationOnce(async (input) => {
+      await webhook(
+        gateway.failRefund(first!.refundId, "expired_or_canceled_card"),
+      ).expect(200);
+      return refund(input);
+    });
+    await cancelJob(job.id, {
+      by: "empire",
+      feeCents: 0,
+      reason: null,
+      byAccountId: me.id,
+      byClient: false,
+    });
+    // and settling again has nothing left to give it back from, so
+    // nothing opens it again
+    await settleJob(job.id);
+
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([
+      balance!.amount,
+      deposit!.amount,
+    ]);
+    // the Balance never reached the Client, and they were told so
+    expect(testMonitoring().signalled("refund_failed")).toHaveLength(1);
+    expect(await ledgerOf(job.id)).toMatchObject({
+      owedCents: -balance!.amount,
+      refundStuck: true,
+    });
+  });
+
+  // refunds-batch-4c's critical review, diff pass: a refund whose reply
+  // was lost, found on a later settling, gives back all that's owed, so
+  // its Stuck Refund closes there (survey Design 4: "in refundFrom or
+  // recordGivenEarlier"), as settling then has nothing left to refund
+  test("refused, then given back in full by one whose reply was lost, is stuck no more", async () => {
+    const me = await officeAccount();
+    const { job } = await completedFirstClean({ byAccountId: me.id });
+    testPayments().failRefunds("charge_disputed");
+    await undoCompletion(job.id);
+    expect(await ledgerOf(job.id)).toMatchObject({ refundStuck: true });
+    testPayments().failRefunds(null);
+    testPayments().loseNextReply();
+    await settleJob(job.id);
+    expect(testPayments().refunds).toHaveLength(1);
+
+    // the next settling finds it made
+    await settleJob(job.id);
+
+    expect(testPayments().refunds).toHaveLength(1);
+    expect(await ledgerOf(job.id)).toMatchObject({
+      owedCents: 0,
+      refundStuck: false,
+    });
+  });
+
+  // and so a later refund of the same Job, refused, is news: the Office and
+  // the Client are told of it
+  test("refused, given back in full by one whose reply was lost, then a later refund refused, tells that one", async () => {
+    const me = await officeAccount();
+    const { job } = await completedFirstClean({ byAccountId: me.id });
+    testPayments().failRefunds("charge_disputed");
+    await undoCompletion(job.id);
+    testPayments().failRefunds(null);
+    testPayments().loseNextReply();
+    await settleJob(job.id);
+    await settleJob(job.id);
+    const told = testMonitoring().signalled("refund_failed").length;
+
+    // cancelled by us, for no fee: its Deposit is owed back too, refused
+    testPayments().failRefunds("charge_disputed");
+    await cancelJob(job.id, {
+      by: "empire",
+      feeCents: 0,
+      reason: null,
+      byAccountId: me.id,
+      byClient: false,
+    });
+    testPayments().failRefunds(null);
+
+    // the Deposit's refund was asked, and turned down
+    expect(
+      (
+        await db
+          .select({ status: refundAttempts.status })
+          .from(refundAttempts)
+          .where(eq(refundAttempts.forId, job.id))
+      ).map((a) => a.status),
+    ).toEqual(["refused", "made", "refused"]);
+    expect(await ledgerOf(job.id)).toMatchObject({ refundStuck: true });
+    expect(testMonitoring().signalled("refund_failed")).toHaveLength(told + 1);
   });
 
   // critical review C10 (refunds batch 4, recheck 3): refundFrom's

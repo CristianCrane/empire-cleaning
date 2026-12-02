@@ -65,8 +65,6 @@ const words = catalog({
     refundedOn: (day: string) => `Refunded ${day}`,
     creditRefunded: (bill: string, day: string) =>
       `Credit from bill ${bill} refunded ${day}`,
-    toYour: (card: string) => `to your ${card}`,
-    toPaidWith: "to the card you paid with",
     // under two or more refunds to one card, said once (#534's UX review
     // U10)
     backTo: (to: string) => `Each went back ${to}.`,
@@ -123,8 +121,6 @@ const words = catalog({
     refundedOn: (day: string) => `Devuelto el ${day}`,
     creditRefunded: (bill: string, day: string) =>
       `Crédito de la factura ${bill} devuelto el ${day}`,
-    toYour: (card: string) => `a su ${card}`,
-    toPaidWith: "a la tarjeta con la que pagó",
     backTo: (to: string) => `Cada devolución fue ${to}.`,
     creditOffYour:
       "Nada que pagar: el crédito se descuenta de su próxima factura",
@@ -370,12 +366,10 @@ const howPaidFact = (
 // row with its mark, as it waits on the Office (#534 UX U2)
 // where a refund went, as its row or the line under the rows says
 const refundTo = (t: T, r: BillRefund, forClient: boolean) =>
-  r.card
-    ? forClient
-      ? t.w.toYour(t.card(r.card))
-      : `to ${t.card(r.card)}`
-    : forClient
-      ? t.w.toPaidWith
+  forClient
+    ? t.refundTo(r.card)
+    : r.card
+      ? `to ${t.card(r.card)}`
       : "to the card it was paid with";
 
 // `toBelow`: where it went is said once under the rows, not on each;

@@ -269,6 +269,49 @@ export const refundAttempts = pgTable(
   ],
 );
 
+// A Stuck Refund: money of ours owed back to a Client that the app
+// couldn't give, refused at once, failed after it was made, or a lapsed
+// credit with nothing to refund it from (GLOSSARY; #534 part 2b). One open
+// per thing owed back, whatever Charge was tried: its first insert tells
+// the Office and emails the Client, so each is told once. Resolved once a
+// later refund gives it all. No references, as refund attempts have none:
+// it's written apart, while its caller may hold the Client's row.
+export const stuckRefunds = pgTable(
+  "stuck_refunds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: refundKind("kind").notNull(),
+    // as a refund attempt's
+    forId: uuid("for_id").notNull(),
+    clientId: uuid("client_id"),
+    // the payment whose refund was turned down, and the card the whole of
+    // it would go back to (models' refundedTo over the payments it'd come
+    // from); none for a credit with nothing to refund it from
+    chargeRef: text("charge_ref"),
+    card: jsonb("card").$type<Card>(),
+    // what's owed back now
+    amountCents: integer("amount_cents").notNull(),
+    // the provider's code (failure_reason, or its error's at once),
+    // FAILED_AFTER_MADE, NOTHING_TO_REFUND_FROM, or none given
+    reason: text("reason"),
+    // when the refund that then failed was made; none when refused at once
+    madeAt: timestamp("made_at", { withTimezone: true }),
+    since: timestamp("since", { withTimezone: true }).notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  // one open per thing owed back: a Deposit is its own, as a Quote can
+  // take more than one (ADR-0023; review F18)
+  (t) => [
+    uniqueIndex("stuck_refunds_open_idx")
+      .on(t.kind, t.forId)
+      .where(sql`${t.resolvedAt} is null and ${t.kind} <> 'deposit'`),
+    uniqueIndex("stuck_refunds_open_deposit_idx")
+      .on(t.forId, t.chargeRef)
+      .where(sql`${t.resolvedAt} is null and ${t.kind} = 'deposit'`),
+  ],
+);
+
 export type Charge = typeof charges.$inferSelect;
 export type RefundAttempt = typeof refundAttempts.$inferSelect;
 export type ChargeAttempt = typeof chargeAttempts.$inferSelect;
