@@ -101,6 +101,7 @@ const words = catalog({
     payOnline: "Pay online, by card",
     billedTo: "Billed to",
     whatFor: "What it's for",
+    refunds: "Refunds",
     taxIncluded: "Tax included",
     print: "Print",
   },
@@ -150,6 +151,7 @@ const words = catalog({
     payOnline: "Pague en línea, con tarjeta",
     billedTo: "Facturada a",
     whatFor: "Para qué es",
+    refunds: "Devoluciones",
     taxIncluded: "Impuestos incluidos",
     print: "Imprimir",
   },
@@ -581,43 +583,49 @@ export function BillDetail({
           </div>
         </div>
         {/* what's gone back of it, oldest first, within the figures'
-            28rem: what's left to refund is the Refund dialog's to say */}
+            28rem, under a heading of its own so a refund that moved no
+            money doesn't read as one more line of the bill (#534's UX
+            review U20): what's left to refund is the Refund dialog's to
+            say */}
         {bill.refunds.length > 0 && (
-          <div className="flex max-w-md flex-col">
-            {bill.refunds.map((r, i) => {
-              const { label, back, owed } = refundRow(
-                t,
-                r,
-                forClient,
-                backTo !== null,
-                firstNameOf(bill.client.name),
-              );
-              return (
-                <div
-                  key={i}
-                  className={`${row} border-t border-border py-3 last:pb-0 ${owed ? "text-warning-strong" : back ? "" : "text-fg-muted"}`}
-                >
-                  <span className="flex min-w-0 items-start gap-2 [overflow-wrap:anywhere]">
-                    {owed && (
-                      <TriangleAlert
-                        aria-hidden
-                        size={18}
-                        className="mt-0.5 shrink-0"
-                      />
-                    )}
-                    <span>{label}</span>
-                  </span>
-                  <span className="whitespace-nowrap tabular-nums">
-                    {formatMoney(back ? -r.cents : r.cents)}
-                  </span>
-                </div>
-              );
-            })}
-            {backTo && (
-              <p className="border-t border-border pt-3 text-fg-muted">
-                {w.backTo(backTo)}
-              </p>
-            )}
+          <div className="flex flex-col gap-3 border-t border-border pt-4">
+            <p className="font-semibold text-fg">{w.refunds}</p>
+            <div className="flex max-w-md flex-col">
+              {bill.refunds.map((r, i) => {
+                const { label, back, owed } = refundRow(
+                  t,
+                  r,
+                  forClient,
+                  backTo !== null,
+                  firstNameOf(bill.client.name),
+                );
+                return (
+                  <div
+                    key={i}
+                    className={`${row} border-t border-border py-3 last:pb-0 first:border-t-0 first:pt-0 ${owed ? "text-warning-strong" : back ? "" : "text-fg-muted"}`}
+                  >
+                    <span className="flex min-w-0 items-start gap-2 [overflow-wrap:anywhere]">
+                      {owed && (
+                        <TriangleAlert
+                          aria-hidden
+                          size={18}
+                          className="mt-0.5 shrink-0"
+                        />
+                      )}
+                      <span>{label}</span>
+                    </span>
+                    <span className="whitespace-nowrap tabular-nums">
+                      {formatMoney(back ? -r.cents : r.cents)}
+                    </span>
+                  </div>
+                );
+              })}
+              {backTo && (
+                <p className="border-t border-border pt-3 text-fg-muted">
+                  {w.backTo(backTo)}
+                </p>
+              )}
+            </div>
           </div>
         )}
       </div>
