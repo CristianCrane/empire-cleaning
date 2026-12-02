@@ -1464,6 +1464,21 @@ type QuoteSummaryFields = {
 // worded as it's read (models' payments catalog, `card`)
 export type Card = { brand: string; last4: string };
 
+/**
+ * The card a refund from these payments goes back to: the one they were
+ * all taken from, else null (several, or one not recorded), which a refund
+ * line names as "the card you paid with" (the payments catalog's
+ * refundTo). The one rule for naming where a refund went (#534 F14).
+ */
+export const refundedTo = (from: { card: Card | null }[]): Card | null => {
+  const [first] = from;
+  if (!first?.card) return null;
+  const { brand, last4 } = first.card;
+  return from.every((c) => c.card?.brand === brand && c.card.last4 === last4)
+    ? first.card
+    : null;
+};
+
 // a Client's saved Payment Method, as far as we can describe it without the
 // card itself
 export type PaymentMethodView = {
@@ -1915,6 +1930,11 @@ export type JobPayment = {
   undo: { backCents: number; depositCents: number } | null;
   // the Client's saved Payment Method, e.g. "Visa ending 4242"
   paymentMethod: string | null;
+  // the card its refunds went and go back to (refundedTo over the payments
+  // they came from and the ones still to give from, its own and its Bills'),
+  // and whether one it's owed couldn't go through (an open Stuck Refund)
+  refundTo: Card | null;
+  refundStuck: boolean;
   unpaid: Unpaid | null;
 };
 

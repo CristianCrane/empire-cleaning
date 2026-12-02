@@ -1360,6 +1360,25 @@ describe("Office Staff correcting a completion", () => {
     expect(amounts().at(-1)).toBe(deep.totalCents - deep.depositCents);
   });
 
+  // the refund goes back to the card the Job was paid with, not the one
+  // saved since (#534 F14)
+  test("undone after the Client saved a new card, names the card it was taken from", async () => {
+    const { office, cory, client, jobId } = await bookedJob();
+    await complete(cory.agent, jobId).expect(200);
+    const form = (await client.post("/api/payment-methods/mine/card-form"))
+      .body as { secret: string };
+    await client
+      .put("/api/payment-methods/mine")
+      .send({ token: testPayments().fillCardForm(form.secret, "mastercard") })
+      .expect(200);
+
+    await office.delete(`/api/jobs/${jobId}/completion`).expect(200);
+
+    const told = testEmail().lastTo(casey.email).text;
+    expect(told).toContain("to your Test card ending 4242.");
+    expect(told).not.toContain("4444");
+  });
+
   // #534, F1: owing nothing now, the Job is never settled through
   // chargeSaved, so what the lost reply took is never found or given back
   test("undo one whose Balance reply was lost, and what it took is given back", async () => {

@@ -54,6 +54,7 @@ import { addressOf, wasSkipped } from "../format.ts";
 import { type Said, useSaid } from "../words.ts";
 import {
   asksTheClient,
+  business,
   catalog,
   howLong,
   oneStop,
@@ -111,8 +112,12 @@ const words = catalog({
       ` That time is held for you while we confirm it. Until then, your clean stays booked for ${when}.`,
     sent: "Request sent",
     couldntMove: (when: string) => `We couldn't move it to ${when}.`,
-    refunding: (amount: string, card: string) =>
-      `We're refunding ${amount} to your ${card}.`,
+    // `to`: models' refundTo
+    refunding: (amount: string, to: string) =>
+      `We're refunding ${amount} ${to}.`,
+    // an open Stuck Refund: the app has stopped trying (#534 part 2b)
+    stuck: (amount: string, phone: string) =>
+      `Your refund of ${amount} couldn't go through. Please give us a call at ${phone}.`,
     sorry: "We're sorry, we had to cancel this clean.",
     notCharged: "You haven't been charged anything for it.",
     // shown after that day too, so its day ("came on", as "came at" takes
@@ -196,8 +201,10 @@ const words = catalog({
     sent: "Solicitud enviada",
     couldntMove: (when: string) =>
       oneStop(`No pudimos reprogramarla para el ${when}.`),
-    refunding: (amount: string, card: string) =>
-      `Le estamos devolviendo ${amount} a su ${card}.`,
+    refunding: (amount: string, to: string) =>
+      `Le estamos devolviendo ${amount} ${to}.`,
+    stuck: (amount: string, phone: string) =>
+      `Su reembolso de ${amount} no se pudo completar. Por favor, llámenos al ${phone}.`,
     sorry: "Lo sentimos, tuvimos que cancelar esta limpieza.",
     notCharged: "No se le cobró nada por ella.",
     teamCame: (when: string, reason: string) =>
@@ -702,16 +709,25 @@ function useMoving(job: ClientJobDetail): Alert | null {
   return null;
 }
 
-// what's been refunded so far, and what's still on its way
+// what's been refunded so far, its own Charges' and its share of its
+// Bills', and what's still on its way, or couldn't go through
 function Refund({ payment }: { payment: JobPayment }) {
   const t = useSaid(words);
-  const refunded = payment.charges.reduce((sum, c) => sum + c.refundedCents, 0);
-  const card = payment.paymentMethod ?? t.p.card;
+  const refunded =
+    payment.charges.reduce((sum, c) => sum + c.refundedCents, 0) +
+    payment.bills.reduce((sum, b) => sum + b.refundedCents, 0);
+  const owed = t.formatMoney(-payment.owedCents);
   return (
     <>
-      {refunded > 0 && <p>{t.refundedTo(t.formatMoney(refunded), card)}</p>}
+      {refunded > 0 && (
+        <p>{t.refundedTo(t.formatMoney(refunded), payment.refundTo)}</p>
+      )}
       {payment.owedCents < 0 && (
-        <p>{t.w.refunding(t.formatMoney(-payment.owedCents), card)}</p>
+        <p>
+          {payment.refundStuck
+            ? t.w.stuck(owed, business.phone.display)
+            : t.w.refunding(owed, t.refundTo(payment.refundTo))}
+        </p>
       )}
     </>
   );

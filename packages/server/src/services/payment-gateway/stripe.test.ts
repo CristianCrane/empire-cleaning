@@ -327,6 +327,7 @@ describe("Stripe's webhooks", () => {
       kind: "refund_failed",
       chargeId: idOf(object.payment_intent),
       refundId: object.id,
+      reason: "expired_or_canceled_card",
     });
   });
 

@@ -94,7 +94,7 @@ const refundLine = (lang: Language, settled: Settled) =>
     ? [
         messages[lang].refundedTo(
           formats[lang].formatMoney(settled.refundedCents),
-          cardOf(lang, settled.paymentMethod),
+          settled.refundedTo,
         ),
       ]
     : [];

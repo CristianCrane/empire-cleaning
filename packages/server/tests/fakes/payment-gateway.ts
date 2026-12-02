@@ -121,6 +121,8 @@ export class FakePaymentGateway implements PaymentGateway {
   private readonly forms = new Map<string, TestCard | null>();
   private readonly cards = new Map<string, TestCard>();
   private readonly refundStatus = new Map<string, RefundStatus>();
+  // why a refund made then failed, as the provider says (failure_reason)
+  private readonly refundFailReason = new Map<string, string | null>();
   // payments needing approval, the key each was asked with, the saved card
   // it's from (if it is), and whether it saves the card once approved; by
   // card when the card itself asks for it, which nothing here gives
@@ -236,7 +238,13 @@ export class FakePaymentGateway implements PaymentGateway {
     if (!chargeId || status === "failed") return null;
     if (this.cardOfCharge(chargeId) === "refundFails") {
       this.refundStatus.set(refundId, "failed");
-      return { kind: "refund_failed", chargeId, refundId };
+      this.refundFailReason.set(refundId, "expired_or_canceled_card");
+      return {
+        kind: "refund_failed",
+        chargeId,
+        refundId,
+        reason: "expired_or_canceled_card",
+      };
     }
     if (status === "pending") {
       this.refundStatus.set(refundId, "succeeded");
@@ -245,15 +253,16 @@ export class FakePaymentGateway implements PaymentGateway {
     return null;
   }
 
-  // a refund made fails after all, as one to a card since closed does: the
-  // event the provider then sends
-  failRefund(refundId: string): PaymentEvent {
+  // a refund made fails after all, as one to a card since closed does, for
+  // `reason` (the provider's failure_reason): the event it then sends
+  failRefund(refundId: string, reason: string | null = null): PaymentEvent {
     const chargeId = [...this.refunds, ...this.refundsAtProvider].find(
       (r) => r.refundId === refundId,
     )?.chargeId;
     if (!chargeId) throw new Error(`no refund ${refundId}`);
     this.refundStatus.set(refundId, "failed");
-    return { kind: "refund_failed", chargeId, refundId };
+    this.refundFailReason.set(refundId, reason);
+    return { kind: "refund_failed", chargeId, refundId, reason };
   }
 
   // every card saved so far is one whose bank asks its holder to approve
@@ -805,7 +814,11 @@ export class FakePaymentGateway implements PaymentGateway {
     const refundId = this.madeRefunds.get(idempotencyKey);
     if (!refundId) return null;
     return this.refundStatus.get(refundId) === "failed"
-      ? { ok: false, reason: "failed", refundId }
+      ? {
+          ok: false,
+          reason: this.refundFailReason.get(refundId) ?? "failed",
+          refundId,
+        }
       : { ok: true, refundId };
   }
 

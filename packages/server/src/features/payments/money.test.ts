@@ -24,7 +24,7 @@ import {
   refundFrom,
 } from "./money.ts";
 import { paymentMethodOf } from "./payments.ts";
-import { charges, payers, refunds } from "./payments.schema.ts";
+import { charges, payers, refundAttempts, refunds } from "./payments.schema.ts";
 
 // Casey's Deep Clean, accepted by the Office with a 25% Deposit taken from
 // Casey's saved card, with a cleaner free to do it
@@ -379,6 +379,7 @@ describe("refunding from Charges", () => {
       given: 0,
       refused: null,
       unknown: true,
+      to: null,
     });
     expect(await chargeOpen(forJob(taken).for)).toBe(true);
 
@@ -395,6 +396,7 @@ describe("refunding from Charges", () => {
       given: 0,
       refused: { reason: "insufficient_funds" },
       unknown: false,
+      to: null,
     });
 
     expect(testMonitoring().signalled("refund_failed")).toEqual([
@@ -408,6 +410,70 @@ describe("refunding from Charges", () => {
         },
       },
     ]);
+  });
+
+  // refunds-batch-4c's critical review: a Job gives back from the same
+  // Charge more than once (each change that lowers its price), so a
+  // refusal of a later refund is news, though one before it was refused
+  // and given since. "Told once" keyed on (kind, forId, chargeRef) alone
+  // would tell neither the Office nor the Client of this one
+  test("a later refund of the same Job from the same Charge, refused, is told again", async () => {
+    const { taken, balance } = await twoCharges();
+    testPayments().failRefunds("insufficient_funds");
+    expect((await refundFrom(db, taken, 1000, forJob(taken))).given).toBe(0);
+    testPayments().failRefunds(null);
+    expect((await refundFrom(db, taken, 1000, forJob(taken))).given).toBe(1000);
+
+    // the price lowered again: 500 more owed back, from the same Charge
+    testPayments().failRefunds("charge_disputed");
+    expect((await refundFrom(db, taken, 500, forJob(taken))).refused).toEqual({
+      reason: "charge_disputed",
+    });
+
+    // the refusal before it is for the same thing and the same Charge
+    const attempts = await db
+      .select()
+      .from(refundAttempts)
+      .where(eq(refundAttempts.forId, forJob(taken).for))
+      .orderBy(refundAttempts.askedAt, refundAttempts.createdAt);
+    expect(
+      attempts.map((a) => [a.kind, a.chargeRef, a.status, a.reason]),
+    ).toEqual([
+      ["job", balance.gatewayRef, "refused", "insufficient_funds"],
+      ["job", balance.gatewayRef, "made", null],
+      ["job", balance.gatewayRef, "refused", "charge_disputed"],
+    ]);
+    expect(
+      testMonitoring()
+        .signalled("refund_failed")
+        .map((s) => s.context.reason),
+    ).toEqual(["insufficient_funds", "charge_disputed"]);
+  });
+
+  // refunds-batch-4c's critical review: a refusal is kept apart from its
+  // caller's transaction, so it stands, and counts as told, though the
+  // caller rolls back before it can tell the Client
+  test("a refused refund's attempt stands though its caller's transaction rolls back", async () => {
+    const { taken, balance } = await twoCharges();
+    testPayments().failRefunds("charge_disputed");
+
+    await expect(
+      db.transaction(async (tx) => {
+        const refunded = await refundFrom(tx, taken, 1000, forJob(taken));
+        expect(refunded.refused).toEqual({ reason: "charge_disputed" });
+        throw new Error("the caller fails after the refund, before telling");
+      }),
+    ).rejects.toThrow("the caller fails");
+
+    expect(
+      await db
+        .select({
+          status: refundAttempts.status,
+          reason: refundAttempts.reason,
+        })
+        .from(refundAttempts)
+        .where(eq(refundAttempts.chargeRef, balance.gatewayRef)),
+    ).toEqual([{ status: "refused", reason: "charge_disputed" }]);
   });
 });
 

@@ -42,22 +42,26 @@ const PAUSED_TILL_PAID_ES =
 const moreHoursEs = (a: Changed) =>
   `${a.hours} ${formats.es.plural(a.hours!, { one: "hora más", other: "horas más" })}`;
 
+// a saved card, by its brand and last 4: "Visa ending 4242"; refundTo
+// names it the same way (#534 part 2b's review F17)
+const cardEn = ({ brand, last4 }: Card) => `${brand} ending ${last4}`;
+const cardEs = ({ brand, last4 }: Card) => `${brand} terminada en ${last4}`;
+// where a refund goes: the one card the payments it came from used, or
+// "the card you paid with" when they recorded none or used two (#534 F14)
+const refundToEn = (card: Card | null) =>
+  card ? `to your ${cardEn(card)}` : "to the card you paid with";
+const refundToEs = (card: Card | null) =>
+  card ? `a su ${cardEs(card)}` : "a la tarjeta con la que pagó";
+
 export const payments = catalog({
   en: {
     PRICES_INCLUDE_TAX: "Prices include tax.",
-    // a saved card, by its brand and last 4: "Visa ending 4242"
-    card: ({ brand, last4 }: Card) => `${brand} ending ${last4}`,
+    card: cardEn,
     // a refund, as the Client is told: `amount` already formatted
     REFUND_TAKES_DAYS,
-    refundedTo: (amount: string, card: string) =>
-      `We've refunded ${amount} to your ${card}. ${REFUND_TAKES_DAYS}`,
-    // where a refund goes: the one card the payments it came from used, or
-    // "the card you paid with" when they recorded none or used two (#534
-    // F14)
-    refundTo: (card: Card | null) =>
-      card
-        ? `to your ${card.brand} ending ${card.last4}`
-        : "to the card you paid with",
+    refundedTo: (amount: string, card: Card | null) =>
+      `We've refunded ${amount} ${refundToEn(card)}. ${REFUND_TAKES_DAYS}`,
+    refundTo: refundToEn,
     // where a card is typed, as the Client is told
     NEVER_SEE_CARD:
       "It goes straight into our payment service's secure form, so we never see your card number.",
@@ -139,14 +143,11 @@ export const payments = catalog({
   },
   es: {
     PRICES_INCLUDE_TAX: "Los precios incluyen impuestos.",
-    card: ({ brand, last4 }: Card) => `${brand} terminada en ${last4}`,
+    card: cardEs,
     REFUND_TAKES_DAYS: REFUND_TAKES_DAYS_ES,
-    refundedTo: (amount: string, card: string) =>
-      `Le devolvimos ${amount} a su ${card}. ${REFUND_TAKES_DAYS_ES}`,
-    refundTo: (card: Card | null) =>
-      card
-        ? `a su ${card.brand} terminada en ${card.last4}`
-        : "a la tarjeta con la que pagó",
+    refundedTo: (amount: string, card: Card | null) =>
+      `Le devolvimos ${amount} ${refundToEs(card)}. ${REFUND_TAKES_DAYS_ES}`,
+    refundTo: refundToEs,
     NEVER_SEE_CARD:
       "Se escribe directamente en el formulario seguro de nuestro servicio de pagos, así que nunca vemos el número de su tarjeta.",
     cardConsent: (paying: boolean) =>

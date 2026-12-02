@@ -285,7 +285,7 @@ control.post("/payments/fail-last-refund", async (_req, res) => {
   if (!last) throw new Error("no refund to fail");
   const event = testPayments().failRefund(last.refundId);
   if (event.kind === "refund_failed")
-    await recordRefundFailed(event.refundId, event.chargeId);
+    await recordRefundFailed(event.refundId, event.chargeId, event.reason);
   res.json({ status: "ok" });
 });
 

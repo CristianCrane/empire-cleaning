@@ -10,6 +10,7 @@ import { FAKE_SIGNATURE } from "../../../tests/fakes/payment-gateway.ts";
 import {
   api,
   signIn,
+  testEmail,
   testMonitoring,
   testPayments,
 } from "../../../tests/harness.ts";
@@ -200,11 +201,24 @@ describe("a refund that fails after it's made", () => {
     await cancelledFree(job.id, me.id);
     const [refund] = testPayments().refunds;
 
-    await failed(refund!.refundId);
+    await webhook(
+      testPayments().failRefund(refund!.refundId, "expired_or_canceled_card"),
+    ).expect(200);
 
     expect(await ledgerOf(job.id)).toMatchObject({
       owedCents: -deposit.amount,
+      refundStuck: true,
     });
+    // the Client is told it didn't reach them, why, and to call (#534
+    // part 2b)
+    const bounced = () =>
+      testEmail()
+        .to(casey.email)
+        .filter((m) => m.subject === "Your refund couldn't go through");
+    expect(bounced()).toHaveLength(1);
+    expect(bounced()[0]!.text).toMatch(
+      /We refunded \$[\d.]+ for your clean to your Test card ending 4242 on .*January 5.*, but it didn't reach you\. The card has expired or been closed\./,
+    );
     expect(testMonitoring().signalled("refund_failed")).toEqual([
       expect.objectContaining({
         urgency: "urgent",
@@ -219,6 +233,7 @@ describe("a refund that fails after it's made", () => {
     // told twice, it's one failure
     await failed(refund!.refundId);
     expect(testMonitoring().signalled("refund_failed")).toHaveLength(1);
+    expect(bounced()).toHaveLength(1);
   });
 
   // critical review C10 (refunds batch 4, recheck 3): refundFrom's

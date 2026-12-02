@@ -29,6 +29,7 @@ export const settled: Settled = {
   leftCents: 0,
   becameUnpaid: false,
   paymentMethod: { brand: "Visa", last4: "4242" },
+  refundedTo: null,
   plan: null,
   billed: false,
 };

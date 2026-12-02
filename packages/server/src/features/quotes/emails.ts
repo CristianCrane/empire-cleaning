@@ -805,8 +805,8 @@ const depositWords = catalog({
         `We couldn't start the cleaning plan in your quote: ${address} got a different cleaning plan while your bank was approving ${what}. That plan stays as it is.`,
       plan_changed: (address: string, what: string) =>
         `We couldn't change your cleaning plan at ${address}: it was changed another way while your bank was approving ${what}. Your plan stays as it is now.`,
-      refunded: (amount: string, card: string, takes: string) =>
-        `We've refunded your ${amount} deposit to your ${card}. ${takes}`,
+      refunded: (amount: string, to: string, takes: string) =>
+        `We've refunded your ${amount} deposit ${to}. ${takes}`,
       NOTHING_CHARGED: "Nothing was charged to your card.",
       WHATS_CHANGED: "Take a look at what's changed:",
     },
@@ -878,8 +878,8 @@ const depositWords = catalog({
         `No pudimos empezar el plan de limpieza de su cotización: ${address} recibió otro plan de limpieza mientras su banco aprobaba ${what}. Ese plan sigue igual.`,
       plan_changed: (address: string, what: string) =>
         `No pudimos cambiar su plan de limpieza en ${address}: se cambió de otra forma mientras su banco aprobaba ${what}. Su plan sigue como está ahora.`,
-      refunded: (amount: string, card: string, takes: string) =>
-        `Le devolvimos su depósito de ${amount} a su ${card}. ${takes}`,
+      refunded: (amount: string, to: string, takes: string) =>
+        `Le devolvimos su depósito de ${amount} ${to}. ${takes}`,
       NOTHING_CHARGED: "No se cobró nada a su tarjeta.",
       WHATS_CHANGED: "Revise lo que cambió:",
     },
@@ -959,7 +959,7 @@ export const depositUnbookedEmail = (
         charged
           ? w.refunded(
               formatMoney(deposit.amountCents),
-              cardOf(lang, deposit.card),
+              messages[lang].refundTo(deposit.card),
               messages[lang].REFUND_TAKES_DAYS,
             )
           : w.NOTHING_CHARGED,

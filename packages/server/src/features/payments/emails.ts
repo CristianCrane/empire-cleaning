@@ -1,6 +1,7 @@
 import {
   business,
   catalog,
+  dayOf,
   type BillPayment,
   type Card,
   type Language,
@@ -93,12 +94,12 @@ const bouncedWords = catalog({
       f.kind === "job"
         ? "for your clean"
         : f.kind === "deposit"
-          ? "of your deposit"
+          ? "for your deposit"
           : f.kind === "bill"
             ? `of bill ${f.number}`
             : f.kind === "credit"
               ? `of your credit on bill ${f.number}`
-              : "of your second payment",
+              : "for your second payment",
     // a second payment is given back unasked, so its email says why first
     PAID_TWICE: (number: string) => `You paid bill ${number} twice.`,
     // refused at once: nothing moved
@@ -106,7 +107,7 @@ const bouncedWords = catalog({
       `We tried to refund ${amount} ${what} ${to}, but it couldn't go through.`,
     // made, then failed at the card's bank days later
     madeThenFailed: (amount: string, what: string, to: string, on: string) =>
-      `On ${on} we refunded ${amount} ${what} ${to}, but it didn't reach you.`,
+      `We refunded ${amount} ${what} ${to} on ${on}, but it didn't reach you.`,
     // why, only where the Client knows it or can act on it: Stripe's
     // failure_reason (https://docs.stripe.com/api/refunds/object) or, refused
     // at once, its error code (https://docs.stripe.com/refunds#failed-refunds)
@@ -117,7 +118,9 @@ const bouncedWords = catalog({
         "The payment is in dispute with your bank.",
       charge_disputed: "The payment is in dispute with your bank.",
     } as Record<string, string>,
-    ASK: "Please give us a call and we'll get it back to you another way.",
+    // no promise of how it comes back: the app may yet give it back on
+    // its own (#534 part 2b's design review U1)
+    ASK: "Please give us a call so we can sort it out.",
     call: (phone: string) => `Call ${phone}`,
   },
   es: {
@@ -126,18 +129,18 @@ const bouncedWords = catalog({
       f.kind === "job"
         ? "por su limpieza"
         : f.kind === "deposit"
-          ? "de su depósito"
+          ? "por su depósito"
           : f.kind === "bill"
             ? `de la factura ${f.number}`
             : f.kind === "credit"
               ? `de su crédito en la factura ${f.number}`
-              : "de su segundo pago",
+              : "por su segundo pago",
     PAID_TWICE: (number: string) =>
       `Usted pagó la factura ${number} dos veces.`,
     tried: (amount: string, what: string, to: string) =>
       `Intentamos reembolsarle ${amount} ${what} ${to}, pero no se pudo completar.`,
     madeThenFailed: (amount: string, what: string, to: string, on: string) =>
-      `El ${on} le reembolsamos ${amount} ${what} ${to}, pero no le llegó.`,
+      `Le reembolsamos ${amount} ${what} ${to} el ${on}, pero no le llegó.`,
     why: {
       expired_or_canceled_card: "La tarjeta venció o fue cancelada.",
       lost_or_stolen_card: "La tarjeta fue reportada como perdida o robada.",
@@ -145,7 +148,7 @@ const bouncedWords = catalog({
         "El pago está en disputa con su banco.",
       charge_disputed: "El pago está en disputa con su banco.",
     } as Record<string, string>,
-    ASK: "Por favor, llámenos y se lo devolveremos de otra forma.",
+    ASK: "Por favor, llámenos para resolverlo.",
     call: (phone: string) => `Llamar al ${phone}`,
   },
 });
@@ -173,11 +176,16 @@ export const refundBouncedEmail = (
   },
 ): Email => {
   const w = bouncedWords[lang];
-  const { formatMoney, formatDate } = formats[lang];
+  const { formatMoney, formatLongDay } = formats[lang];
   const amount = formatMoney(cents);
   const to = messages[lang].refundTo(card);
   const lead = madeAt
-    ? w.madeThenFailed(amount, w.forWhat(what), to, formatDate(madeAt))
+    ? w.madeThenFailed(
+        amount,
+        w.forWhat(what),
+        to,
+        formatLongDay(dayOf(madeAt)),
+      )
     : w.tried(amount, w.forWhat(what), to);
   const why = reason ? w.why[reason] : undefined;
   return {
@@ -190,10 +198,12 @@ export const refundBouncedEmail = (
           ...(what.kind === "paidTwice" ? [w.PAID_TWICE(what.number)] : []),
           lead,
           ...(why ? [why] : []),
-          w.ASK,
         ].join(" "),
       ),
+      // what happened, which clean, what to do, then the button, as every
+      // clean email reads (U2)
       ...(what.kind === "job" ? [cleanDetails(lang, what.clean)] : []),
+      paragraph(w.ASK),
       button(w.call(business.phone.display), business.phone.href),
     ],
   };

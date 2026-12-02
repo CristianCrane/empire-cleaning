@@ -16,10 +16,15 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
-import { DAY_MS, MINUTE_MS, type Card } from "@empire-cleaning/models";
+import {
+  DAY_MS,
+  MINUTE_MS,
+  refundedTo,
+  type Card,
+} from "@empire-cleaning/models";
 import { apart, db, type Tx } from "../../db/index.ts";
 import { clock } from "../../services/clock/index.ts";
-import { monitoring } from "../../services/monitoring/index.ts";
+import { monitoring, type Context } from "../../services/monitoring/index.ts";
 import {
   APPROVE,
   paymentGateway,
@@ -34,13 +39,17 @@ import {
 } from "../../services/payment-gateway/index.ts";
 import { bills, type Bill } from "../bills/bills.schema.ts";
 import type { Client } from "../clients/clients.schema.ts";
+import { email, notify } from "../../services/email/index.ts";
+import { refundBouncedEmail } from "./emails.ts";
 import { idempotencyKey } from "./keys.ts";
+import { refundOwner } from "./owners.ts";
 import { payerFor } from "./payments.ts";
 import {
   chargeAttempts,
   charges,
   refundAttempts,
   refunds,
+  stuckRefunds,
   type Charge,
   type ChargeItem,
   type ChargeAttempt,
@@ -596,6 +605,12 @@ export const approvalOf = async (
       }
       return { status: "finishing" };
     case "taken":
+      // the card it came from, kept as soon as it's known, so a refund of
+      // a Deposit that books nothing names it, the Clock's included (#534
+      // F14)
+      if (attempt && said.card && !attempt.card) {
+        await update(attempt, { card: said.card });
+      }
       return {
         status: "taken",
         chargeId: said.chargeId,
@@ -1087,6 +1102,7 @@ export const giveBackDeposit = async (
   if (!ref) return true;
   const givenBack = async () => {
     await markGivenBack(ref);
+    await unstuck("deposit", quoteId);
     return true;
   };
   if (amount === 0) return givenBack();
@@ -1130,13 +1146,10 @@ export const giveBackDeposit = async (
   const refunded = await askRefund(attempt);
   if (!refunded) return false;
   if (refunded.ok) return givenBack();
-  // taken but not booked: refund it by hand, if it's still refused. Told
-  // once, however often it's tried again
-  if (
-    refunded.reason !== FAILED_AFTER_MADE &&
-    !earlier.some((a) => a.status === "refused" && a.reason !== NEVER_MADE)
-  ) {
-    tellDepositNotGivenBack(ref, quoteId, amount, refunded.reason);
+  // taken but not booked: stuck, told once however often it's tried again.
+  // One made and failed since was told as it was heard
+  if (refunded.reason !== FAILED_AFTER_MADE) {
+    await depositStuck(attempt, refunded.reason || null, null);
   }
   return false;
 };
@@ -1301,7 +1314,7 @@ const refundOutcomeOf = async (
     return keepRefund(attempt, { ok: false, reason: NEVER_MADE });
   }
   if (!found.ok && found.refundId) {
-    await failedAfterMade(attempt, found.refundId);
+    await failedAfterMade(attempt, found.refundId, found.reason);
     return found;
   }
   return keepRefund(attempt, found);
@@ -1314,26 +1327,200 @@ export const NEVER_MADE = "never_made";
 // a Deposit's give-back attempt keeps it, so it's never asked again
 const FAILED_AFTER_MADE = "failed at the provider after it was made";
 
-// the urgent refund_failed signal for a Deposit taken for a Quote that
-// booked nothing and not given back, refused or failed since: the Office
-// gives it back another way, knowing whose it was
-const tellDepositNotGivenBack = (
-  ref: string,
-  quoteId: string,
-  cents: number,
-  reason: string,
-) =>
-  monitoring.signal("refund_failed", { chargeId: ref, quoteId, cents, reason });
+// why a lapsed credit is stuck when its Bills' Charges have nothing left to
+// give any of it back from (#534 F12)
+const NOTHING_TO_REFUND_FROM = "nothing_to_refund_from";
 
-// the urgent refund_failed signal for a Refund recorded, then failed: the
-// Office gives the money back another way (ADR-0023)
-const tellFailedAfterMade = (refund: typeof refunds.$inferSelect) =>
-  monitoring.signal("refund_failed", {
+// a refund the app couldn't make, as a Stuck Refund records it
+type Stuck = {
+  kind: RefundAttempt["kind"];
+  forId: string;
+  // the payment it was to go back to, and its card; none for a credit
+  // with nothing to refund it from
+  chargeRef: string | null;
+  card: Card | null;
+  // what's owed back now
+  cents: number;
+  // the provider's code, NOTHING_TO_REFUND_FROM, or none given
+  reason: string | null;
+  // when the refund that then failed was made; null when refused at once
+  madeAt: Date | null;
+};
+
+/**
+ * A refund the app couldn't make, kept as a Stuck Refund: one per thing
+ * owed back while it's open, its amount what's owed back as last heard.
+ * Only the first tells, so it's told once however often it's tried again
+ * (#534 N6): the urgent refund_failed signal, with the caller's `context`,
+ * for the Office to give it back another way; and the Client's email that
+ * it couldn't go through (refundBouncedEmail). Not emailed: a Bill's refund
+ * refused at once, the Office's own press, which its dialog tells, and a
+ * credit with nothing to refund it from, as nothing bounced. Written apart,
+ * as refund attempts are, so the caller rolling back can't lose it; the
+ * email isn't undone by one either (#534 part 2b).
+ */
+const stuck = async (s: Stuck, context: Context) => {
+  const owner = await refundOwner(apart, s.kind, s.forId);
+  const [row] = await apart
+    .insert(stuckRefunds)
+    .values({
+      kind: s.kind,
+      forId: s.forId,
+      clientId: owner?.client.id ?? null,
+      chargeRef: s.chargeRef,
+      card: s.card,
+      amountCents: s.cents,
+      reason: s.reason,
+      madeAt: s.madeAt,
+      since: clock.now(),
+    })
+    .onConflictDoUpdate({
+      target: [stuckRefunds.kind, stuckRefunds.forId],
+      targetWhere: isNull(stuckRefunds.resolvedAt),
+      set: { amountCents: s.cents },
+    })
+    // a row inserted, not one updated: the first time it's stuck
+    .returning({ first: sql<boolean>`xmax = 0` });
+  if (!row!.first) return;
+  monitoring.signal("refund_failed", context);
+  if (
+    !owner ||
+    (s.kind === "bill" && !s.madeAt) ||
+    s.reason === NOTHING_TO_REFUND_FROM
+  ) {
+    return;
+  }
+  await notify(`Refund bounced notice for ${s.kind} ${s.forId}`, () =>
+    email.send({
+      to: owner.to,
+      ...refundBouncedEmail(owner.client.preferredLanguage, {
+        name: owner.client.name,
+        for: owner.for,
+        cents: s.cents,
+        card: s.card,
+        reason: s.reason,
+        madeAt: s.madeAt,
+      }),
+    }),
+  );
+};
+
+// something owed back that no Charge has anything left to give it back
+// from: stuck, for the Office alone, as nothing bounced (#534 F12)
+export const nothingToRefundFrom = (
+  kind: RefundAttempt["kind"],
+  forId: string,
+  cents: number,
+) =>
+  stuck(
+    {
+      kind,
+      forId,
+      chargeRef: null,
+      card: null,
+      cents,
+      reason: NOTHING_TO_REFUND_FROM,
+      madeAt: null,
+    },
+    { kind, forId, cents, reason: NOTHING_TO_REFUND_FROM },
+  );
+
+// the app gave back all that was owed after all: its Stuck Refund, if
+// any, closes, and the next one is told afresh
+const unstuck = (kind: RefundAttempt["kind"], forId: string) =>
+  apart
+    .update(stuckRefunds)
+    .set({ resolvedAt: clock.now() })
+    .where(
+      and(
+        eq(stuckRefunds.kind, kind),
+        eq(stuckRefunds.forId, forId),
+        isNull(stuckRefunds.resolvedAt),
+      ),
+    );
+
+// the card a Charge, or a Deposit's charge attempt by its ref, was taken
+// from
+const cardOfCharge = async (chargeId: string | null) =>
+  chargeId
+    ? ((
+        await apart
+          .select({ card: charges.card })
+          .from(charges)
+          .where(eq(charges.id, chargeId))
+      )[0]?.card ?? null)
+    : null;
+// the card a Deposit was taken from, which its refund goes back to
+export const cardOfDeposit = async (ref: string) =>
+  (
+    await apart
+      .select({ card: chargeAttempts.card })
+      .from(chargeAttempts)
+      .where(eq(chargeAttempts.gatewayRef, ref))
+  )[0]?.card ?? null;
+
+// a Deposit taken for a Quote that booked nothing and not given back,
+// refused, or made and failed since (`madeAt`)
+const depositStuck = async (
+  attempt: Pick<RefundAttempt, "chargeRef" | "forId" | "amountCents">,
+  reason: string | null,
+  madeAt: Date | null,
+) =>
+  stuck(
+    {
+      kind: "deposit",
+      forId: attempt.forId,
+      chargeRef: attempt.chargeRef,
+      card: await cardOfDeposit(attempt.chargeRef),
+      cents: attempt.amountCents,
+      reason,
+      madeAt,
+    },
+    {
+      chargeId: attempt.chargeRef,
+      quoteId: attempt.forId,
+      cents: attempt.amountCents,
+      reason: madeAt ? FAILED_AFTER_MADE : reason,
+    },
+  );
+
+// a Refund recorded, then failed: one of ours is stuck, by the attempt
+// that made it; one made in the dashboard, or with no attempt, was a
+// discount undone or ours from before attempts were kept, and is only
+// signalled (ADR-0023)
+const refundFailed = async (
+  refund: typeof refunds.$inferSelect,
+  reason: string | null,
+) => {
+  const context = {
     chargeId: refund.chargeId,
     cents: refund.amountCents,
     atProvider: refund.atProvider,
     reason: FAILED_AFTER_MADE,
-  });
+  };
+  const [attempt] = refund.atProvider
+    ? []
+    : await apart
+        .select()
+        .from(refundAttempts)
+        .where(eq(refundAttempts.gatewayRef, refund.gatewayRef));
+  if (!attempt) {
+    monitoring.signal("refund_failed", context);
+    return;
+  }
+  await stuck(
+    {
+      kind: attempt.kind,
+      forId: attempt.forId,
+      chargeRef: attempt.chargeRef,
+      card: await cardOfCharge(refund.chargeId),
+      cents: refund.amountCents,
+      reason,
+      madeAt: refund.refundedAt,
+    },
+    context,
+  );
+};
 
 // A refund of ours the provider made, and failed since, that no Refund
 // records yet: its reply was lost, or its transaction rolled back (#534,
@@ -1343,8 +1530,13 @@ const tellFailedAfterMade = (refund: typeof refunds.$inferSelect) =>
 // outside the caller's transaction, as what the provider said is.
 // A Deposit's give-back has no Refund: its attempt keeps the failure, and
 // the Office is told which Quote's it was (#534 critical review C3). Its
-// charge attempt is kept, whether or not its reply came (C6, C8)
-const failedAfterMade = async (attempt: RefundAttempt, refundId: string) => {
+// charge attempt is kept, whether or not its reply came (C6, C8). `reason`
+// is the provider's, for the Client's email
+const failedAfterMade = async (
+  attempt: RefundAttempt,
+  refundId: string,
+  reason: string | null,
+) => {
   if (attempt.kind === "deposit") {
     const [changed] = await apart
       .update(refundAttempts)
@@ -1360,14 +1552,7 @@ const failedAfterMade = async (attempt: RefundAttempt, refundId: string) => {
         ),
       )
       .returning();
-    if (changed) {
-      tellDepositNotGivenBack(
-        attempt.chargeRef,
-        attempt.forId,
-        attempt.amountCents,
-        FAILED_AFTER_MADE,
-      );
-    }
+    if (changed) await depositStuck(attempt, reason, attempt.askedAt);
     await markKept(attempt.chargeRef);
     return;
   }
@@ -1382,9 +1567,9 @@ const failedAfterMade = async (attempt: RefundAttempt, refundId: string) => {
     .update(refundAttempts)
     .set({ status: "made", gatewayRef: refundId })
     .where(eq(refundAttempts.id, attempt.id));
-  if (recorded) tellFailedAfterMade(recorded);
+  if (recorded) await refundFailed(recorded, reason);
   // a caller's transaction recorded it first, made: it failed all the same
-  else await markRefundFailed(refundId);
+  else await markRefundFailed(refundId, reason);
 };
 
 // a refund attempt we never heard the end of, or that gave back money no
@@ -1442,15 +1627,18 @@ const recordRefund = (
  */
 export const recordGivenEarlier = async (tx: Tx | typeof db, forId: string) => {
   let given = 0;
+  // the Charges it gave back from
+  const from: string[] = [];
   for (const attempt of await openRefundAttempts(tx, forId)) {
     const outcome = await refundOutcomeOf(attempt);
-    if (!outcome) return { given, unknown: true };
+    if (!outcome) return { given, from, unknown: true };
     if (outcome.ok) {
       await recordRefund(tx, attempt, outcome.refundId);
       given += attempt.amountCents;
+      from.push(attempt.chargeId!);
     }
   }
-  return { given, unknown: false };
+  return { given, from, unknown: false };
 };
 
 // what a refund gives back for, and how its Refund is recorded
@@ -1467,6 +1655,11 @@ type RefundFor = {
   // whose credit it is
   jobId?: string | null;
   creditBillId?: string | null;
+  // what the caller gives back after this call, from these Charges, and
+  // won't try once this one is refused: a refusal is stuck for it too, so
+  // the Client is told all that's owed back, and to which card (#534 part
+  // 2b's review F15)
+  after?: { cents: number; from: Pick<Charge, "card">[] };
 };
 
 /**
@@ -1529,6 +1722,8 @@ export type Refunded = {
   given: number;
   refused: { reason: string | null } | null;
   unknown: boolean;
+  // the card what it gave went back to (refundedTo)
+  to: Card | null;
 };
 
 /**
@@ -1548,16 +1743,32 @@ export const refundFrom = async (
     item = null,
     jobId = null,
     creditBillId = null,
+    after = { cents: 0, from: [] },
   }: RefundFor,
 ): Promise<Refunded> => {
-  if (amount <= 0) return { given: 0, refused: null, unknown: false };
+  if (amount <= 0) {
+    return { given: 0, refused: null, unknown: false, to: null };
+  }
   const earlier = await recordGivenEarlier(tx, forId);
   let left = Math.max(amount - earlier.given, 0);
-  const answer = (refused: Refunded["refused"] = null, unknown = false) => ({
-    given: amount - left,
-    refused,
-    unknown,
-  });
+  const givenFrom = [...earlier.from];
+  const answer = async (
+    refused: Refunded["refused"] = null,
+    unknown = false,
+  ): Promise<Refunded> => {
+    // all that was owed is given back after all: a Stuck Refund for it
+    // closes. Not by a call for less than all, as one the caller follows
+    // with another (`after`) is (review F7)
+    if (left === 0 && !unknown && after.cents === 0) await unstuck(kind, forId);
+    const cards =
+      givenFrom.length === 0
+        ? []
+        : await tx
+            .select({ card: charges.card })
+            .from(charges)
+            .where(inArray(charges.id, givenFrom));
+    return { given: amount - left, refused, unknown, to: refundedTo(cards) };
+  };
   // it may yet be given, so nothing more is meanwhile
   if (earlier.unknown) return answer(null, true);
   if (left === 0 || from.length === 0) return answer();
@@ -1576,7 +1787,7 @@ export const refundFrom = async (
     left,
   );
 
-  for (const { charge, cents: part } of parts) {
+  for (const [i, { charge, cents: part }] of parts.entries()) {
     const [attempt] = await apart
       .insert(refundAttempts)
       .values({
@@ -1594,17 +1805,30 @@ export const refundFrom = async (
     const refunded = await askRefund(attempt!);
     if (!refunded) return answer(null, true);
     if (!refunded.ok) {
-      // one made and failed since was told as it was heard
+      // one made and failed since was told as it was heard. Stuck for all
+      // still owed back, this part, the parts after it and the caller's
+      // next call, on the card they'd all have gone to (review F15)
       if (refunded.reason !== FAILED_AFTER_MADE) {
-        monitoring.signal("refund_failed", {
-          chargeId: charge.id,
-          cents: part,
-          reason: refunded.reason,
-        });
+        await stuck(
+          {
+            kind,
+            forId,
+            chargeRef: charge.gatewayRef,
+            card: refundedTo([
+              ...parts.slice(i).map((p) => p.charge),
+              ...(after.cents > 0 ? after.from : []),
+            ]),
+            cents: left + after.cents,
+            reason: refunded.reason || null,
+            madeAt: null,
+          },
+          { chargeId: charge.id, cents: part, reason: refunded.reason },
+        );
       }
       return answer({ reason: refunded.reason || null });
     }
     await recordRefund(tx, attempt!, refunded.refundId);
+    givenFrom.push(charge.id);
     left -= part;
   }
   return answer();
@@ -1685,13 +1909,16 @@ export const refundedAtProvider = (
 export const recordRefundFailed = async (
   gatewayRefundId: string,
   chargeRef: string,
+  reason: string | null,
 ) => {
-  if (await markRefundFailed(gatewayRefundId)) return;
+  if (await markRefundFailed(gatewayRefundId, reason)) return;
   const [known] = await db
     .select({ id: refunds.id })
     .from(refunds)
     .where(eq(refunds.gatewayRef, gatewayRefundId));
-  if (known || (await failedOfOurs(gatewayRefundId, chargeRef))) return;
+  if (known || (await failedOfOurs(gatewayRefundId, chargeRef, reason))) {
+    return;
+  }
   // not one we recorded: for us to look into
   monitoring.signal("refund_failed", { ref: gatewayRefundId });
 };
@@ -1701,7 +1928,10 @@ export const recordRefundFailed = async (
 // so told once whichever path gets there first: the webhook, or
 // failedAfterMade finding the Refund a caller's transaction committed
 // meanwhile (#534 critical review C10). Whether it marked one
-const markRefundFailed = async (gatewayRefundId: string) => {
+const markRefundFailed = async (
+  gatewayRefundId: string,
+  reason: string | null,
+) => {
   const [failed] = await apart
     .update(refunds)
     .set({ failedAt: clock.now() })
@@ -1719,20 +1949,24 @@ const markRefundFailed = async (gatewayRefundId: string) => {
       })
       .where(eq(bills.id, failed.creditBillId));
   }
-  tellFailedAfterMade(failed);
+  await refundFailed(failed, reason);
   return true;
 };
 
 // whether refund `refundId`, failed, is one of our attempts on that Charge
 // that no Refund records, and if so records it (failedAfterMade); true too
 // while one of them can't be looked up yet
-const failedOfOurs = async (refundId: string, chargeRef: string) => {
+const failedOfOurs = async (
+  refundId: string,
+  chargeRef: string,
+  reason: string | null,
+) => {
   const [made] = await db
     .select()
     .from(refundAttempts)
     .where(eq(refundAttempts.gatewayRef, refundId));
   if (made) {
-    await failedAfterMade(made, refundId);
+    await failedAfterMade(made, refundId, reason);
     return true;
   }
   const pending = await db

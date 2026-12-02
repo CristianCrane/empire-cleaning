@@ -1747,6 +1747,15 @@ describe("while the Client's bank is approving the Deposit", () => {
         }),
       }),
     ]);
+    // the Client is told once it couldn't go through, naming the card
+    // (#534 part 2b)
+    const bounced = testEmail()
+      .to(casey.email)
+      .filter((m) => m.subject === "Your refund couldn't go through");
+    expect(bounced).toHaveLength(1);
+    expect(bounced[0]!.text).toContain(
+      `We tried to refund ${formatMoney(charge!.amount)} for your deposit to your Test card ending 4242, but it couldn't go through.`,
+    );
     testPayments().failRefunds(null);
 
     // the webhook, after, books nothing
@@ -1775,6 +1784,35 @@ describe("while the Client's bank is approving the Deposit", () => {
         why: "no_room",
       },
     ]);
+  });
+
+  // #534 F14: the Clock's refund names the card the Deposit was taken
+  // from, not one saved since
+  test("a Deposit the Clock gives back names the card it was taken from", async () => {
+    // 8 hours on Monday
+    await cleaners(2, 4);
+    const office = await signInAsOffice();
+    const quote = await sentQuote(office);
+    const client = await signIn(casey.email);
+    testPayments().requireApproval("approved");
+    await payNow(client, quote).expect(200);
+    await bookedJob({ startsAt: "2026-01-12T19:00:00Z", labourHours: 7 });
+    testPayments().failRefunds();
+    await finalize(client, quote).expect(409);
+    const form = (await client.post("/api/payment-methods/mine/card-form"))
+      .body as { secret: string };
+    await client
+      .put("/api/payment-methods/mine")
+      .send({ token: testPayments().fillCardForm(form.secret, "mastercard") })
+      .expect(200);
+    testPayments().failRefunds(null);
+
+    testClock().advance({ minutes: 15 });
+    await settleOpenPayments();
+
+    const told = testEmail().lastTo(casey.email);
+    expect(told.subject).toBe("We've refunded your deposit");
+    expect(told.text).toContain("deposit to your Test card ending 4242.");
   });
 
   test("nothing is refunded if finishing it fails before it's marked done, so a later try books it", async () => {

@@ -51,6 +51,7 @@ import {
   signIn,
   testClock,
   testEmail,
+  testMonitoring,
   testPayments,
 } from "../../../tests/harness.ts";
 import { FAKE_SIGNATURE } from "../../../tests/fakes/payment-gateway.ts";
@@ -3297,5 +3298,80 @@ test("a payment on its page whose reply was lost reads as waiting, asking nothin
     status: "due",
     canCancelOrRecord: false,
     unpaid: { kind: "waiting" },
+  });
+});
+
+describe("a refund that doesn't go through (#534)", () => {
+  const switchOff = async (office: Agent, clientId: string) =>
+    setBilling(office, clientId, { weekly: false }).expect(200);
+
+  test("N6: a Job's refund that's refused alerts the Office once, however often it's settled", async () => {
+    const { office, clientId, jobId } = await billedJob();
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    await switchOff(office, clientId);
+    testPayments().failRefunds();
+
+    await undoCompletion(jobId);
+    const told = testMonitoring().signalled("refund_failed").length;
+    expect(told).toBeGreaterThan(0);
+    for (let i = 0; i < 3; i++) {
+      testClock().advance({ minutes: 10 });
+      await settleJob(jobId);
+    }
+
+    expect(testMonitoring().signalled("refund_failed")).toHaveLength(told);
+  });
+
+  // its Bill-Charges call is for 0 cents, which mustn't count as given back
+  // and tell again on the next settle (plan review F7)
+  test("N6: an unbilled Job's refused refund alerts the Office once too", async () => {
+    const office = await signInAsOffice();
+    const me = (await office.get("/api/me").expect(200))
+      .body as SignedInAccount;
+    const cleaner = await staffMember("Cory Cleaner");
+    const job = await acceptedJob({
+      startsAt: WEDNESDAY_9AM,
+      byAccountId: me.id,
+    });
+    const offered = await offerAssignment(job.id, cleaner.id, me.id);
+    await confirmAssignment(cleaner.id, offered.assignments[0]!.id);
+    testClock().set(WEDNESDAY_NOON);
+    await completeJob(cleaner.id, job.id, {
+      condition: "moderate",
+      reports: [],
+    });
+    testPayments().failRefunds();
+
+    await undoCompletion(job.id);
+    const told = testMonitoring().signalled("refund_failed").length;
+    expect(told).toBe(1);
+    for (let i = 0; i < 3; i++) {
+      testClock().advance({ minutes: 10 });
+      await settleJob(job.id);
+    }
+
+    expect(testMonitoring().signalled("refund_failed")).toHaveLength(told);
+  });
+
+  test("F12: a lapsed credit, its Bills paid another way, tells the Office", async () => {
+    const { office, clientId, jobId } = await billedJob({ payment: "on_page" });
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    const [first] = await billsOf(office, clientId);
+    await office
+      .post(`/api/bills/${first!.id}/outside-payment`)
+      .send({ note: "Cheque 1042" })
+      .expect(200);
+    await undoCompletion(jobId);
+    testClock().advance({ days: 7 });
+    await makeDueBills();
+    expect((await billsOf(office, clientId))[0]!.totalCents).toBeLessThan(0);
+
+    testClock().advance({ days: 31 });
+    await makeDueBills();
+
+    expect(testPayments().refunds).toEqual([]);
+    expect(testMonitoring().signalled("refund_failed")).toHaveLength(1);
   });
 });
