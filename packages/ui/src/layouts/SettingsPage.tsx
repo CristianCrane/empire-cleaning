@@ -41,11 +41,17 @@ export function SettingsPage({
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  // each dialog opens new, as a page action's does (PageActions)
+  const [opens, setOpens] = useState(0);
+  const openOf = (id: string) => {
+    setOpen(id);
+    setOpens((n) => n + 1);
+  };
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={title} inBar subtitle={subtitle} />
       <Alerts alerts={alerts} />
-      <List aria-label={title} onAction={(id) => setOpen(String(id))}>
+      <List aria-label={title} onAction={(id) => openOf(String(id))}>
         {parts.map((part) => (
           <ListItem
             key={part.id}
@@ -56,10 +62,11 @@ export function SettingsPage({
         ))}
       </List>
       {parts.map((part) => (
-        <Fragment key={part.id}>
+        <Fragment key={`${part.id} ${opens}`}>
           {part.dialog({
             isOpen: open === part.id,
-            onOpenChange: (isOpen) => setOpen(isOpen ? part.id : null),
+            onOpenChange: (isOpen) =>
+              isOpen ? openOf(part.id) : setOpen(null),
           })}
         </Fragment>
       ))}

@@ -209,6 +209,18 @@ const words = catalog({
         `No bill has followed bill ${number} in ${days} days, so we've refunded its ${amount} credit to you.`,
       SEE: "See the bill",
     },
+    // the Office gave back all or part of a paid Bill (ADR-0038)
+    billRefunded: {
+      partSubject: (amount: string, number: string) =>
+        `We've refunded ${amount} of bill ${number}`,
+      allSubject: (number: string) => `We've refunded bill ${number}`,
+      part: (amount: string, number: string, to: string) =>
+        `We've refunded ${amount} of bill ${number} ${to}.`,
+      all: (number: string, amount: string, to: string) =>
+        `We've refunded bill ${number}, ${amount}, ${to}.`,
+      toCard: (card: string) => `to your ${card}`,
+      TO_PAID_WITH: "to the card you paid with",
+    },
   },
   es: {
     yourBill: (number: string) => `Su factura ${number} de Empire Cleaning`,
@@ -291,6 +303,17 @@ const words = catalog({
       what: (number: string, days: number, amount: string) =>
         `No llegó ninguna factura después de la factura ${number} en ${days} días, así que le reembolsamos su crédito de ${amount}.`,
       SEE: "Ver la factura",
+    },
+    billRefunded: {
+      partSubject: (amount: string, number: string) =>
+        `Le reembolsamos ${amount} de la factura ${number}`,
+      allSubject: (number: string) => `Le reembolsamos la factura ${number}`,
+      part: (amount: string, number: string, to: string) =>
+        `Le reembolsamos ${amount} de la factura ${number} ${to}.`,
+      all: (number: string, amount: string, to: string) =>
+        `Le reembolsamos la factura ${number}, de ${amount}, ${to}.`,
+      toCard: (card: string) => `a su ${card}`,
+      TO_PAID_WITH: "a la tarjeta con la que pagó",
     },
   },
 });
@@ -635,6 +658,49 @@ export const creditRefundedEmail = (
         `${w.what(number, creditRefundDays, formats[lang].formatMoney(cents))} ${messages[lang].REFUND_TAKES_DAYS}`,
       ),
       button(w.SEE, `/portal/bills/${billId}`),
+    ],
+  };
+};
+
+// what the Office gave back of a Bill, and to which card (#534 F14): the
+// whole Bill, when this refund is all it took, or a part
+export const billRefundedEmail = (
+  lang: Language,
+  {
+    name,
+    billId,
+    number,
+    cents,
+    totalCents,
+    card,
+  }: {
+    name: string;
+    billId: string;
+    number: string;
+    cents: number;
+    totalCents: number;
+    card: Card | null;
+  },
+): Email => {
+  const w = words[lang].billRefunded;
+  const { formatMoney } = formats[lang];
+  const all = cents >= Math.abs(totalCents);
+  const to = card ? w.toCard(cardOf(lang, card)) : w.TO_PAID_WITH;
+  return {
+    lang,
+    subject: all
+      ? w.allSubject(number)
+      : w.partSubject(formatMoney(cents), number),
+    blocks: [
+      greeting(firstNameOf(name)),
+      paragraph(
+        `${
+          all
+            ? w.all(number, formatMoney(Math.abs(totalCents)), to)
+            : w.part(formatMoney(cents), number, to)
+        } ${messages[lang].REFUND_TAKES_DAYS}`,
+      ),
+      button(words[lang].SEE_BILL, `/portal/bills/${billId}`),
     ],
   };
 };

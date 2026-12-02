@@ -1,11 +1,12 @@
 import {
   Button as AriaButton,
   NumberField as AriaNumberField,
+  NumberFieldStateContext,
   type NumberFieldProps as AriaNumberFieldProps,
   type ValidationResult,
 } from "react-aria-components";
 import { Minus, Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useContext, useEffect } from "react";
 import { Description, FieldError, FieldGroup, Input, Label } from "./Field.tsx";
 import { composeTailwindRenderProps, focusRing } from "./utils.ts";
 
@@ -13,6 +14,9 @@ export type NumberFieldProps = AriaNumberFieldProps & {
   label: string;
   description?: string;
   errorMessage?: string | ((validation: ValidationResult) => string);
+  // the number as it's typed, before it commits on blur: for words that name
+  // it while the person types, as a button that says what it does
+  onType?: (value: number) => void;
 };
 
 // for amounts and counts (prices, Labour Hours, Crew Size); pass formatOptions
@@ -25,6 +29,7 @@ export function NumberField({
   label,
   description,
   errorMessage,
+  onType,
   ...props
 }: NumberFieldProps) {
   return (
@@ -47,8 +52,18 @@ export function NumberField({
       </FieldGroup>
       {description && <Description>{description}</Description>}
       <FieldError>{errorMessage}</FieldError>
+      {onType && <Typed onType={onType} />}
     </AriaNumberField>
   );
+}
+
+// the field's state parses what's typed as it changes (numberValue)
+function Typed({ onType }: { onType: (value: number) => void }) {
+  const typed = useContext(NumberFieldStateContext)?.numberValue;
+  useEffect(() => {
+    if (typed !== undefined) onType(typed);
+  }, [typed, onType]);
+  return null;
 }
 
 function StepButton(props: {

@@ -17,6 +17,7 @@ import type { Approval } from "../fakes/payment-gateway.ts";
 import { SEEDED } from "../../src/features/services/seeded.ts";
 
 import { app, listen } from "../../src/server.ts";
+import { recordRefundFailed } from "../../src/features/payments/money.ts";
 import env from "../../src/env.ts";
 import { createStaff, staff } from "../../src/features/staff/index.ts";
 import { createClient } from "../../src/features/clients/index.ts";
@@ -266,6 +267,25 @@ control.post("/payments/settle", async (_req, res) => {
 control.post("/payments/fail", (req, res) => {
   const { reason } = req.body as { reason: string | null };
   testPayments().failCharges(reason);
+  res.json({ status: "ok" });
+});
+
+// every refund is turned down at once with this reason from now on; null
+// to stop
+control.post("/payments/fail-refunds", (req, res) => {
+  const { reason } = req.body as { reason: string | null };
+  testPayments().failRefunds(reason);
+  res.json({ status: "ok" });
+});
+
+// the newest refund made fails after all, as one to a closed card does,
+// and the provider tells us
+control.post("/payments/fail-last-refund", async (_req, res) => {
+  const last = testPayments().refunds.at(-1);
+  if (!last) throw new Error("no refund to fail");
+  const event = testPayments().failRefund(last.refundId);
+  if (event.kind === "refund_failed")
+    await recordRefundFailed(event.refundId, event.chargeId);
   res.json({ status: "ok" });
 });
 

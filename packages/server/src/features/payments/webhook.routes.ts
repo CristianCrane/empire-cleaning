@@ -1,7 +1,8 @@
 import express, { Router } from "express";
 import { monitoring } from "../../services/monitoring/index.ts";
 import { paymentGateway } from "../../services/payment-gateway/index.ts";
-import { settleBill } from "../bills/bills.ts";
+import { settleBill, tellBillRefunded } from "../bills/bills.ts";
+import { notify } from "../../services/email/index.ts";
 import { recordRefundFailed, recordRefundsAtProvider } from "./money.ts";
 import { finalizeDeposit } from "../quotes/accept.ts";
 
@@ -34,9 +35,20 @@ webhookRouter.post(
       case "bill_payment_failed":
         if (event.reference) await settleBill(event.reference, null);
         break;
-      // ours, or one made in the provider's dashboard, which is recorded
+      // ours, or one made in the provider's dashboard, which is recorded,
+      // and the Client told of one off a Bill's payment, as of the Office's
+      // own (#534 P4); never of a second payment given back, which isn't
+      // the Bill's refund (F19)
       case "charge_refunded":
-        await recordRefundsAtProvider(event.chargeId);
+        for (const { charge, cents, twice } of await recordRefundsAtProvider(
+          event.chargeId,
+        )) {
+          if (!charge.billId || twice) continue;
+          const billId = charge.billId;
+          await notify(`Refund notice for Bill ${billId}`, () =>
+            tellBillRefunded(billId, cents, charge.card),
+          );
+        }
         break;
       // ours, or one made in the dashboard, made and then failed
       case "refund_failed":

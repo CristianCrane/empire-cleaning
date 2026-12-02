@@ -3,7 +3,7 @@ import { db } from "../../db/index.ts";
 import { clock } from "../../services/clock/index.ts";
 import { monitoring } from "../../services/monitoring/index.ts";
 import { bills } from "../bills/bills.schema.ts";
-import { retryBill } from "../bills/bills.ts";
+import { retryBill, settleBillRefund } from "../bills/bills.ts";
 import { NOT_SETTLED } from "./unpaid.ts";
 import { retryJob } from "../completion/completion.ts";
 import { jobs } from "../jobs/jobs.schema.ts";
@@ -24,7 +24,8 @@ import { charges } from "./payments.schema.ts";
  * end of, and each Job or Bill Unpaid only because the provider couldn't be
  * reached (or its payment was still processing). A Job is settled again, a
  * due Bill charged again; a Bill paid another way meanwhile gives back what
- * its lost Charge took, and so does a Quote nobody booked. A Quote's
+ * its lost Charge took, and so does a Quote nobody booked; a refund the
+ * Office pressed on a Bill is finished. A Quote's
  * Deposit waiting on the Client's bank longer than APPROVAL_MS is called
  * off, or found refused, the Client emailed, or, approved, booked (settleQuotePayments,
  * finalizeDeposit), in case neither the browser nor the webhook came back
@@ -82,6 +83,8 @@ export const settleOpenPayments = async () => {
     const { notApproved } = await settleQuotePayments(quoteId);
     await tellNotApproved(notApproved, false);
   });
+  // a refund the Office pressed whose reply was lost: finished (C1)
+  await each("Bill refund", open.billRefunds, settleBillRefund);
   // a payment made twice, given back whole
   await each("Charge", open.charges, async (chargeId) => {
     const [charge] = await db

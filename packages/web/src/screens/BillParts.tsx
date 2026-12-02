@@ -2,8 +2,11 @@ import {
   CLIENT_TO_APPROVE,
   asksTheClient,
   catalog,
+  firstNameOf,
   type Language,
   onItsPage,
+  refundedAll,
+  refundRefusals,
 } from "@empire-cleaning/models";
 import {
   Ban,
@@ -14,8 +17,13 @@ import {
   FileText,
   MapPin,
   Printer,
+  TriangleAlert,
 } from "lucide-react";
-import type { BillSummary, BillView } from "@empire-cleaning/models";
+import type {
+  BillRefund,
+  BillSummary,
+  BillView,
+} from "@empire-cleaning/models";
 import {
   IconTile,
   Link,
@@ -51,6 +59,17 @@ const words = catalog({
     // down there: it's taken only when they do (#534's UX review U10)
     onceApproved: "From your card, once you approve it",
     paidOn: (day: string) => `Paid ${day}`,
+    refunded: "Refunded",
+    // a refund's row under the total, and where the money went (#534's
+    // design review U15)
+    refundedOn: (day: string) => `Refunded ${day}`,
+    creditRefunded: (bill: string, day: string) =>
+      `Credit from bill ${bill} refunded ${day}`,
+    toYour: (card: string) => `to your ${card}`,
+    toPaidWith: "to the card you paid with",
+    // under two or more refunds to one card, said once (#534's UX review
+    // U10)
+    backTo: (to: string) => `Each went back ${to}.`,
     creditOffYour: "Nothing to pay: the credit comes off your next bill",
     wasCancelled: "Nothing to pay: it was cancelled",
     notPaidBy: (day: string) => `Not paid by ${day}`,
@@ -82,6 +101,7 @@ const words = catalog({
     payOnline: "Pay online, by card",
     billedTo: "Billed to",
     whatFor: "What it's for",
+    refunds: "Refunds",
     taxIncluded: "Tax included",
     print: "Print",
   },
@@ -99,6 +119,13 @@ const words = catalog({
     fromYourCard: "De su tarjeta, automáticamente",
     onceApproved: "De su tarjeta, una vez que lo apruebe",
     paidOn: (day: string) => `Pagada el ${day}`,
+    refunded: "Devuelta",
+    refundedOn: (day: string) => `Devuelto el ${day}`,
+    creditRefunded: (bill: string, day: string) =>
+      `Crédito de la factura ${bill} devuelto el ${day}`,
+    toYour: (card: string) => `a su ${card}`,
+    toPaidWith: "a la tarjeta con la que pagó",
+    backTo: (to: string) => `Cada devolución fue ${to}.`,
     creditOffYour:
       "Nada que pagar: el crédito se descuenta de su próxima factura",
     wasCancelled: "Nada que pagar: se canceló",
@@ -124,6 +151,7 @@ const words = catalog({
     payOnline: "Pague en línea, con tarjeta",
     billedTo: "Facturada a",
     whatFor: "Para qué es",
+    refunds: "Devoluciones",
     taxIncluded: "Impuestos incluidos",
     print: "Imprimir",
   },
@@ -137,11 +165,28 @@ export function BillStatusBadge({
   bill,
   forClient = false,
 }: {
-  bill: Pick<BillSummary, "status" | "unpaid" | "paying" | "totalCents">;
+  bill: Pick<
+    BillSummary,
+    | "status"
+    | "unpaid"
+    | "paying"
+    | "totalCents"
+    | "billRefundedCents"
+    | "refundOwedCents"
+  >;
   forClient?: boolean;
 }) {
   const { w, p, unpaid, paymentPending } = useSaid(words);
   if (bill.status === "void") return <StatusBadge>{w.cancelled}</StatusBadge>;
+  // all it took, or all its credit, is back: nothing left to do, as a
+  // cancelled one (option A, #534); part back still reads Paid, its rows
+  // under its total saying how much
+  if (refundedAll(bill)) return <StatusBadge>{w.refunded}</StatusBadge>;
+  // a refund that failed waits on the Office, to give back another way: the
+  // state waiting on its reader, not Paid's all-clear (#534's UX review U1).
+  // The Client's page drops a failed refund (ADR-0023)
+  if (!forClient && bill.refundOwedCents > 0)
+    return <StatusBadge tone="warning">Refund failed</StatusBadge>;
   // one we try again ourselves waits on us (ADR-0022), as a clean's does,
   // as the Client does nothing in it (#534's UX review U1). So does a state
   // this page doesn't know, as from a server deployed apart: never Paid
@@ -245,8 +290,13 @@ const nowLine = (t: T, bill: BillView, forClient: boolean) => {
         : "To be charged to their card";
   // a state this page doesn't know: its badge says pending (C2)
   if (bill.status !== "paid") return null;
+  // a credit refunded comes off no bill: its rows say where it went
   if (bill.totalCents < 0)
-    return forClient ? w.offYourNext : "Comes off their next bill";
+    return bill.billRefundedCents > 0
+      ? null
+      : forClient
+        ? w.offYourNext
+        : "Comes off their next bill";
   return paidWhen(t, bill, forClient);
 };
 
@@ -311,6 +361,87 @@ const howPaidFact = (
   );
 };
 
+// a refund's row under a Bill's total, its amount in the figures' column
+// as every line above it has (#534's path map; the coordinator's read of
+// the after-shots): money back is signed, as the Deposit's line is; one
+// that moved nothing (turned down, failed, still going; the Office's
+// alone) is plain and muted, so it never reads as money back. One owed
+// again (it failed, or a second payment's wasn't given back) is a warning
+// row with its mark, as it waits on the Office (#534 UX U2)
+// where a refund went, as its row or the line under the rows says
+const refundTo = (t: T, r: BillRefund, forClient: boolean) =>
+  r.card
+    ? forClient
+      ? t.w.toYour(t.card(r.card))
+      : `to ${t.card(r.card)}`
+    : forClient
+      ? t.w.toPaidWith
+      : "to the card it was paid with";
+
+// `toBelow`: where it went is said once under the rows, not on each;
+// `who`, the Client's first name, as the Office's alerts name them (#534's
+// UX review U12). One that failed says "failed", as the badge and the
+// alert do (U13); whether it's owed, and so a warning, is the server's
+// `owed`, the rule the badge and the alert read (#534's review F28). A
+// credit's is the Client's credit again (markRefundFailed; C12)
+const refundRow = (
+  t: T,
+  r: BillRefund,
+  forClient: boolean,
+  toBelow: boolean,
+  who: string,
+): { label: string; back: boolean; owed: boolean } => {
+  const { w, dayOf } = t;
+  const day = dayOf(r.at);
+  const to = refundTo(t, r, forClient);
+  if (r.kind === "paidAgain")
+    return r.state === "going"
+      ? {
+          label: `Paid again ${day}: giving it back is going through`,
+          back: false,
+          owed: false,
+        }
+      : {
+          label: `Paid again ${day}: giving it back failed`,
+          back: false,
+          owed: r.owed,
+        };
+  switch (r.state) {
+    case "made":
+      return {
+        label: `${
+          r.kind === "credit" && r.creditFrom
+            ? w.creditRefunded(r.creditFrom, day)
+            : w.refundedOn(day)
+        }${toBelow ? "" : `, ${to}`}`,
+        back: true,
+        owed: false,
+      };
+    case "going":
+      return {
+        label: `Refund ${day}, going through`,
+        back: false,
+        owed: false,
+      };
+    case "failed":
+      return r.kind === "credit"
+        ? {
+            label: `Refund ${day} failed, so it's ${who}'s credit again`,
+            back: false,
+            owed: false,
+          }
+        : { label: `Refund ${day} failed`, back: false, owed: r.owed };
+    case "refused": {
+      const why = r.reason ? refundRefusals[r.reason]?.why(who) : undefined;
+      return {
+        label: `Refund ${day} turned down by Stripe${why ? `: ${why}` : ""}`,
+        back: false,
+        owed: false,
+      };
+    }
+  }
+};
+
 /**
  * A Bill in full, its details card, read like an invoice (UX pass, #96):
  * what it comes to, large, and where that stands (how it was paid, once
@@ -332,6 +463,12 @@ export function BillDetail({
   const { w, p, dayOf, formatDay, formatMoney, taxIncludedOf, total } = t;
   const credit = bill.totalCents < 0;
   const standing = cancelledFact(t, bill);
+  // two or more refunds made to one card say it once, under them
+  const made = bill.refunds.filter(
+    (r) => r.state === "made" && r.kind !== "paidAgain",
+  );
+  const tos = new Set(made.map((r) => refundTo(t, r, forClient)));
+  const backTo = made.length > 1 && tos.size === 1 ? [...tos][0]! : null;
   const row = "flex items-start justify-between gap-6";
   // where it's paid, for its page on paper: its page by the number printed
   // large above, as its own address carries a 36-character id to type
@@ -445,6 +582,52 @@ export function BillDetail({
             </span>
           </div>
         </div>
+        {/* what's gone back of it, oldest first, within the figures'
+            28rem, under a heading of its own so a refund that moved no
+            money doesn't read as one more line of the bill (#534's UX
+            review U20): what's left to refund is the Refund dialog's to
+            say */}
+        {bill.refunds.length > 0 && (
+          <div className="flex flex-col gap-3 border-t border-border pt-4">
+            <p className="font-semibold text-fg">{w.refunds}</p>
+            <div className="flex max-w-md flex-col">
+              {bill.refunds.map((r, i) => {
+                const { label, back, owed } = refundRow(
+                  t,
+                  r,
+                  forClient,
+                  backTo !== null,
+                  firstNameOf(bill.client.name),
+                );
+                return (
+                  <div
+                    key={i}
+                    className={`${row} border-t border-border py-3 last:pb-0 first:border-t-0 first:pt-0 ${owed ? "text-warning-strong" : back ? "" : "text-fg-muted"}`}
+                  >
+                    <span className="flex min-w-0 items-start gap-2 [overflow-wrap:anywhere]">
+                      {owed && (
+                        <TriangleAlert
+                          aria-hidden
+                          size={18}
+                          className="mt-0.5 shrink-0"
+                        />
+                      )}
+                      <span>{label}</span>
+                    </span>
+                    <span className="whitespace-nowrap tabular-nums">
+                      {formatMoney(back ? -r.cents : r.cents)}
+                    </span>
+                  </div>
+                );
+              })}
+              {backTo && (
+                <p className="border-t border-border pt-3 text-fg-muted">
+                  {w.backTo(backTo)}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </DetailsCard>
   );

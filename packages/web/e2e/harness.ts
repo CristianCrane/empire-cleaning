@@ -74,6 +74,18 @@ export const failCharges = (reason: string | null = "card_declined") =>
     body: JSON.stringify({ reason }),
   });
 
+// every refund is turned down at once with this reason (the provider's
+// code) from now on; null to stop
+export const failRefunds = (reason: string | null) =>
+  control("/payments/fail-refunds", {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+
+// the newest refund made fails after all, and the provider tells us
+export const failLastRefund = () =>
+  control("/payments/fail-last-refund", { method: "POST" });
+
 // a card entered in the payment form needs the bank's approval from now on,
 // which it gives ("approved"), refuses, is still waiting on, or is
 // finishing (the fake's Approval); null to stop

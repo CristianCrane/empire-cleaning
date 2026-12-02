@@ -1,4 +1,9 @@
-import type { CardForm, Language, PaymentForm } from "@empire-cleaning/models";
+import type {
+  Card,
+  CardForm,
+  Language,
+  PaymentForm,
+} from "@empire-cleaning/models";
 import {
   APPROVE,
   PaymentMethodError,
@@ -61,11 +66,13 @@ const cardOf = (token: string): TestCard => {
   return card && card in LAST4 ? (card as TestCard) : "visa";
 };
 
+// a test card as people know it: its brand and last 4
+const labelOf = (card: TestCard): Card => ({
+  brand: "Test card",
+  last4: LAST4[card],
+});
+
 // the provider's answers, as a Stripe PaymentIntent's status reads
-const taken = (
-  chargeId: string | null,
-  saved: SavedPaymentMethod | null = null,
-): PaymentResult => ({ status: "taken", chargeId, saved });
 const failed = (reason: string, ref?: string): PaymentResult => ({
   status: "failed",
   reason,
@@ -151,6 +158,8 @@ export class FakePaymentGateway implements PaymentGateway {
   private readonly madeRefunds = new Map<string, string>();
   // Charges still processing, by the key each was asked with
   private readonly processing = new Map<string, RecordedCharge>();
+  // the card each payment's money came from, by its id
+  private readonly chargeCards = new Map<string, TestCard>();
   private replyLost = false;
   private held: { reached: () => void; gate: Promise<void> } | null = null;
   private nextId = 1;
@@ -168,7 +177,7 @@ export class FakePaymentGateway implements PaymentGateway {
   clearCharges() {
     for (const [key, charge] of this.processing) {
       this.charges.push(charge);
-      this.made.set(key, taken(charge.chargeId));
+      this.made.set(key, this.taken(charge.chargeId));
     }
     this.processing.clear();
     for (const waiting of this.waiting.values()) {
@@ -346,7 +355,7 @@ export class FakePaymentGateway implements PaymentGateway {
   private save(payerId: string, card: TestCard): SavedPaymentMethod {
     const saved = {
       paymentMethodId: this.id("pm"),
-      card: { brand: "Test card", last4: LAST4[card] },
+      card: labelOf(card),
     };
     this.paymentMethods.push({ ...saved, payerId });
     this.cards.set(saved.paymentMethodId, card);
@@ -354,10 +363,16 @@ export class FakePaymentGateway implements PaymentGateway {
   }
 
   private cardOfCharge(chargeId: string): TestCard {
-    const method = this.charges.find(
-      (c) => c.chargeId === chargeId,
-    )?.paymentMethodId;
-    return (method && this.cards.get(method)) || "visa";
+    return this.chargeCards.get(chargeId) ?? "visa";
+  }
+
+  // a payment taken, with the card its money came from
+  private taken(
+    chargeId: string | null,
+    saved: SavedPaymentMethod | null = null,
+  ): PaymentResult {
+    const card = chargeId ? labelOf(this.cardOfCharge(chargeId)) : null;
+    return { status: "taken", chargeId, saved, card };
   }
 
   // a refund of a Charge starts as its card has it
@@ -384,9 +399,15 @@ export class FakePaymentGateway implements PaymentGateway {
   // a payment made with the Client there, under the ref it was asked as if
   // their bank had to approve it first, as a Stripe PaymentIntent keeps its
   // id
-  private take(input: Payment, paymentMethodId: string | null, ref?: string) {
+  private take(
+    input: Payment,
+    card: TestCard,
+    paymentMethodId: string | null,
+    ref?: string,
+  ) {
     const chargeId = input.amount > 0 ? (ref ?? this.id("pi")) : null;
     if (chargeId) {
+      this.chargeCards.set(chargeId, card);
       this.charges.push({
         payerId: input.payerId,
         paymentMethodId,
@@ -586,12 +607,13 @@ export class FakePaymentGateway implements PaymentGateway {
       "token" in source && saves ? this.save(input.payerId, card) : null;
     const chargeId = this.take(
       input,
+      card,
       saved?.paymentMethodId ?? savedId,
       reused,
     );
-    const said = taken(chargeId, saved);
+    const said = this.taken(chargeId, saved);
     if (chargeId) {
-      this.made.set(key, taken(chargeId));
+      this.made.set(key, this.taken(chargeId));
       this.takenAtOnce.set(chargeId, said);
     }
     return said;
@@ -635,11 +657,12 @@ export class FakePaymentGateway implements PaymentGateway {
           : null;
         const chargeId = this.take(
           waiting.input,
+          waiting.card,
           saved?.paymentMethodId ?? waiting.paymentMethodId,
           ref,
         );
-        if (chargeId) this.made.set(waiting.key, taken(chargeId));
-        return taken(chargeId, saved);
+        if (chargeId) this.made.set(waiting.key, this.taken(chargeId));
+        return this.taken(chargeId, saved);
       },
       () => failed("idempotency_error"),
     );
@@ -688,10 +711,10 @@ export class FakePaymentGateway implements PaymentGateway {
       request,
       (): PaymentResult => {
         this.attempt(input.payerId, input.amount);
-        const declined =
-          this.chargeFailure ??
-          this.declines(this.cards.get(input.paymentMethodId) ?? "visa", false);
+        const card = this.cards.get(input.paymentMethodId) ?? "visa";
+        const declined = this.chargeFailure ?? this.declines(card, false);
         const chargeId = this.id("pi");
+        this.chargeCards.set(chargeId, card);
         if (declined === "processing") {
           this.processing.set(idempotencyKey, { ...input, chargeId });
           this.made.set(idempotencyKey, finishing(chargeId));
@@ -706,7 +729,7 @@ export class FakePaymentGateway implements PaymentGateway {
           this.made.set(idempotencyKey, failed(declined));
         } else {
           this.charges.push({ ...input, chargeId });
-          this.made.set(idempotencyKey, taken(chargeId));
+          this.made.set(idempotencyKey, this.taken(chargeId));
         }
         return this.made.get(idempotencyKey)!;
       },
@@ -733,7 +756,7 @@ export class FakePaymentGateway implements PaymentGateway {
         return failed(this.canceled.has(chargeId) ? "canceled" : APPROVE);
       }
       return this.charges.some((c) => c.chargeId === chargeId)
-        ? taken(chargeId)
+        ? this.taken(chargeId)
         : null;
     }
     return this.made.get(idempotencyKey) ?? null;

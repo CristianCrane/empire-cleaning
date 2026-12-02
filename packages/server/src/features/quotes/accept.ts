@@ -469,6 +469,7 @@ const recordAcceptance = async (
       kind: "deposit",
       amountCents: offer.depositCents,
       gatewayRef: paid.chargeId,
+      card: paid.card,
       chargedAt: now,
     });
   }
@@ -604,7 +605,7 @@ export const acceptQuote = async (
   const takeDeposit = async (tx: Tx): Promise<DepositTaken> => {
     // nothing to take or save from a saved card
     if (depositCents === 0 && !token) {
-      return { status: "taken", chargeId: null, saved: null };
+      return { status: "taken", chargeId: null, saved: null, card: null };
     }
     const payerId = await payerFor(client);
     const input = {

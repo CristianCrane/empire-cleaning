@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, test, vi } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type {
   BillPayOutcome,
   BillSummary,
@@ -18,6 +18,7 @@ import {
   clientPayingBill,
   formats,
   paymentNotDone,
+  refundedAll,
 } from "@empire-cleaning/models";
 import { apart, db } from "#db";
 import { confirmAssignment, offerAssignment } from "#features/assignments";
@@ -54,6 +55,12 @@ import {
 } from "../../../tests/harness.ts";
 import { FAKE_SIGNATURE } from "../../../tests/fakes/payment-gateway.ts";
 import { lineLabel } from "./emails.ts";
+import { refundFrom } from "../payments/money.ts";
+import {
+  chargeAttempts,
+  charges,
+  refunds,
+} from "../payments/payments.schema.ts";
 import {
   acceptedJob,
   addPremises,
@@ -282,6 +289,9 @@ describe("making Bills", () => {
         unpaid: null,
         paying: null,
         totalCents: priceCents - depositCents,
+        billRefundedCents: 0,
+        refundOwedCents: 0,
+        refundedOutsideCents: 0,
         cents: priceCents - depositCents,
         refundedCents: 0,
       },
@@ -2087,6 +2097,199 @@ describe("putting Bills right", () => {
   });
 });
 
+// the Office refunding all or part of a paid Bill to the card it was paid
+// with, from its page (ADR-0038, #534)
+describe("refunding a paid Bill", () => {
+  // Casey's Bill, charged on Monday to her saved card: its page and what's
+  // left to refund of it
+  const paidBill = async () => {
+    const billed = await billedJob();
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    const [summary] = await billsOf(billed.office, billed.clientId);
+    return { ...billed, bill: await billOf(billed.office, summary!.id) };
+  };
+  const refund = (
+    office: Agent,
+    bill: BillView,
+    cents: number,
+    leftCents = bill.refund!.leftCents,
+  ) => office.post(`/api/bills/${bill.id}/refund`).send({ cents, leftCents });
+
+  test("part, then the rest, each to the card it was paid with, and the Client is told each", async () => {
+    const { office, clientId, bill } = await paidBill();
+    const total = bill.totalCents;
+    expect(bill.refunds).toEqual([]);
+    expect(bill.refund).toMatchObject({ leftCents: total, why: null });
+    expect(bill.refund!.card).not.toBeNull();
+
+    const part = (await refund(office, bill, 2000).expect(200)).body;
+    expect(part.status).toBe("made");
+    expect(part.bill.refunds).toEqual([
+      expect.objectContaining({ kind: "refund", cents: 2000, state: "made" }),
+    ]);
+    expect(part.bill.refund.leftCents).toBe(total - 2000);
+    expect(part.bill.billRefundedCents).toBe(2000);
+    expect(refundedAll(part.bill)).toBe(false);
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([2000]);
+    const told = testEmail().lastTo(BILLING_EMAIL);
+    expect(told.subject).toBe("We've refunded $20.00 of bill EC-000001");
+    expect(told.text).toContain("to your Test card ending 4242.");
+
+    // the Client reads it on their Bill, with nothing to press
+    const client = await signIn(casey.email);
+    const theirs = (await client.get(`/api/bills/mine/${bill.id}`).expect(200))
+      .body as BillView;
+    expect(theirs.refunds).toHaveLength(1);
+    expect(theirs.refund).toBeNull();
+    await refund(client, part.bill, 100).expect(403);
+
+    const rest = (await refund(office, part.bill, total - 2000).expect(200))
+      .body;
+    expect(rest.bill.billRefundedCents).toBe(total);
+    expect(refundedAll(rest.bill)).toBe(true);
+    // nothing more to give back
+    expect(rest.bill.refund).toBeNull();
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([
+      2000,
+      total - 2000,
+    ]);
+    const [listed] = await billsOf(office, clientId);
+    expect(refundedAll(listed!)).toBe(true);
+  });
+
+  test("the whole of it at once says it's all back", async () => {
+    const { office, bill } = await paidBill();
+    await refund(office, bill, bill.totalCents).expect(200);
+    const told = testEmail().lastTo(BILLING_EMAIL);
+    expect(told.subject).toBe("We've refunded bill EC-000001");
+    expect(told.text).toContain(
+      `We've refunded bill EC-000001, ${formatMoney(bill.totalCents)}, to your Test card ending 4242.`,
+    );
+  });
+
+  test("more than is left, or after it changed, moves nothing and says why", async () => {
+    const { office, bill } = await paidBill();
+    const over = await refund(office, bill, bill.totalCents + 1).expect(400);
+    expect(JSON.stringify(over.body)).toContain(
+      `Enter an amount up to ${formatMoney(bill.totalCents)}.`,
+    );
+    const stale = await refund(office, bill, 100, bill.totalCents - 1).expect(
+      409,
+    );
+    expect(stale.body.message).toBe(
+      "Something changed just then. Please check it and try again.",
+    );
+    expect(testPayments().refunds).toEqual([]);
+  });
+
+  test("one not paid has nothing to refund", async () => {
+    const { office, clientId } = await billedJob({ payment: "on_page" });
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    const [summary] = await billsOf(office, clientId);
+    const due = await billOf(office, summary!.id);
+    expect(due.refund).toBeNull();
+    await office
+      .post(`/api/bills/${due.id}/refund`)
+      .send({ cents: 100, leftCents: 0 })
+      .expect(409);
+    expect(testPayments().refunds).toEqual([]);
+  });
+
+  test("turned down by the provider says why and what to do, and moves nothing", async () => {
+    const { office, bill } = await paidBill();
+    testPayments().failRefunds("charge_disputed");
+    const refused = await refund(office, bill, 2000).expect(409);
+    expect(refused.body.message).toMatch(/^Stripe turned this refund down: /);
+    testPayments().failRefunds(null);
+
+    const after = await billOf(office, bill.id);
+    expect(after.refunds).toEqual([
+      expect.objectContaining({ cents: 2000, state: "refused" }),
+    ]);
+    expect(after.billRefundedCents).toBe(0);
+    // and it can be tried again
+    expect(after.refund).toMatchObject({
+      leftCents: bill.totalCents,
+      why: null,
+    });
+    expect(
+      testEmail()
+        .to(BILLING_EMAIL)
+        .filter((e) => e.subject.startsWith("We've refunded")),
+    ).toEqual([]);
+  });
+
+  test("one whose reply was lost is going through, then finished by the Clock and told once", async () => {
+    const { office, bill } = await paidBill();
+    testPayments().loseNextReply();
+    const going = (await refund(office, bill, 2000).expect(200)).body;
+    expect(going.status).toBe("going");
+    expect(going.bill.refund.why).toBe(
+      "A refund on this bill is going through.",
+    );
+    expect(going.bill.refunds).toEqual([
+      expect.objectContaining({ cents: 2000, state: "going" }),
+    ]);
+    // a second press waits on it
+    await refund(office, going.bill, 100, bill.totalCents).expect(409);
+
+    testClock().advance({ minutes: 16 });
+    await settleOpenPayments();
+    await settleOpenPayments();
+    const done = await billOf(office, bill.id);
+    expect(done.billRefundedCents).toBe(2000);
+    expect(done.refund).toMatchObject({
+      leftCents: bill.totalCents - 2000,
+      why: null,
+    });
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([2000]);
+    expect(
+      testEmail()
+        .to(BILLING_EMAIL)
+        .filter((e) => e.subject === "We've refunded $20.00 of bill EC-000001"),
+    ).toHaveLength(1);
+  });
+
+  test("one that fails after it's made is owed again, and that card is refunded no more", async () => {
+    const { office, bill } = await paidBill();
+    await refund(office, bill, 2000).expect(200);
+    const [made] = testPayments().refunds;
+    await webhook(testPayments().failRefund(made!.refundId)).expect(200);
+
+    const after = await billOf(office, bill.id);
+    expect(after.billRefundedCents).toBe(0);
+    expect(after.refunds).toEqual([
+      expect.objectContaining({ cents: 2000, state: "failed", owed: true }),
+    ]);
+    expect(after.refund!.why).toBe("A refund to this card failed.");
+    expect(after.refundOwedCents).toBe(2000);
+    await refund(office, after, 100).expect(409);
+  });
+
+  test("one made in the provider's dashboard tells the Client once", async () => {
+    const { office, bill } = await paidBill();
+    const paying = testPayments().charges.at(-1)!;
+    testPayments().refundAtProvider(paying.chargeId, 1500);
+    await webhook({
+      kind: "charge_refunded",
+      chargeId: paying.chargeId,
+    }).expect(200);
+    await webhook({
+      kind: "charge_refunded",
+      chargeId: paying.chargeId,
+    }).expect(200);
+
+    expect(
+      testEmail()
+        .to(BILLING_EMAIL)
+        .filter((e) => e.subject === "We've refunded $15.00 of bill EC-000001"),
+    ).toHaveLength(1);
+    expect((await billOf(office, bill.id)).billRefundedCents).toBe(1500);
+  });
+});
+
 describe("switching weekly billing off", () => {
   const switchOff = async (office: Agent, clientId: string) =>
     (await setBilling(office, clientId, { weekly: false }).expect(200))
@@ -2153,11 +2356,15 @@ describe("switching weekly billing off", () => {
       const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
       const payment = await paymentOf(row!);
       expect(payment.owedCents).toBe(0);
-      // the Bill it went on says what it gave back
+      // the Bill it went on says what it gave back, all of it the Job's
+      // ledger's: nothing a later correction gives back again (#534's
+      // critical review C14)
       expect(payment.bills).toEqual([
         expect.objectContaining({
           number: "EC-000001",
           refundedCents: extra!.totalCents,
+          billRefundedCents: extra!.totalCents,
+          refundedOutsideCents: 0,
         }),
       ]);
       // settling again gives nothing more back
@@ -2716,5 +2923,379 @@ describe("a weekly Client's retry and next Bill", () => {
     const [bill] = await billsOf(office, found.id);
     expect(bill).toMatchObject({ weekStart: "2026-01-12" });
     expect((await billOf(office, bill!.id)).lines[0]!.jobId).toBe(job.id);
+  });
+});
+
+// a Bill refunded, then what's around it: a clean put right after, a press
+// whose record was lost, one sent twice, a second payment given back, and
+// Bills with nothing to refund (#534's critical review C1, C2, C6, C8, and
+// its change review F12, F19, F22)
+describe("a refunded Bill and what's around it", () => {
+  const paidBill = async () => {
+    const billed = await billedJob();
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    const [summary] = await billsOf(billed.office, billed.clientId);
+    return { ...billed, bill: await billOf(billed.office, summary!.id) };
+  };
+  const refund = (office: Agent, bill: BillView, cents: number) =>
+    office
+      .post(`/api/bills/${bill.id}/refund`)
+      .send({ cents, leftCents: bill.refund!.leftCents })
+      .expect(200);
+  test("what Jen gives back of a Bill is what its clean's corrections would give back again (C3, C14)", async () => {
+    const { office, jobId, bill } = await paidBill();
+    await refund(office, bill, 2000);
+    const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+    expect((await paymentOf(row!)).bills).toEqual([
+      expect.objectContaining({
+        refundedCents: 0,
+        billRefundedCents: 2000,
+        refundedOutsideCents: 2000,
+      }),
+    ]);
+  });
+
+  // what Mark not done says it refunds is what it refunds (critical review
+  // C15, UX review U16, change review F31)
+  test.each([
+    // the whole Bill: only the Deposit is left to give; $20: what's left of
+    // the Bill's Charge, then $20 of the Deposit (change review F32)
+    [
+      "the whole Bill",
+      (total: number) => total,
+      { backCents: 8982, depositCents: 8982 },
+    ],
+    [
+      "less of it than the Deposit",
+      () => 2000,
+      { backCents: 26947, depositCents: 2000 },
+    ],
+  ])(
+    "billed per clean, after Jen refunds %s, the undo's refund is told as it's given",
+    async (_, cents, told) => {
+      const { office, clientId, jobId, bill } = await paidBill();
+      await refund(office, bill, cents(bill.totalCents));
+      await setBilling(office, clientId, { weekly: false }).expect(200);
+      const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+      const payment = await paymentOf(row!);
+      const [deposit] = await db
+        .select()
+        .from(charges)
+        .where(and(eq(charges.jobId, jobId), eq(charges.kind, "deposit")));
+      const before = (await db.select().from(refunds)).map((r) => r.id);
+      await undoCompletion(jobId);
+      const made = (await db.select().from(refunds)).filter(
+        (r) => !before.includes(r.id),
+      );
+      expect(payment.undo).toEqual(told);
+      expect(payment.undo).toEqual({
+        backCents: made.reduce((sum, r) => sum + r.amountCents, 0),
+        depositCents: made
+          .filter((r) => r.chargeId === deposit!.id)
+          .reduce((sum, r) => sum + r.amountCents, 0),
+      });
+    },
+  );
+
+  // what Bills took is given back from their Charges, never from the
+  // Deposit (#241), even when the Bill's Charge turns the refund down: its
+  // part stays owed for the next settling (critical review C20)
+  test("billed per clean, when the Bill's Charge turns a refund down, Mark not done keeps the Deposit", async () => {
+    const { office, clientId, jobId, bill } = await paidBill();
+    await setBilling(office, clientId, { weekly: false }).expect(200);
+    const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+    expect((await paymentOf(row!)).undo).toEqual({
+      backCents: bill.totalCents,
+      depositCents: 0,
+    });
+    const [deposit] = await db
+      .select()
+      .from(charges)
+      .where(and(eq(charges.jobId, jobId), eq(charges.kind, "deposit")));
+    // Casey disputed the Bill's Charge: Stripe turns its refund down
+    const gateway = testPayments();
+    const refundOf = gateway.refund.bind(gateway);
+    const spy = vi
+      .spyOn(gateway, "refund")
+      .mockImplementation(async (input) =>
+        input.chargeId === deposit!.gatewayRef
+          ? refundOf(input)
+          : { ok: false, reason: "charge_disputed" },
+      );
+    try {
+      await undoCompletion(jobId);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(gateway.refunds).toEqual([]);
+  });
+
+  // the clean undone, a week's Bill made, then done again and billed
+  const undoneAndRedone = async (jobId: string) => {
+    const [done] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+    await undoCompletion(jobId);
+    testClock().advance({ days: 7 });
+    await makeDueBills();
+    await completeJob(done!.completedBy!, jobId, {
+      condition: "moderate",
+      reports: [],
+    });
+    testClock().advance({ days: 7 });
+    await makeDueBills();
+  };
+
+  test("a clean undone and done again after its whole Bill was refunded charges nothing more (C6)", async () => {
+    const { office, jobId, bill } = await paidBill();
+    await refund(office, bill, bill.totalCents);
+    await undoneAndRedone(jobId);
+    // the undo's credit and the redo's charge cancel out
+    expect(testPayments().charges.map((c) => c.amount)).toEqual([
+      testPayments().charges[0]!.amount,
+      bill.totalCents,
+    ]);
+  });
+
+  test("a clean undone and done again after a $20 refund keeps the $20 given back (C6)", async () => {
+    const { office, clientId, jobId, bill } = await paidBill();
+    await refund(office, bill, 2000);
+    await undoneAndRedone(jobId);
+    const back = testPayments().refunds.reduce((sum, r) => sum + r.amount, 0);
+    const paid = testPayments()
+      .charges.slice(1)
+      .reduce((sum, c) => sum + c.amount, 0);
+    const owing = (await billsOf(office, clientId))
+      .filter((b) => b.status === "due")
+      .reduce((sum, b) => sum + b.totalCents, 0);
+    expect({ net: paid - back, owing }).toEqual({
+      net: bill.totalCents - 2000,
+      owing: 0,
+    });
+  });
+
+  test("a refund Stripe made whose record was lost reads as a refund going through, not a payment (C8)", async () => {
+    const { office, bill } = await paidBill();
+    const paying = await db
+      .select()
+      .from(charges)
+      .where(eq(charges.billId, bill.id));
+    // Stripe made it, but the transaction never committed: its attempt is
+    // made, with no Refund recorded, till the Clock records it
+    await db
+      .transaction(async (tx) => {
+        await refundFrom(tx, paying, 5000, { kind: "bill", for: bill.id });
+        throw new Error("the commit never happened");
+      })
+      .catch(() => undefined);
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([5000]);
+
+    const page = await billOf(office, bill.id);
+    expect(page.refund).toMatchObject({
+      held: "refunding",
+      why: "A refund on this bill is going through.",
+    });
+    expect(page.refunds).toEqual([
+      expect.objectContaining({ kind: "refund", cents: 5000, state: "going" }),
+    ]);
+  });
+
+  test("a press that never reached Stripe is asked again by the Clock, and told once (C1)", async () => {
+    const { office, bill } = await paidBill();
+    testPayments().goDown();
+    const going = (await refund(office, bill, 2000)).body;
+    expect(going.status).toBe("going");
+    testPayments().goDown(false);
+    expect(testPayments().refunds).toEqual([]);
+    testClock().advance({ minutes: 20 });
+    await settleOpenPayments();
+    await settleOpenPayments();
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([2000]);
+    expect(
+      testEmail()
+        .to(BILLING_EMAIL)
+        .filter((e) => e.subject.startsWith("We've refunded")),
+    ).toHaveLength(1);
+  });
+
+  test("the same press sent twice gives back once (C2)", async () => {
+    const { office, bill } = await paidBill();
+    const body = { cents: 5000, leftCents: bill.refund!.leftCents };
+    await office.post(`/api/bills/${bill.id}/refund`).send(body).expect(200);
+    await office.post(`/api/bills/${bill.id}/refund`).send(body).expect(409);
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([5000]);
+  });
+
+  // a second payment taken on a paid Bill is given back as paid twice
+  // (settleBill): set up here as settleBill leaves it
+  const paidTwice = async (
+    billId: string,
+    cents: number,
+    { inDashboard = true } = {},
+  ) => {
+    const chargeId = `ch_twice_${randomUUID()}`;
+    testPayments().charges.push({
+      payerId: "payer",
+      paymentMethodId: null,
+      amount: cents,
+      description: "a second payment",
+      chargeId,
+    });
+    const [second] = await db
+      .insert(charges)
+      .values({
+        billId,
+        kind: "bill",
+        amountCents: cents,
+        gatewayRef: chargeId,
+        chargedAt: testClock().now(),
+      })
+      .returning();
+    // Stripe turns the give-back down, so the Office gives it back in
+    // Stripe's dashboard (F19)
+    testPayments().failRefunds("balance_insufficient");
+    await refundFrom(db, [second!], cents, {
+      kind: "paid_twice",
+      for: second!.id,
+    });
+    testPayments().failRefunds(null);
+    if (inDashboard) testPayments().refundAtProvider(chargeId, cents);
+    return chargeId;
+  };
+
+  test("a second payment given back is neither refunded by the Bill's refund nor told as one (F12, F19)", async () => {
+    const { office, bill } = await paidBill();
+    const second = await paidTwice(bill.id, bill.totalCents);
+    // the provider tells us of it: not the Bill's refund
+    await webhook({ kind: "charge_refunded", chargeId: second }).expect(200);
+
+    const after = await billOf(office, bill.id);
+    expect(after.billRefundedCents).toBe(0);
+    // given back in the dashboard: nothing's owed, and no row asks for it,
+    // though our own give-back was turned down first (F24, F28)
+    expect(after.refundOwedCents).toBe(0);
+    expect(after.refunds).toEqual([]);
+    expect(after.refund).toMatchObject({
+      leftCents: bill.totalCents,
+      why: null,
+    });
+    // Jen's refund takes from the first payment only
+    await refund(office, after, bill.totalCents);
+    const first = testPayments().charges.at(-2)!.chargeId;
+    expect(testPayments().refunds.map((r) => [r.chargeId, r.amount])).toEqual([
+      [first, bill.totalCents],
+    ]);
+    expect(refundedAll(await billOf(office, bill.id))).toBe(true);
+    expect(
+      testEmail()
+        .to(BILLING_EMAIL)
+        .map((e) => e.subject)
+        .filter((s) => s.startsWith("We've refunded")),
+    ).toEqual(["We've refunded bill EC-000001"]);
+  });
+
+  test("a second payment whose giving back was turned down is owed back, on the badge and the alert alike (F24)", async () => {
+    const { office, bill } = await paidBill();
+    await paidTwice(bill.id, 4000, { inDashboard: false });
+    const after = await billOf(office, bill.id);
+    expect(after.refundOwedCents).toBe(4000);
+    // and on its row (F28)
+    expect(after.refunds).toEqual([
+      expect.objectContaining({ kind: "paidAgain", owed: true }),
+    ]);
+  });
+
+  test("one made in Stripe's dashboard that fails isn't owed back: a discount undone (F24, ADR-0023)", async () => {
+    const { office, bill } = await paidBill();
+    const paying = testPayments().charges.at(-1)!;
+    const refundId = testPayments().refundAtProvider(paying.chargeId, 1500);
+    await webhook({
+      kind: "charge_refunded",
+      chargeId: paying.chargeId,
+    }).expect(200);
+    await webhook(testPayments().failRefund(refundId)).expect(200);
+    const after = await billOf(office, bill.id);
+    expect(after.refunds).toEqual([
+      expect.objectContaining({ cents: 1500, state: "failed", owed: false }),
+    ]);
+    expect(after.refundOwedCents).toBe(0);
+  });
+
+  test("one with a second payment going through offers no refund till it's done (O9, F22)", async () => {
+    const { office, bill } = await paidBill();
+    // a second payment on it whose reply hasn't come back
+    await db.insert(chargeAttempts).values({
+      kind: "bill",
+      forId: bill.id,
+      request: { call: "bill" },
+      amountCents: bill.totalCents,
+      askedAt: testClock().now(),
+      sentAt: testClock().now(),
+    });
+    const page = await billOf(office, bill.id);
+    expect(page.refund).toMatchObject({
+      held: "paying",
+      why: "A payment on this bill is going through.",
+    });
+    await office
+      .post(`/api/bills/${bill.id}/refund`)
+      .send({ cents: 1000, leftCents: bill.refund!.leftCents })
+      .expect(409);
+    expect(testPayments().refunds).toEqual([]);
+  });
+
+  test("one paid another way offers no refund (F22)", async () => {
+    const { office, clientId } = await billedJob({ payment: "on_page" });
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    const [summary] = await billsOf(office, clientId);
+    await office
+      .post(`/api/bills/${summary!.id}/outside-payment`)
+      .send({ note: "Cheque 1042" })
+      .expect(200);
+    const cheque = await billOf(office, summary!.id);
+    expect(cheque.status).toBe("paid");
+    expect(cheque.refund).toBeNull();
+    await office
+      .post(`/api/bills/${summary!.id}/refund`)
+      .send({ cents: 100, leftCents: 0 })
+      .expect(409);
+    expect(testPayments().refunds).toEqual([]);
+  });
+
+  test("a cancelled one offers no refund (F22)", async () => {
+    const { office, clientId } = await billedJob({ payment: "on_page" });
+    testClock().set(NEXT_MONDAY);
+    await makeDueBills();
+    const [summary] = await billsOf(office, clientId);
+    await office
+      .post(`/api/bills/${summary!.id}/void`)
+      .send({ reason: "Billed by mistake" })
+      .expect(200);
+    const voided = await billOf(office, summary!.id);
+    expect(voided.status).toBe("void");
+    expect(voided.refund).toBeNull();
+  });
+});
+
+// #534's path map C7: a payment on its page whose reply is lost holds the
+// Bill a while, and the Client's page says it's pending, asking nothing of
+// them (standing's "waiting"), never a plain Due (change review F21)
+test("a payment on its page whose reply was lost reads as waiting, asking nothing of the Client", async () => {
+  const { office, clientId } = await billedJob({ payment: "on_page" });
+  testClock().set(NEXT_MONDAY);
+  await makeDueBills();
+  const [summary] = await billsOf(office, clientId);
+  const client = await signIn(casey.email);
+  testPayments().loseNextReply();
+  await client
+    .post(`/api/bills/mine/${summary!.id}/payment`)
+    .send({ token: testPayments().paymentToken() });
+  const theirs = (
+    await client.get(`/api/bills/mine/${summary!.id}`).expect(200)
+  ).body as BillView;
+  expect(theirs).toMatchObject({
+    status: "due",
+    canCancelOrRecord: false,
+    unpaid: { kind: "waiting" },
   });
 });

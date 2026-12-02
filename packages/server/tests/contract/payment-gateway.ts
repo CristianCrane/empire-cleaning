@@ -166,6 +166,7 @@ export const paymentGatewayContract = (
             paymentMethodId: expect.any(String),
             card: expect.objectContaining({ last4: "4242" }),
           },
+          card: expect.objectContaining({ last4: "4242" }),
         });
       });
 
@@ -186,6 +187,7 @@ export const paymentGatewayContract = (
           status: "taken",
           chargeId: expect.any(String),
           saved: null,
+          card: expect.objectContaining({ last4: "4242" }),
         });
       });
 
@@ -277,6 +279,7 @@ export const paymentGatewayContract = (
             paymentMethodId: deposit.saved!.paymentMethodId,
             card: expect.objectContaining({ last4: "4242" }),
           },
+          card: expect.objectContaining({ last4: "4242" }),
         });
       });
 
@@ -318,6 +321,8 @@ export const paymentGatewayContract = (
             paymentMethodId: expect.any(String),
             card: expect.objectContaining({ last4: "4444" }),
           },
+          // nothing was taken from it
+          card: null,
         });
         expect(await t.paymentAttempts(payerId)).toBe(0);
       });
@@ -404,6 +409,7 @@ export const paymentGatewayContract = (
           status: "taken",
           chargeId: expect.any(String),
           saved: null,
+          card: expect.objectContaining({ last4: "4242" }),
         });
         expect(await t.paymentAttempts(payerId)).toBe(1);
       });
@@ -685,8 +691,9 @@ export const paymentGatewayContract = (
         ).toEqual({
           status: "taken",
           chargeId: deposit.status === "taken" ? deposit.chargeId : null,
-          // read back, the card it saved isn't
+          // read back, the card it saved isn't, but the card it took from is
           saved: null,
+          card: expect.objectContaining({ last4: "4242" }),
         });
       });
 
@@ -840,6 +847,7 @@ export const paymentGatewayContract = (
           status: "taken",
           chargeId: expect.any(String),
           saved: null,
+          card: expect.objectContaining({ last4: "4242" }),
         });
       });
     });

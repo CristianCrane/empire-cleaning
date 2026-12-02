@@ -3,9 +3,10 @@ import {
   formats,
   messages,
   ON_THAT_WEEKS_BILL,
+  firstNameOf,
   upperFirst,
 } from "@empire-cleaning/models";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import {
   CreditCard,
   Undo2,
@@ -22,6 +23,7 @@ import type {
   AdjustmentStatus,
   AdjustmentView,
   Condition,
+  JobPayment,
   OfficeJob,
 } from "@empire-cleaning/models";
 import {
@@ -58,6 +60,7 @@ import {
 import { deleteJson, patchJson, postJson } from "../../api.ts";
 import { linkTo } from "../../links.ts";
 import { useAction } from "../action.ts";
+import { BillStatusBadge } from "../BillParts.tsx";
 import { dollars, typedHours } from "../format.ts";
 import { ConditionField } from "./PropertyFields.tsx";
 
@@ -66,22 +69,33 @@ const { formatDate, formatMoney } = formats.en;
 const { feeName } = messages.en;
 
 // where what a weekly-billed Job still owes goes, once its week's Bill is
-// made: the price changes' note and Money's To bill both say it
-const ON_THE_NEXT_BILL = "goes on the client's next bill";
+// made: the price changes' note and Money's To bill both say it. The
+// Client by first name, as Office > Bill names them (#534's UX review U15)
+const onTheNextBill = (job: OfficeJob) =>
+  `goes on ${firstNameOf(job.client.name)}'s next bill`;
 
 // a price change the Cleaner reported, waiting on the Office: the Job's
 // badge and its row's both say so
 export const TO_REVIEW = "To review";
 
-const statusBadge: Record<AdjustmentStatus, ReactNode> = {
+const statusBadges: Record<Exclude<AdjustmentStatus, "proposed">, ReactNode> = {
   applied: <StatusBadge tone="success">Added</StatusBadge>,
   reported: <StatusBadge tone="warning">{TO_REVIEW}</StatusBadge>,
   dismissed: <StatusBadge>Dismissed</StatusBadge>,
-  proposed: <StatusBadge tone="info">Waiting on the client</StatusBadge>,
   approved: <StatusBadge tone="success">Approved</StatusBadge>,
   declined: <StatusBadge>Declined</StatusBadge>,
   lapsed: <StatusBadge>Not answered</StatusBadge>,
 };
+// waiting on the Client's answer: named, as Office > Job names them (UX
+// review U15)
+const statusBadge = (a: { status: AdjustmentStatus }, job: OfficeJob) =>
+  a.status === "proposed" ? (
+    <StatusBadge tone="info">
+      Waiting on {firstNameOf(job.client.name)}
+    </StatusBadge>
+  ) : (
+    statusBadges[a.status]
+  );
 
 // a Job that won't happen: cancelled, or the crew couldn't get in
 export const wontHappen = (job: {
@@ -108,15 +122,7 @@ export function CorrectCondition({
   const [condition, setCondition] = useState<Condition>(reported);
   const action = useAction("The condition wasn't saved. Please try again.");
   return (
-    <Dialog
-      title="Correct the condition"
-      {...state}
-      onOpenChange={(isOpen) => {
-        // each time it opens, it starts from what's recorded
-        if (isOpen) setCondition(reported);
-        state.onOpenChange(isOpen);
-      }}
-    >
+    <Dialog title="Correct the condition" {...state}>
       {({ close }) => (
         <Form
           onSubmit={(e) => {
@@ -277,7 +283,7 @@ export function Adjustments({ job }: { job: OfficeJob }) {
               id={a.id}
               title={whatOf(a)}
               description={<Line parts={[changeOf(a), signed(a.totalCents)]} />}
-              end={statusBadge[a.status]}
+              end={statusBadge(a, job)}
             />
           )}
         </List>
@@ -302,7 +308,7 @@ export function Adjustments({ job }: { job: OfficeJob }) {
                     {signed(a.totalCents)}
                   </span>
                 </Cell>
-                <Cell>{statusBadge[a.status]}</Cell>
+                <Cell>{statusBadge(a, job)}</Cell>
               </Row>
             )}
           </TableBody>
@@ -352,7 +358,7 @@ export function AdjustmentDialog({
         <ConfirmRemove job={job} adjustment={a} close={close} />
       ) : (
         <>
-          <div>{statusBadge[a.status]}</div>
+          <div>{statusBadge(a, job)}</div>
           <Facts>
             <Fact
               icon={ClipboardList}
@@ -429,15 +435,15 @@ function ReviewForm({
     <>
       <p className="text-sm text-fg-muted">
         From the quote's prices, it's {formatMoney(adjustment.workedOutCents)}{" "}
-        before tax. We email the client to approve it, and it's only added if
-        they do.
+        before tax. We email {firstNameOf(job.client.name)} to approve it, and
+        it's only added if they do.
       </p>
       <PriceForm
         label="Price before tax"
         initialCents={adjustment.workedOutCents}
         needsReason={(cents) => cents !== adjustment.workedOutCents}
         fieldErrors={action.fieldErrors}
-        submitLabel="Send to the client"
+        submitLabel={`Send to ${firstNameOf(job.client.name)}`}
         isPending={action.isPending}
         problem={action.problem}
         onCancel={close}
@@ -451,7 +457,7 @@ function ReviewForm({
                     ? {}
                     : { priceCents, reason },
                 ),
-              "Sent to the client",
+              `Sent to ${firstNameOf(job.client.name)}`,
             )
             .then((ok) => ok && close())
         }
@@ -475,7 +481,63 @@ function ReviewForm({
 // where a change to a Completed Job's price goes: charged or refunded now,
 // or on the Client's next weekly Bill (ADR-0016)
 const settledHow = (job: OfficeJob) =>
-  job.weeklyBill ? ON_THE_NEXT_BILL : "is charged or refunded straight away";
+  job.weeklyBill ? onTheNextBill(job) : "is charged or refunded straight away";
+
+// a Bill Jen refunded isn't taken off what a correction gives back (C3,
+// #534: the user's call), so each door that can give this clean's money
+// back says so before she presses (#534's critical review C11, change
+// review F25), however the Client is billed now. Only what no Job's ledger
+// counts (refundedOutsideCents: a correction's own refund is counted
+// already, C14), up to this clean's part (UX review U14). Billed weekly,
+// what the action takes off the next Bill comes on top. Per clean, what
+// it refunds comes from what's left of what they paid, which after a whole
+// Bill's refund is the Deposit (C15). Neither says how much: what's given
+// again is the action's own amount, not the Bill's refund (critical review
+// C16); Mark not done's dialog says its exact refund above it (`onTop`),
+// from the server (UX review U16, C17)
+function RefundedAlready({
+  job,
+  doing,
+  onTop = false,
+}: {
+  job: OfficeJob;
+  doing: string;
+  onTop?: boolean;
+}) {
+  const refunded = (job.payment?.bills ?? []).filter(
+    (b) => b.totalCents > 0 && b.refundedOutsideCents > 0,
+  );
+  if (refunded.length === 0) return null;
+  const back = refunded.reduce(
+    (sum, b) => sum + Math.min(b.cents, b.refundedOutsideCents),
+    0,
+  );
+  return (
+    <Notice tone="warning">
+      {/* one paragraph: Notice stacks each child as its own line */}
+      <p>
+        {refunded.length === 1 ? "Bill " : "Bills "}
+        {refunded.map((b, i) => (
+          <Fragment key={b.number}>
+            {i > 0 && " and "}
+            <span className="whitespace-nowrap">{b.number}</span>
+          </Fragment>
+        ))}{" "}
+        already gave back {formatMoney(back)} for this clean,{" "}
+        {job.weeklyBill ? (
+          <>so what {doing} takes off their next bill is on top of it.</>
+        ) : onTop ? (
+          <>so this refund is on top of it.</>
+        ) : (
+          <>
+            so what {doing} refunds is on top of it, from what's left of what
+            they paid, even the deposit.
+          </>
+        )}
+      </p>
+    </Notice>
+  );
+}
 
 // an Adjustment that counts: change its price, charging or refunding the
 // difference, or remove it
@@ -499,6 +561,7 @@ function CorrectForm({
           : "This takes the price off the job."}{" "}
         A correction {settledHow(job)}.
       </p>
+      <RefundedAlready job={job} doing="lowering its price" />
       <PriceForm
         label={
           adjustment.priceCents < 0
@@ -548,9 +611,12 @@ function ConfirmRemove({
   return (
     <>
       <p>
-        If it changed the price, the difference {settledHow(job)}, and we email
-        the client.
+        If it changed the price, the difference {settledHow(job)}, and we email{" "}
+        {firstNameOf(job.client.name)}.
       </p>
+      {counts(adjustment) && adjustment.priceCents > 0 && (
+        <RefundedAlready job={job} doing="removing it" />
+      )}
       {action.problem && <Notice tone="danger">{action.problem}</Notice>}
       <Actions>
         <Button variant="quiet" onPress={close}>
@@ -578,6 +644,32 @@ function ConfirmRemove({
   );
 }
 
+// what Mark not done refunds, billed per clean: the server's count of it
+// and how much from the Deposit, which goes last, so after a Bill's refund
+// it may be all there is, or nothing is (#534's critical review C15, C17
+// and C19, UX review U16)
+export const undoRefund = (
+  payment: Pick<JobPayment, "undo" | "charges"> | null,
+) => {
+  const undo = payment?.undo;
+  if (!undo) return "what was paid is refunded";
+  const back = formatMoney(undo.backCents);
+  if (undo.backCents === 0) return "nothing is refunded";
+  // the whole refund the deposit: one fact, said once (UX review U17)
+  if (undo.depositCents === undo.backCents)
+    return `${back} is refunded from the deposit`;
+  if (undo.depositCents > 0)
+    return `${back} is refunded, ${formatMoney(undo.depositCents)} of it from the deposit`;
+  // the deposit stays only if some is left: one given back already, as a
+  // dashboard refund or an earlier undo, isn't kept (critical review C21)
+  const deposit = payment?.charges.find((c) => c.kind === "deposit");
+  const left = deposit ? deposit.amountCents - deposit.refundedCents : 0;
+  if (left <= 0) return `${back} is refunded`;
+  return left === deposit?.amountCents
+    ? `${back} is refunded, and the deposit stays`
+    : `${back} is refunded, and the ${formatMoney(left)} left of the deposit stays`;
+};
+
 // for a Job marked done by mistake: opened from the Job's header
 export function UndoCompletion({
   job,
@@ -589,13 +681,21 @@ export function UndoCompletion({
       {({ close }) => (
         <>
           <p>
-            For a job marked done by mistake. It goes back to booked, its price
-            changes are removed, and{" "}
+            It goes back to booked
+            {job.completion?.adjustments.length
+              ? ", its price changes are removed,"
+              : ""}{" "}
+            and{" "}
             {job.weeklyBill
-              ? "what its bills charged comes off the client's next bill"
-              : "everything paid except the deposit is refunded"}
-            . We email the client, and the cleaner can mark it done again.
+              ? `what its bills charged comes off ${firstNameOf(job.client.name)}'s next bill`
+              : undoRefund(job.payment)}
+            . We email {firstNameOf(job.client.name)}, and the cleaner can mark
+            it done again.
           </p>
+          {/* nothing refunded, nothing on top (C19) */}
+          {(job.weeklyBill || job.payment?.undo?.backCents !== 0) && (
+            <RefundedAlready job={job} doing="this" onTop />
+          )}
           {action.problem && <Notice tone="danger">{action.problem}</Notice>}
           <Actions>
             <Button variant="quiet" onPress={close}>
@@ -727,16 +827,24 @@ export function JobMoney({ job, lineUp }: { job: OfficeJob; lineUp: 2 | 3 }) {
                 key={b.id}
                 icon={Files}
                 label="On a weekly bill"
+                // what this clean put on it, and its badge where the
+                // Bill stands: a Bill given back whole reads as this
+                // clean's price, Refunded, not $0.00, as if it cost nothing
+                // (the Client's receipt, whose figures add up to what was
+                // paid, shows shareLeft)
                 value={formatMoney(b.cents - b.refundedCents)}
                 line={
-                  <Link
-                    href={linkTo({
-                      to: "/office/bills/$billId",
-                      params: { billId: b.id },
-                    })}
-                  >
-                    On bill {b.number}
-                  </Link>
+                  <span className="flex flex-wrap items-center gap-x-2">
+                    <Link
+                      href={linkTo({
+                        to: "/office/bills/$billId",
+                        params: { billId: b.id },
+                      })}
+                    >
+                      On bill {b.number}
+                    </Link>
+                    <BillStatusBadge bill={b} />
+                  </span>
                 }
               />
             )),
@@ -758,7 +866,7 @@ export function JobMoney({ job, lineUp }: { job: OfficeJob; lineUp: 2 | 3 }) {
               line={
                 payment.bills.length === 0
                   ? upperFirst(ON_THAT_WEEKS_BILL)
-                  : upperFirst(ON_THE_NEXT_BILL)
+                  : upperFirst(onTheNextBill(job))
               }
             />
           ) : (

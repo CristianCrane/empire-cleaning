@@ -16,7 +16,7 @@ Their files are in `packages/web/src/screens/office/`.
 
 ## Office > Job
 
-`/office/jobs/$jobId` (`JobScreen.tsx`), Record: its crew, moves and cancelling; once done, price changes and corrections. Keeps: the badge is the Office's side, none if staffed before its day; Correct the condition never primary; alerts say only what the badge can't, without buttons; the client's free-to-move time named as theirs.
+`/office/jobs/$jobId` (`JobScreen.tsx`), Record: its crew, moves and cancelling; once done, price changes and corrections. Keeps: badge the Office's side, none if staffed before its day; Correct the condition never primary; alerts only what the badge can't, buttonless; client's free-to-move time named theirs; a refunded Bill's warning says on top (#534).
 
 ## Office > Quotes
 
@@ -56,7 +56,7 @@ Their files are in `packages/web/src/screens/office/`.
 
 ## Office > Bill
 
-`/office/bills/$billId` (`BillScreen.tsx`), Record: voiding it while unpaid, recording a payment made another way. Keeps: one card, read like an invoice (#157); "Charged to their card" for the saved card, whichever press took it (#508); no alert gives the amount, which is the total.
+`/office/bills/$billId` (`BillScreen.tsx`), Record: voiding unpaid, recording a payment made elsewhere, refunding all or part once paid. Keeps: one invoice-like card (#157); "Charged to their card", whichever press took it (#508); no alert gives the total; refunds under their own heading; Refunded once all is back, "Refund failed" while owed (#534).
 
 ## Office > Staff
 

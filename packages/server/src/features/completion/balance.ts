@@ -22,6 +22,7 @@ import { paymentOn } from "../payments/payment-on.ts";
 import { clients } from "../clients/clients.schema.ts";
 import { jobs, type Job } from "../jobs/jobs.schema.ts";
 import {
+  billRefundedOf,
   chargeSaved,
   newestAttempt,
   NOT_APPROVED,
@@ -29,6 +30,7 @@ import {
   recordTakenEarlier,
   refundedAtProvider,
   refundFrom,
+  refundParts,
   UNREACHABLE,
 } from "../payments/money.ts";
 import {
@@ -224,6 +226,56 @@ const ledgerOf = async (job: Job, tx: Tx | typeof db): Promise<Ledger> => {
 export const owedOnceDone = async (job: Job, tx: Tx | typeof db = db) =>
   (await ledgerOf({ ...job, status: "completed" }, tx)).owedCents;
 
+// how a Job's ledger owing the Client back is given: what Bills took for
+// it from their Charges first, then the rest from its own, latest first, so
+// its Deposit last. What a Bill's Charge has refunded already, or whose
+// refund failed, isn't there to give, so its part comes from the Job's own,
+// the Deposit too (C15, C18; C3 is the user's call); a
+// Bill's part its Charge turns down stays owed for the next settling, never
+// moved onto the Deposit (#241, #534's critical review C20). settleJob
+// gives it; Mark not done says it (C17, UX review U16)
+const refundPlan = async (ledger: Ledger, tx: Tx | typeof db) => {
+  const all = [...ledger.billCharges, ...ledger.charges];
+  const given =
+    all.length === 0
+      ? []
+      : await tx
+          .select()
+          .from(refunds)
+          .where(
+            inArray(
+              refunds.chargeId,
+              all.map((c) => c.id),
+            ),
+          );
+  const sum = (parts: ReturnType<typeof refundParts>) =>
+    parts.reduce((total, p) => total + p.cents, 0);
+  const owed = -ledger.owedCents;
+  const fromBills = refundParts(
+    ledger.billCharges,
+    given,
+    Math.min(owed, ledger.billedCents),
+  );
+  const own = refundParts(ledger.charges, given, owed - sum(fromBills));
+  return {
+    fromBillsCents: sum(fromBills),
+    ownCents: sum(own),
+    depositCents: sum(own.filter((p) => p.charge.kind === "deposit")),
+  };
+};
+
+// what Mark not done would give back now if no weekly Bill takes it
+const undoGives = async (job: Job, tx: Tx | typeof db) => {
+  const plan = await refundPlan(
+    await ledgerOf({ ...job, status: "booked" }, tx),
+    tx,
+  );
+  return {
+    backCents: plan.fromBillsCents + plan.ownCents,
+    depositCents: plan.depositCents,
+  };
+};
+
 // whether all a Job's money is in: it owes nothing, isn't Unpaid, and any
 // Bill that billed it (billed weekly) is paid. Till then, a plan offer for
 // its home waits (WEB-5)
@@ -249,10 +301,16 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
       )
       .where(eq(properties.id, job.propertyId)),
   ]);
-  const onBills = await paymentOn(
-    "bill",
-    ledger.bills.map(({ bill }) => bill.id),
-  );
+  const [onBills, billRefunded] = await Promise.all([
+    paymentOn(
+      "bill",
+      ledger.bills.map(({ bill }) => bill.id),
+    ),
+    billRefundedOf(
+      ledger.bills.map(({ bill }) => bill),
+      db,
+    ),
+  ]);
   return {
     quotedCents: ledger.quotedCents,
     adjustmentsCents: ledger.adjustmentsCents,
@@ -280,10 +338,14 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
       status: bill.status,
       ...standing(bill, onBills(bill.id)),
       totalCents: bill.totalCents,
+      billRefundedCents: billRefunded.back(bill),
+      refundOwedCents: billRefunded.owed(bill),
+      refundedOutsideCents: billRefunded.outside(bill),
       cents,
       refundedCents,
     })),
     owedCents: ledger.owedCents,
+    undo: job.status === "completed" ? await undoGives(job, db) : null,
     // in the reply's language
     paymentMethod: owner?.method
       ? messages[currentLanguage()].card(cardIn(owner.method))
@@ -458,23 +520,26 @@ export const settleJob = async (
 
     // billed weekly, nothing moves: the next Bill takes it, and a Job
     // Unpaid before weekly billing was switched on this week no longer is.
-    // What Bills took for it is given back from their Charges first, never
-    // from its Deposit (#241). A refund that fails is tried again by the
-    // next settling.
+    // Given by refundPlan; a refund that fails is tried again by the next
+    // settling.
     if (moves && ledger.owedCents < 0) {
-      const fromBills = await refundFrom(
-        tx,
-        ledger.billCharges,
-        Math.min(-ledger.owedCents, ledger.billedCents),
-        { kind: "job", for: jobId, item, jobId },
-      );
+      const plan = await refundPlan(ledger, tx);
       settled.refundedCents +=
-        fromBills +
-        (await refundFrom(tx, ledger.charges, -ledger.owedCents - fromBills, {
-          kind: "job",
-          for: jobId,
-          item,
-        }));
+        (
+          await refundFrom(tx, ledger.billCharges, plan.fromBillsCents, {
+            kind: "job",
+            for: jobId,
+            item,
+            jobId,
+          })
+        ).given +
+        (
+          await refundFrom(tx, ledger.charges, plan.ownCents, {
+            kind: "job",
+            for: jobId,
+            item,
+          })
+        ).given;
     }
 
     // once their bank's check is done, nothing new is asked for: one they

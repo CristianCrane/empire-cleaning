@@ -292,6 +292,8 @@ describe("accepting a First Clean Quote", () => {
         kind: "deposit",
         amountCents: standard.depositCents,
         gatewayRef: testPayments().charges[0]!.chargeId,
+        // the card it came from, for a refund to name (#534 F14)
+        card: { brand: "Test card", last4: "4242" },
       }),
     ]);
 
@@ -743,7 +745,10 @@ describe("paying the Deposit with a card entered just now", () => {
       quote: { status: "accepted", acceptedServiceKey: SEEDED.deep },
     });
     expect(testPayments().charges).toHaveLength(1);
-    expect(await depositCharges()).toHaveLength(1);
+    // approved by the bank, its Charge still knows the card (#534 C5)
+    expect(await depositCharges()).toEqual([
+      expect.objectContaining({ card: { brand: "Test card", last4: "4242" } }),
+    ]);
     expect((await scheduleOn(office, MONDAY)).jobs).toHaveLength(1);
     expect(
       (await client.get("/api/payment-methods/mine").expect(200)).body,

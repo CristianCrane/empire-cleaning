@@ -1,7 +1,9 @@
 import {
+  type AnyColumn,
   and,
   desc,
   eq,
+  exists,
   gt,
   inArray,
   isNotNull,
@@ -11,9 +13,10 @@ import {
   notExists,
   notInArray,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
-import { DAY_MS, MINUTE_MS } from "@empire-cleaning/models";
+import { DAY_MS, MINUTE_MS, type Card } from "@empire-cleaning/models";
 import { apart, db, type Tx } from "../../db/index.ts";
 import { clock } from "../../services/clock/index.ts";
 import { monitoring } from "../../services/monitoring/index.ts";
@@ -29,7 +32,7 @@ import {
   type RefundResult,
   type SavedPaymentMethod,
 } from "../../services/payment-gateway/index.ts";
-import { bills } from "../bills/bills.schema.ts";
+import { bills, type Bill } from "../bills/bills.schema.ts";
 import type { Client } from "../clients/clients.schema.ts";
 import { idempotencyKey } from "./keys.ts";
 import { payerFor } from "./payments.ts";
@@ -238,7 +241,7 @@ const update = async (
   set: Partial<
     Pick<
       ChargeAttempt,
-      "status" | "gatewayRef" | "reason" | "sentAt" | "givenBackAt"
+      "status" | "gatewayRef" | "card" | "reason" | "sentAt" | "givenBackAt"
     >
   >,
 ) => {
@@ -263,6 +266,7 @@ const keep = async (
         attempt: await update(attempt, {
           status: "taken",
           gatewayRef: said.chargeId,
+          card: said.card,
         }),
         saved: said.saved,
       };
@@ -388,6 +392,7 @@ const approving = async (
         attempt: await update(attempt, {
           status: "taken",
           gatewayRef: approval.chargeId ?? attempt.gatewayRef,
+          card: approval.card,
         }),
         saved: approval.saved,
       };
@@ -535,6 +540,8 @@ export type Approval =
       status: "taken";
       chargeId: string | null;
       saved: SavedPaymentMethod | null;
+      // the card the money came from (C5)
+      card: Card | null;
     }
   // still asking them, and not called off
   | { status: "approving" }
@@ -593,6 +600,7 @@ export const approvalOf = async (
         status: "taken",
         chargeId: said.chargeId,
         saved: said.saved,
+        card: said.card,
       };
     case "failed": {
       // called off so it can't be paid later with the secret the browser
@@ -679,6 +687,7 @@ const record = async (
       item,
       amountCents: taken.amountCents,
       gatewayRef: taken.gatewayRef!,
+      card: taken.card,
       chargedAt: taken.askedAt,
     })
     .returning();
@@ -981,6 +990,7 @@ export const takeDepositOnce = async (
         status: "taken",
         chargeId: outcome.attempt.gatewayRef!,
         saved: outcome.saved,
+        card: outcome.attempt.card,
       };
     }
     if (
@@ -1001,6 +1011,7 @@ export const takeDepositOnce = async (
         status: "taken",
         chargeId: outcome.attempt.gatewayRef!,
         saved: outcome.saved,
+        card: outcome.attempt.card,
       };
     case "unknown":
       return { status: "failed", reason: outcome.reason };
@@ -1297,7 +1308,7 @@ const refundOutcomeOf = async (
 };
 
 // why a refund attempt is refused when the provider has no record of it
-const NEVER_MADE = "never_made";
+export const NEVER_MADE = "never_made";
 
 // why the Office is told a refund failed, when the provider made it first;
 // a Deposit's give-back attempt keeps it, so it's never asked again
@@ -1459,12 +1470,73 @@ type RefundFor = {
 };
 
 /**
+ * What each Charge can still give back, by its id: its amount less its
+ * Refunds not failed, whatever they were for. One whose refund failed after
+ * it was made can't give back any more: the card behind it is gone, so the
+ * Office gives it back another way. The one rule, for refunding and for
+ * what a Bill's page offers to refund (#534 F4)
+ */
+export const refundableOf = (
+  from: Pick<Charge, "id" | "amountCents">[],
+  given: Pick<
+    typeof refunds.$inferSelect,
+    "chargeId" | "amountCents" | "failedAt"
+  >[],
+) =>
+  new Map(
+    from.map((charge) => {
+      const its = given.filter((r) => r.chargeId === charge.id);
+      if (its.some((r) => r.failedAt)) return [charge.id, 0];
+      const back = its.reduce((sum, r) => sum + r.amountCents, 0);
+      return [charge.id, Math.max(charge.amountCents - back, 0)];
+    }),
+  );
+
+// the parts a refund of `amount` takes from these Charges: latest first,
+// each only as far as it can (refundableOf). refundFrom gives them, and a
+// screen says them before it's pressed (#534's critical review C15)
+export const refundParts = (
+  from: Charge[],
+  given: Parameters<typeof refundableOf>[1],
+  amount: number,
+) => {
+  const refundable = refundableOf(from, given);
+  const latestFirst = [...from].sort(
+    (a, b) =>
+      b.chargedAt.getTime() - a.chargedAt.getTime() ||
+      b.createdAt.getTime() - a.createdAt.getTime(),
+  );
+  const parts: { charge: Charge; cents: number }[] = [];
+  let left = amount;
+  for (const charge of latestFirst) {
+    if (left <= 0) break;
+    const cents = Math.min(left, refundable.get(charge.id)!);
+    if (cents <= 0) continue;
+    parts.push({ charge, cents });
+    left -= cents;
+  }
+  return parts;
+};
+
+/**
+ * What a refund came to: how much it gave back; whether the provider
+ * turned the last ask down at once, and why (its code, or null), which is
+ * the provider refusing our request, never the card's bank, which refuses
+ * later (refund.failed); and whether one may still give money back, its
+ * outcome not known yet
+ */
+export type Refunded = {
+  given: number;
+  refused: { reason: string | null } | null;
+  unknown: boolean;
+};
+
+/**
  * Gives back up to `amount` from these Charges, latest first, each only as
- * far as it hasn't been refunded already, and records each Refund. What an
- * earlier try for the same thing gave back unrecorded is recorded first,
- * and counts towards `amount`. Stops at the first refund that fails, or
- * whose outcome isn't known yet, so trying again later takes up from there.
- * Returns how much it gave back.
+ * far as it can (refundableOf), and records each Refund. What an earlier
+ * try for the same thing gave back unrecorded is recorded first, and counts
+ * towards `amount`. Stops at the first refund that fails, or whose outcome
+ * isn't known yet, so trying again later takes up from there.
  */
 export const refundFrom = async (
   tx: Tx | typeof db,
@@ -1477,43 +1549,34 @@ export const refundFrom = async (
     jobId = null,
     creditBillId = null,
   }: RefundFor,
-): Promise<number> => {
-  if (amount <= 0) return 0;
+): Promise<Refunded> => {
+  if (amount <= 0) return { given: 0, refused: null, unknown: false };
   const earlier = await recordGivenEarlier(tx, forId);
   let left = Math.max(amount - earlier.given, 0);
+  const answer = (refused: Refunded["refused"] = null, unknown = false) => ({
+    given: amount - left,
+    refused,
+    unknown,
+  });
   // it may yet be given, so nothing more is meanwhile
-  if (earlier.unknown || left === 0 || from.length === 0) {
-    return amount - left;
-  }
+  if (earlier.unknown) return answer(null, true);
+  if (left === 0 || from.length === 0) return answer();
 
-  const given = await tx
-    .select()
-    .from(refunds)
-    .where(
-      inArray(
-        refunds.chargeId,
-        from.map((c) => c.id),
+  const parts = refundParts(
+    from,
+    await tx
+      .select()
+      .from(refunds)
+      .where(
+        inArray(
+          refunds.chargeId,
+          from.map((c) => c.id),
+        ),
       ),
-    );
-  // one whose refund failed after it was made won't take another: the card
-  // behind it is gone, so the Office gives it back another way
-  const refusing = new Set(
-    given.filter((r) => r.failedAt).map((r) => r.chargeId),
-  );
-  const latestFirst = [...from].sort(
-    (a, b) =>
-      b.chargedAt.getTime() - a.chargedAt.getTime() ||
-      b.createdAt.getTime() - a.createdAt.getTime(),
+    left,
   );
 
-  for (const charge of latestFirst) {
-    if (left === 0) break;
-    if (refusing.has(charge.id)) continue;
-    const already = given
-      .filter((r) => r.chargeId === charge.id && !r.failedAt)
-      .reduce((sum, r) => sum + r.amountCents, 0);
-    const part = Math.min(left, charge.amountCents - already);
-    if (part <= 0) continue;
+  for (const { charge, cents: part } of parts) {
     const [attempt] = await apart
       .insert(refundAttempts)
       .values({
@@ -1529,7 +1592,7 @@ export const refundFrom = async (
       })
       .returning();
     const refunded = await askRefund(attempt!);
-    if (!refunded) break;
+    if (!refunded) return answer(null, true);
     if (!refunded.ok) {
       // one made and failed since was told as it was heard
       if (refunded.reason !== FAILED_AFTER_MADE) {
@@ -1539,30 +1602,44 @@ export const refundFrom = async (
           reason: refunded.reason,
         });
       }
-      break;
+      return answer({ reason: refunded.reason || null });
     }
     await recordRefund(tx, attempt!, refunded.refundId);
     left -= part;
   }
-  return amount - left;
+  return answer();
 };
+
+// what the open refund attempts for something asked for, in cents: what a
+// lost press asked, so the Clock can finish it (#534 critical review C1)
+export const openRefundCents = async (tx: Tx | typeof db, forId: string) =>
+  (await openRefundAttempts(tx, forId)).reduce(
+    (sum, a) => sum + a.amountCents,
+    0,
+  );
 
 /**
  * Records the refunds of a Charge that were made in the payment provider's
  * dashboard, not by us, each once, as the counted refunded_at_provider
  * signal says. The Client owes that much less: settling never charges it
  * back (refundedAtProvider). A payment we have no Charge for is only
- * signalled.
+ * signalled. Returns those recorded now, with their Charge, so the Client
+ * can be told (#534 P4).
  */
 export const recordRefundsAtProvider = async (gatewayChargeId: string) => {
-  const [charge] = await db
-    .select()
+  const [found] = await db
+    .select({
+      charge: charges,
+      twice: sql<boolean>`${paidTwice(db, charges.id)}`,
+    })
     .from(charges)
     .where(eq(charges.gatewayRef, gatewayChargeId));
-  if (!charge) {
+  const told: { charge: Charge; cents: number; twice: boolean }[] = [];
+  if (!found) {
     monitoring.signal("refunded_at_provider", { ref: gatewayChargeId });
-    return;
+    return told;
   }
+  const { charge } = found;
   for (const refund of await paymentGateway.refundsElsewhere(gatewayChargeId)) {
     const recorded = await db
       .insert(refunds)
@@ -1581,8 +1658,10 @@ export const recordRefundsAtProvider = async (gatewayChargeId: string) => {
         chargeId: charge.id,
         cents: refund.amount,
       });
+      told.push({ charge, cents: refund.amount, twice: found.twice });
     }
   }
+  return told;
 };
 
 // what the refunds made in the provider's dashboard took off what a
@@ -1676,9 +1755,10 @@ const failedOfOurs = async (refundId: string, chargeRef: string) => {
 
 /**
  * What waits on payments asked for before `before` that are still open:
- * the Jobs, Bills and Quotes Charge attempts were for, and the Jobs and
- * Charges paid twice refund attempts were for. A credit's refunds are left
- * to the run that refunds lapsed credits, which tries them again anyway.
+ * the Jobs, Bills and Quotes Charge attempts were for, and the Jobs,
+ * Charges paid twice and Bills the Office refunded that refund attempts
+ * were for. A credit's refunds are left to the run that refunds lapsed
+ * credits, which tries them again anyway.
  */
 export const openBefore = async (before: Date) => {
   const charging = await db
@@ -1698,5 +1778,126 @@ export const openBefore = async (before: Date) => {
     bills: of(["bill"]),
     quotes: of(["deposit"]),
     charges: refundingFor("paid_twice"),
+    billRefunds: refundingFor("bill"),
+  };
+};
+
+// whether a Charge is a second payment on its Bill, given back as paid
+// twice or being given (#534 F12): no Bill refund takes from it, and what
+// goes back of it isn't the Bill's. The one rule its readers share (F20)
+export const paidTwice = (tx: Tx | typeof db, chargeId: AnyColumn | SQL) =>
+  exists(
+    tx
+      .select({ one: sql`1` })
+      .from(refundAttempts)
+      .where(
+        and(
+          eq(refundAttempts.kind, "paid_twice"),
+          eq(refundAttempts.forId, chargeId),
+        ),
+      ),
+  );
+
+// what's back of what each Bill took, or of its credit (BillSummary
+// billRefundedCents), and what's owed of it again (refundOwedCents), the
+// Office's to give back another way: one of our refunds that failed after
+// it was made (a dashboard one failing undoes a discount, so nothing's owed:
+// ADR-0023), and what's still on a second payment whose giving back was
+// refused or failed. The one rule for both, read by the badge and Office >
+// Bill's alert (#534's review F24). And what's back of it that no Job's
+// ledger counts (`outside`): the Office's "Refund this bill" or the
+// provider's dashboard, not a correction's refund for one of its Jobs
+// (refunds.jobId), which the Job's ledger has already (#534's critical
+// review C14). By its id
+export const billRefundedOf = async (
+  of: Pick<Bill, "id" | "totalCents" | "creditRefundedCents">[],
+  tx: Tx | typeof db = db,
+) => {
+  const ids = of.map((b) => b.id);
+  const rows =
+    ids.length === 0
+      ? []
+      : await tx
+          .select({
+            billId: charges.billId,
+            cents: sql<number>`coalesce(sum(${refunds.amountCents}), 0)::int`,
+            failed: sql<boolean>`${refunds.failedAt} is not null`,
+            twice: sql<boolean>`${paidTwice(tx, charges.id)}`,
+            forJob: sql<boolean>`${refunds.jobId} is not null`,
+          })
+          .from(refunds)
+          .innerJoin(charges, eq(charges.id, refunds.chargeId))
+          .where(
+            and(inArray(charges.billId, ids), isNull(refunds.creditBillId)),
+          )
+          // by position: the three flags, as Postgres groups by an
+          // output's place
+          .groupBy(charges.billId, sql`3`, sql`4`, sql`5`);
+  // per Charge: what of ours failed, what's been given back, and whether a
+  // second payment's giving back was refused or failed
+  const owing =
+    ids.length === 0
+      ? []
+      : await tx
+          .select({
+            billId: charges.billId,
+            amountCents: charges.amountCents,
+            twice: sql<boolean>`${paidTwice(tx, charges.id)}`,
+            failedOursCents: sql<number>`coalesce(sum(${refunds.amountCents}) filter (where ${refunds.failedAt} is not null and not ${refunds.atProvider}), 0)::int`,
+            madeCents: sql<number>`coalesce(sum(${refunds.amountCents}) filter (where ${refunds.failedAt} is null), 0)::int`,
+            givingBackStuck: sql<boolean>`(bool_or(${refunds.failedAt} is not null) or ${exists(
+              tx
+                .select({ one: sql`1` })
+                .from(refundAttempts)
+                .where(
+                  and(
+                    eq(refundAttempts.kind, "paid_twice"),
+                    eq(refundAttempts.forId, charges.id),
+                    eq(refundAttempts.status, "refused"),
+                  ),
+                ),
+            )})`,
+          })
+          .from(charges)
+          .leftJoin(
+            refunds,
+            and(eq(refunds.chargeId, charges.id), isNull(refunds.creditBillId)),
+          )
+          .where(inArray(charges.billId, ids))
+          .groupBy(charges.id);
+  const sum = (
+    billId: string,
+    failed: boolean,
+    twice?: boolean,
+    forJob?: boolean,
+  ) =>
+    rows
+      .filter(
+        (r) =>
+          r.billId === billId &&
+          r.failed === failed &&
+          (twice === undefined || r.twice === twice) &&
+          (forJob === undefined || r.forJob === forJob),
+      )
+      .reduce((total, r) => total + r.cents, 0);
+  return {
+    back: (bill: Pick<Bill, "id" | "totalCents" | "creditRefundedCents">) =>
+      bill.totalCents < 0
+        ? bill.creditRefundedCents
+        : sum(bill.id, false, false),
+    outside: (bill: Pick<Bill, "id">) => sum(bill.id, false, false, false),
+    owed: (bill: Pick<Bill, "id">) =>
+      owing
+        .filter((c) => c.billId === bill.id)
+        .reduce(
+          (total, c) =>
+            total +
+            (c.twice
+              ? c.givingBackStuck
+                ? Math.max(0, c.amountCents - c.madeCents)
+                : 0
+              : c.failedOursCents),
+          0,
+        ),
   };
 };

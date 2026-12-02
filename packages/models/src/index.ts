@@ -1889,13 +1889,30 @@ export type JobPayment = {
   // its Charges gave back for it, and where it stands as its own page says
   bills: (Pick<
     BillSummary,
-    "id" | "number" | "status" | "unpaid" | "paying" | "totalCents"
+    | "id"
+    | "number"
+    | "status"
+    | "unpaid"
+    | "paying"
+    | "totalCents"
+    | "billRefundedCents"
+    | "refundOwedCents"
   > & {
+    // this Job's share of it, and what's back of that share for the Job
+    // (its ledger's)
     cents: number;
     refundedCents: number;
+    // what's back of the Bill that no Job's ledger counts: the Office's
+    // "Refund this bill" or the provider's dashboard. A correction to the
+    // Job after it gives that back again (#534's critical review C3, C14)
+    refundedOutsideCents: number;
   })[];
   // still to take (positive) or to give back (negative)
   owedCents: number;
+  // a done Job: what Mark not done gives back now when no weekly Bill
+  // takes it, and how much of that is its Deposit, which an undo keeps
+  // unless a Bill's refund left nothing else (#534's critical review C15)
+  undo: { backCents: number; depositCents: number } | null;
   // the Client's saved Payment Method, e.g. "Visa ending 4242"
   paymentMethod: string | null;
   unpaid: Unpaid | null;
@@ -1918,7 +1935,9 @@ export type UnpaidKind =
 // (#534 Q7); "notTaken", their saved card's own answer, that it took
 // nothing and why, as against a payment no longer there to try (#508's
 // review F31)
-export type ConflictKind = "approve" | "notTaken";
+// "changed": what the change was made from changed while the person
+// looked, so the page reloads under it and starts its form again
+export type ConflictKind = "approve" | "notTaken" | "changed";
 
 // since when it's been Unpaid, and why: a clause for after "didn't go
 // through" ("the card has expired"), or null when there's no more to say.
@@ -2336,6 +2355,94 @@ export type BillSummary = {
   paying: BillPaying | null;
   paidAt: string | null;
   paidVia: BillPaidVia | null;
+  // what's back of what it took, the Refunds not failed (ADR-0038): of a
+  // paid Bill's payment, the Office's, a clean's or Stripe's dashboard's,
+  // never another Bill's credit taken from it; of a credit, what was
+  // refunded of it. Nothing stores "refunded": refundedAll reads this
+  billRefundedCents: number;
+  // what's owed back of it again: refunds made, then failed, so the Office
+  // gives the money back another way (#534's UX review U1). The Office's
+  refundOwedCents: number;
+};
+
+// whether all of what a Bill took, or all of its credit, is back, so it
+// reads Refunded, not Paid (option A, #534): worked out from its refunds,
+// never stored
+export const refundedAll = (
+  bill: Pick<BillSummary, "status" | "totalCents" | "billRefundedCents">,
+) =>
+  bill.status !== "void" &&
+  bill.billRefundedCents > 0 &&
+  bill.billRefundedCents >= Math.abs(bill.totalCents);
+
+// what's left of a clean's share on a Bill, as the Client's receipt and
+// the Office's Job page show it: none once the Bill is given back whole,
+// which gave back this clean's share too (#534's review F29)
+export const shareLeft = (
+  bill: Pick<BillSummary, "status" | "totalCents" | "billRefundedCents"> & {
+    cents: number;
+    refundedCents: number;
+  },
+) => (refundedAll(bill) ? 0 : bill.cents - bill.refundedCents);
+
+// why the payment service turned a refund down at once, by its reason, as
+// the Office reads it on the Bill's row and in the dialog, with what to do
+// about it there (#534's design review U9); none for a reason we don't
+// know. `why` is past, as the row keeps it after the reason is gone (#534's
+// UX review U4); `again`, whether pressing again can work, so the dialog
+// greys its button when it can't (U5); `who`, the Client's first name, as
+// the rest of the Bill's page names them (U12). A disputed payment can't be
+// refunded while the dispute is open, and Stripe holds what was disputed
+// until the bank decides: accepting the dispute gives all of that back,
+// and answering it is where giving back less is said
+// (https://docs.stripe.com/disputes/how-disputes-work, checked 2026-12-01;
+// U6). Office words, English (ADR-0025)
+export const refundRefusals: Record<
+  string,
+  {
+    why: (who: string) => string;
+    next: (who: string) => string;
+    again: boolean;
+  }
+> = {
+  charge_disputed: {
+    why: (who) => `${who} had disputed the payment with their bank`,
+    next: (who) =>
+      `Stripe holds what ${who} disputed until the bank decides. To give all of it back, accept the dispute in Stripe. To give back less, answer the dispute there and say so.`,
+    again: false,
+  },
+  amount_too_large: {
+    why: () => "it was more than was left on the payment",
+    next: () => "Check the bill's refunds and try a smaller amount.",
+    again: true,
+  },
+  balance_insufficient: {
+    why: () => "the Stripe balance was too low",
+    next: () => "Add to it in Stripe, then try again.",
+    again: true,
+  },
+};
+
+// money a Bill's page shows going back, oldest first (ADR-0038): from its
+// payment ("refund"), another Bill's credit taken from its payment
+// ("credit", from bill `creditFrom`), a credit Bill's own credit
+// ("credit", `creditFrom` null), or a second payment on it, given back as
+// paid twice ("paidAgain", the Office's alone). Made; going through; failed
+// after it was made, so owed to the Client again; or turned down at once by
+// Stripe, so nothing moved (`reason`, Stripe's code). A Client sees only
+// the made ones (ADR-0023). `card`: where it went, null when the payment
+// recorded none
+export type BillRefund = {
+  kind: "refund" | "credit" | "paidAgain";
+  cents: number;
+  at: string;
+  card: Card | null;
+  creditFrom: string | null;
+  state: "made" | "going" | "failed" | "refused";
+  reason: string | null;
+  // whether it's owed to the Client again, so the Office gives it back
+  // another way: the rule refundOwedCents adds up (#534's review F24, F28)
+  owed: boolean;
 };
 
 export type BillPaying =
@@ -2383,6 +2490,20 @@ export type BillView = BillSummary & {
   // the Client's Service Plans with Jobs on it, oldest first: each On Hold
   // while it's Unpaid (ADR-0016), unless Ended
   plans: Pick<ServicePlanSummary, "id" | "status" | "property">[];
+  refunds: BillRefund[];
+  // the Office's Refund this bill: how much is left to give back to the
+  // card it was paid with, and why it can't be now (whyNoRefund's words),
+  // or null; null altogether when there's nothing to offer (not paid by
+  // card, or all of it back). Null to a Client
+  refund: {
+    leftCents: number;
+    card: Card | null;
+    // what holds it, if anything, and why in the Office's words: a refund
+    // on it going through, a payment on it going through, or a refund to
+    // its card that didn't go through, which the server won't refund again
+    held: "refunding" | "paying" | "failed" | null;
+    why: string | null;
+  } | null;
 };
 
 // POST /api/bills/mine/:id/payment: what the Client entered in the payment
@@ -2415,6 +2536,18 @@ export type FinishPaymentInput = { approved: boolean };
 
 // POST /api/bills/:id/void
 export type VoidBillInput = { reason: string };
+
+// POST /api/bills/:id/refund: how much to give back, and what the dialog
+// showed as left, so a press sent twice, or one over a refund made
+// meanwhile, is refused (#534 critical review C2)
+export type RefundBillInput = { cents: number; leftCents: number };
+
+// what Refund this bill came to: made, or going through, its reply lost,
+// which the Clock finishes (C1); the Bill as it now stands
+export type RefundBillOutcome = {
+  status: "made" | "going";
+  bill: BillView;
+};
 
 // POST /api/bills/:id/outside-payment: a cheque or bank transfer
 export type OutsidePaymentInput = { note: string };
