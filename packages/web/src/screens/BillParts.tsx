@@ -359,13 +359,13 @@ const howPaidFact = (
   );
 };
 
-// a refund's row under a Bill's total (#534's path map, design review
-// U1-U3): money back, with its amount; or, the Office's alone, one that
-// isn't, said in a sentence with its amount in it and none in the amount
-// column: owed again (it failed, or a second payment's wasn't given back),
-// a warning row with its mark, as it waits on the Office (#534 UX U2);
-// nothing moved (turned down at once) or still
-// going, a plain one
+// a refund's row under a Bill's total, its amount in the figures' column
+// as every line above it has (#534's path map; the coordinator's read of
+// the after-shots): money back is signed, as the Deposit's line is; one
+// that moved nothing (turned down, failed, still going; the Office's
+// alone) is plain and muted, so it never reads as money back. One owed
+// again (it failed, or a second payment's wasn't given back) is a warning
+// row with its mark, as it waits on the Office (#534 UX U2)
 // where a refund went, as its row or the line under the rows says
 const refundTo = (t: T, r: BillRefund, forClient: boolean) =>
   r.card
@@ -388,21 +388,20 @@ const refundRow = (
   forClient: boolean,
   toBelow: boolean,
   who: string,
-): { label: string; cents: number | null; owed: boolean } => {
-  const { w, dayOf, formatMoney } = t;
+): { label: string; back: boolean; owed: boolean } => {
+  const { w, dayOf } = t;
   const day = dayOf(r.at);
-  const amount = formatMoney(r.cents);
   const to = refundTo(t, r, forClient);
   if (r.kind === "paidAgain")
     return r.state === "going"
       ? {
-          label: `Paid again ${day}, ${amount}: giving it back is going through.`,
-          cents: null,
+          label: `Paid again ${day}: giving it back is going through`,
+          back: false,
           owed: false,
         }
       : {
-          label: `Paid again ${day}, ${amount}: giving it back failed.`,
-          cents: null,
+          label: `Paid again ${day}: giving it back failed`,
+          back: false,
           owed: r.owed,
         };
   switch (r.state) {
@@ -413,32 +412,28 @@ const refundRow = (
             ? w.creditRefunded(r.creditFrom, day)
             : w.refundedOn(day)
         }${toBelow ? "" : `, ${to}`}`,
-        cents: r.cents,
+        back: true,
         owed: false,
       };
     case "going":
       return {
-        label: `Refund of ${amount} on ${day} is going through.`,
-        cents: null,
+        label: `Refund ${day}, going through`,
+        back: false,
         owed: false,
       };
     case "failed":
       return r.kind === "credit"
         ? {
-            label: `Refund of ${amount} on ${day} failed, so it's ${who}'s credit again.`,
-            cents: null,
+            label: `Refund ${day} failed, so it's ${who}'s credit again`,
+            back: false,
             owed: false,
           }
-        : {
-            label: `Refund of ${amount} on ${day} failed.`,
-            cents: null,
-            owed: r.owed,
-          };
+        : { label: `Refund ${day} failed`, back: false, owed: r.owed };
     case "refused": {
       const why = r.reason ? refundRefusals[r.reason]?.why(who) : undefined;
       return {
-        label: `Refund of ${amount} on ${day} turned down by Stripe${why ? `: ${why}` : ""}.`,
-        cents: null,
+        label: `Refund ${day} turned down by Stripe${why ? `: ${why}` : ""}`,
+        back: false,
         owed: false,
       };
     }
@@ -585,15 +580,12 @@ export function BillDetail({
             </span>
           </div>
         </div>
-        {/* what's gone back of it, oldest first: what's left to refund
-            is the Refund dialog's to say. A row with an amount keeps to
-            the figures' 28rem; one said in a sentence, with none, takes
-            the card's width, as nothing sits at its end (#534's UX review
-            U9) */}
+        {/* what's gone back of it, oldest first, within the figures'
+            28rem: what's left to refund is the Refund dialog's to say */}
         {bill.refunds.length > 0 && (
-          <div className="flex flex-col">
+          <div className="flex max-w-md flex-col">
             {bill.refunds.map((r, i) => {
-              const { label, cents, owed } = refundRow(
+              const { label, back, owed } = refundRow(
                 t,
                 r,
                 forClient,
@@ -603,11 +595,9 @@ export function BillDetail({
               return (
                 <div
                   key={i}
-                  className={`${row} ${cents === null ? "" : "max-w-md"} border-t border-border py-3 last:pb-0`}
+                  className={`${row} border-t border-border py-3 last:pb-0 ${owed ? "text-warning-strong" : back ? "" : "text-fg-muted"}`}
                 >
-                  <span
-                    className={`flex min-w-0 items-start gap-2 [overflow-wrap:anywhere] ${owed ? "text-warning-strong" : ""}`}
-                  >
+                  <span className="flex min-w-0 items-start gap-2 [overflow-wrap:anywhere]">
                     {owed && (
                       <TriangleAlert
                         aria-hidden
@@ -617,16 +607,14 @@ export function BillDetail({
                     )}
                     <span>{label}</span>
                   </span>
-                  {cents !== null && (
-                    <span className="whitespace-nowrap tabular-nums">
-                      {formatMoney(-cents)}
-                    </span>
-                  )}
+                  <span className="whitespace-nowrap tabular-nums">
+                    {formatMoney(back ? -r.cents : r.cents)}
+                  </span>
                 </div>
               );
             })}
             {backTo && (
-              <p className="max-w-md border-t border-border pt-3 text-fg-muted">
+              <p className="border-t border-border pt-3 text-fg-muted">
                 {w.backTo(backTo)}
               </p>
             )}

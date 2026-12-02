@@ -4,7 +4,6 @@ import {
   messages,
   ON_THAT_WEEKS_BILL,
   firstNameOf,
-  shareLeft,
   upperFirst,
 } from "@empire-cleaning/models";
 import { Fragment, useState, type ReactNode } from "react";
@@ -828,9 +827,12 @@ export function JobMoney({ job, lineUp }: { job: OfficeJob; lineUp: 2 | 3 }) {
                 key={b.id}
                 icon={Files}
                 label="On a weekly bill"
-                // its badge says where it stands, as the Client's
-                // receipt does (#534)
-                value={formatMoney(shareLeft(b))}
+                // what this clean put on it, and its badge where the
+                // Bill stands: a Bill given back whole reads as this
+                // clean's price, Refunded, not $0.00, as if it cost nothing
+                // (the Client's receipt, whose figures add up to what was
+                // paid, shows shareLeft)
+                value={formatMoney(b.cents - b.refundedCents)}
                 line={
                   <span className="flex flex-wrap items-center gap-x-2">
                     <Link

@@ -1161,7 +1161,7 @@ test("a refund that fails after it's made asks the Office to give it back anothe
   await failRefunds(null);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(details(page)).toContainText(
-    "turned down by Stripe: Casey had disputed the payment with their bank.",
+    "turned down by Stripe: Casey had disputed the payment with their bank",
   );
 
   dialog = await refundDialog(page);
@@ -1176,9 +1176,7 @@ test("a refund that fails after it's made asks the Office to give it back anothe
       hasText: "Refunding $20.00 to Casey failed. Give it back another way.",
     }),
   ).toBeVisible();
-  await expect(details(page)).toContainText(
-    /Refund of \$20\.00 on .* failed\./,
-  );
+  await expect(details(page)).toContainText(/Refund .* failed\$20\.00/);
   // the badge says what waits on her, not Paid's all-clear
   await expect(titleBadge(page, "Refund failed")).toBeVisible();
   await expectGreyedPageActions(
@@ -1214,10 +1212,14 @@ test("undoing a clean's completion after its Bill was refunded warns the money g
 
   await signedInAs(page, olive.email);
   await page.goto(`/office/jobs/${jobId}`);
-  // the Office's Money says so too, as the receipt does
+  // the Office's Money says so too, with what the clean put on the Bill,
+  // not $0.00
   await expect(
     page.getByRole("link", { name: "On bill EC-000001" }).locator(".."),
   ).toHaveText("On bill EC-000001Refunded");
+  await expect(page.getByRole("main")).toContainText(
+    `${total}On bill EC-000001Refunded`,
+  );
   await pageAction(page, "Mark not done");
   const undo = page.getByRole("alertdialog");
   await expect(undo).toContainText(
