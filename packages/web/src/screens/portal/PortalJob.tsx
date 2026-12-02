@@ -9,6 +9,7 @@ import {
   Clock,
   CreditCard,
   KeyRound,
+  Phone,
   PiggyBank,
   Receipt as ReceiptIcon,
   CalendarX,
@@ -27,7 +28,6 @@ import {
   Dialog,
   DialogTrigger,
   Link,
-  linkStyles,
   Notice,
   Fact,
   Figure,
@@ -117,9 +117,9 @@ const words = catalog({
     refunding: (amount: string, to: string) =>
       `We're refunding ${amount} ${to}.`,
     // an open Stuck Refund: the card's bank turned it down, so the Client
-    // calls us (#534 part 2b); the number follows, a link to dial
+    // calls us, the page's next step (#534 part 2b; UX review U1, U2)
     stuck: (amount: string) =>
-      `Your refund of ${amount} couldn't go through. Please give us a call at`,
+      `Your refund of ${amount} couldn't go through. Please give us a call so we can sort it out.`,
     sorry: "We're sorry, we had to cancel this clean.",
     notCharged: "You haven't been charged anything for it.",
     // shown after that day too, so its day ("came on", as "came at" takes
@@ -206,7 +206,7 @@ const words = catalog({
     refunding: (amount: string, to: string) =>
       `Le estamos devolviendo ${amount} ${to}.`,
     stuck: (amount: string) =>
-      `Su reembolso de ${amount} no se pudo completar. Por favor, llámenos al`,
+      `Su reembolso de ${amount} no se pudo completar. Por favor, llámenos para resolverlo.`,
     sorry: "Lo sentimos, tuvimos que cancelar esta limpieza.",
     notCharged: "No se le cobró nada por ella.",
     teamCame: (when: string, reason: string) =>
@@ -330,6 +330,14 @@ function useNow(job: ClientJobDetail): {
       icon: CreditCard,
       href: linkTo({ to: "/portal/payment-method" }),
     };
+  // a refund their bank turned down: calling us is theirs to do, as the
+  // email that told them says (#534 part 2b, UX review U2)
+  const stuck = payment.refundStuck && payment.owedCents < 0;
+  const callUs: PageAction | false = stuck && {
+    label: t.callUs(business.phone.display),
+    icon: Phone,
+    externalHref: business.phone.href,
+  };
   const review: PageAction | false = !!first && {
     label: t.p.reviewThe(1),
     icon: ClipboardCheck,
@@ -395,6 +403,7 @@ function useNow(job: ClientJobDetail): {
   const steps: (PageAction | false)[] = [
     approve,
     updateCard,
+    callUs,
     review,
     getIn,
     move,
@@ -417,6 +426,12 @@ function useNow(job: ClientJobDetail): {
             card: payment.paymentMethod ?? t.p.card,
           })
         : payment.unpaid && unpaid(t, payment),
+      // calling is the next step, so the alert says only why (U1)
+      stuck && {
+        key: "refund stuck",
+        tone: "warning",
+        children: t.w.stuck(t.formatMoney(-payment.owedCents)),
+      },
       job.noAccess && noAccess(t, job),
       ...proposed.map((a): Alert => ({
         key: a.id,
@@ -712,7 +727,8 @@ function useMoving(job: ClientJobDetail): Alert | null {
 }
 
 // what's been refunded so far, its own Charges' and its share of its
-// Bills', and what's still on its way, or couldn't go through
+// Bills', and what's still on its way; one that couldn't go through is the
+// page's alert instead
 function Refund({ payment }: { payment: JobPayment }) {
   const t = useSaid(words);
   const refunded =
@@ -724,20 +740,8 @@ function Refund({ payment }: { payment: JobPayment }) {
       {refunded > 0 && (
         <p>{t.refundedTo(t.formatMoney(refunded), payment.refundTo)}</p>
       )}
-      {payment.owedCents < 0 && (
-        <p>
-          {payment.refundStuck ? (
-            <>
-              {t.w.stuck(owed)}{" "}
-              <a className={linkStyles()} href={business.phone.href}>
-                {business.phone.display}
-              </a>
-              .
-            </>
-          ) : (
-            t.w.refunding(owed, t.refundTo(payment.refundTo))
-          )}
-        </p>
+      {payment.owedCents < 0 && !payment.refundStuck && (
+        <p>{t.w.refunding(owed, t.refundTo(payment.refundTo))}</p>
       )}
     </>
   );
@@ -750,9 +754,8 @@ function Cancelled({ job }: { job: ClientJobDetail }) {
   return (
     <PartCard
       title={t.cancelledLabel(skipped)}
-      description={oneStop(
-        `${t.cancelledLabel(skipped)} ${t.formatDateTime(cancellation.cancelledAt)}.`,
-      )}
+      // the title says Cancelled, as the badge does: this says only when (U4)
+      description={t.formatDateTime(cancellation.cancelledAt)}
     >
       {cancellation.by === "empire" ? (
         <p>

@@ -105,15 +105,16 @@ const bouncedWords = catalog({
     // refused at once: nothing moved
     tried: (amount: string, what: string, to: string) =>
       `We tried to refund ${amount} ${what} ${to}, but it couldn't go through.`,
-    // made, then failed at the card's bank days later
+    // made, then failed at the card's bank days later; the date leads, so
+    // it can't read as the day they paid (UX review U3)
     madeThenFailed: (amount: string, what: string, to: string, on: string) =>
-      `We refunded ${amount} ${what} ${to} on ${on}, but it didn't reach you.`,
+      `On ${on}, we refunded ${amount} ${what} ${to}, but it didn't reach you.`,
     // why, only where the Client knows it or can act on it: Stripe's
     // failure_reason (https://docs.stripe.com/api/refunds/object) or, refused
     // at once, its error code (https://docs.stripe.com/refunds#failed-refunds)
     why: {
-      expired_or_canceled_card: "The card has expired or been closed.",
-      lost_or_stolen_card: "The card was reported lost or stolen.",
+      expired_or_canceled_card: "That card has expired or been closed.",
+      lost_or_stolen_card: "That card was reported lost or stolen.",
       charge_for_pending_refund_disputed:
         "The payment is in dispute with your bank.",
       charge_disputed: "The payment is in dispute with your bank.",
@@ -121,7 +122,6 @@ const bouncedWords = catalog({
     // no promise of how it comes back: the app may yet give it back on
     // its own (#534 part 2b's design review U1)
     ASK: "Please give us a call so we can sort it out.",
-    call: (phone: string) => `Call ${phone}`,
   },
   es: {
     subject: "Su reembolso no se pudo completar",
@@ -140,16 +140,15 @@ const bouncedWords = catalog({
     tried: (amount: string, what: string, to: string) =>
       `Intentamos reembolsarle ${amount} ${what} ${to}, pero no se pudo completar.`,
     madeThenFailed: (amount: string, what: string, to: string, on: string) =>
-      `Le reembolsamos ${amount} ${what} ${to} el ${on}, pero no le llegó.`,
+      `El ${on} le reembolsamos ${amount} ${what} ${to}, pero no le llegó.`,
     why: {
-      expired_or_canceled_card: "La tarjeta venció o fue cancelada.",
-      lost_or_stolen_card: "La tarjeta fue reportada como perdida o robada.",
+      expired_or_canceled_card: "Esa tarjeta venció o fue cancelada.",
+      lost_or_stolen_card: "Esa tarjeta fue reportada como perdida o robada.",
       charge_for_pending_refund_disputed:
         "El pago está en disputa con su banco.",
       charge_disputed: "El pago está en disputa con su banco.",
     } as Record<string, string>,
     ASK: "Por favor, llámenos para resolverlo.",
-    call: (phone: string) => `Llamar al ${phone}`,
   },
 });
 
@@ -204,7 +203,10 @@ export const refundBouncedEmail = (
       // clean email reads (U2)
       ...(what.kind === "job" ? [cleanDetails(lang, what.clean)] : []),
       paragraph(w.ASK),
-      button(w.call(business.phone.display), business.phone.href),
+      button(
+        messages[lang].callUs(business.phone.display),
+        business.phone.href,
+      ),
     ],
   };
 };

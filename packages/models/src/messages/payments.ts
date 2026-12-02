@@ -62,6 +62,9 @@ export const payments = catalog({
     refundedTo: (amount: string, card: Card | null) =>
       `We've refunded ${amount} ${refundToEn(card)}. ${REFUND_TAKES_DAYS}`,
     refundTo: refundToEn,
+    // a refund that couldn't reach the Client: the one thing to do, on the
+    // email that tells them and on their clean's page (#534 part 2b)
+    callUs: (phone: string) => `Call us at ${phone}`,
     // where a card is typed, as the Client is told
     NEVER_SEE_CARD:
       "It goes straight into our payment service's secure form, so we never see your card number.",
@@ -148,6 +151,7 @@ export const payments = catalog({
     refundedTo: (amount: string, card: Card | null) =>
       `Le devolvimos ${amount} ${refundToEs(card)}. ${REFUND_TAKES_DAYS_ES}`,
     refundTo: refundToEs,
+    callUs: (phone: string) => `Llámenos al ${phone}`,
     NEVER_SEE_CARD:
       "Se escribe directamente en el formulario seguro de nuestro servicio de pagos, así que nunca vemos el número de su tarjeta.",
     cardConsent: (paying: boolean) =>

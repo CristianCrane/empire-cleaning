@@ -156,8 +156,8 @@ test("after the crew couldn't get in, the clean leads with Check how we get in",
 });
 
 // #534 part 2b: a refund the card turned down isn't "on its way"; the page
-// says so, with what they can do
-test("a cancelled clean whose refund couldn't go through says to call us", async ({
+// says so, and calling us is its next step, as the email says (U1, U2)
+test("a cancelled clean whose refund couldn't go through leads with Call us", async ({
   page,
 }) => {
   const { job } = await bookedClean(olive);
@@ -169,14 +169,16 @@ test("a cancelled clean whose refund couldn't go through says to call us", async
     .getByRole("button", { name: "Cancel clean" })
     .click();
 
-  const cancelled = page.getByRole("region", { name: "Cancelled" });
-  await expect(cancelled).toContainText(
-    "Your refund of $89.82 couldn't go through. Please give us a call at (646) 320-9076.",
-  );
+  await expectNextStep(page, "Call us at (646) 320-9076");
   // the number dials, as the Client's on their phone
   await expect(
-    cancelled.getByRole("link", { name: "(646) 320-9076" }),
+    page.getByRole("link", { name: "Call us at (646) 320-9076" }),
   ).toHaveAttribute("href", /^tel:/);
-  await expect(cancelled).not.toContainText("We're refunding");
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
+    "Your refund of $89.82 couldn't go through. Please give us a call so we can sort it out.",
+  );
+  await expect(
+    page.getByRole("region", { name: "Cancelled" }),
+  ).not.toContainText("We're refunding");
   await failRefunds(null);
 });

@@ -217,7 +217,7 @@ describe("a refund that fails after it's made", () => {
         .filter((m) => m.subject === "Your refund couldn't go through");
     expect(bounced()).toHaveLength(1);
     expect(bounced()[0]!.text).toMatch(
-      /We refunded \$[\d.]+ for your clean to your Test card ending 4242 on .*January 5.*, but it didn't reach you\. The card has expired or been closed\./,
+      /On .*January 5.*, we refunded \$[\d.]+ for your clean to your Test card ending 4242, but it didn't reach you\. That card has expired or been closed\./,
     );
     expect(testMonitoring().signalled("refund_failed")).toEqual([
       expect.objectContaining({
