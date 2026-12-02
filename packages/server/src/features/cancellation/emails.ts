@@ -177,7 +177,13 @@ export const cancelledEmail = (
       ...[
         ...rest,
         ...refundLine(lang, settled),
-        onPlan ? PLAN_CARRIES_ON : bookAnother[lang],
+        // a quote is for later: a refund stuck, its page and its own
+        // email ask them to call us first (UX review U5)
+        ...(onPlan
+          ? [PLAN_CARRIES_ON]
+          : settled.refundStuck
+            ? []
+            : [bookAnother[lang]]),
       ].map(paragraph),
       cleanButton(lang, jobId),
     ],

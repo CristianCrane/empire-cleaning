@@ -5,6 +5,7 @@ import { db } from "#db";
 import { findClientByEmail } from "#features/clients";
 import {
   testClock,
+  testEmail,
   testMonitoring,
   testPayments,
 } from "../../../tests/harness.ts";
@@ -421,6 +422,29 @@ describe("refunding from Charges", () => {
         },
       },
     ]);
+  });
+
+  // refunds-batch-4c's UX review U3: refused on one of two cards, the
+  // email can't say "the card you paid with", and names the one refused
+  test("a refund refused on one of two cards names the cards, and the one it was refused on", async () => {
+    const { deposit, balance } = await twoCharges();
+    await db
+      .update(charges)
+      .set({ card: { brand: "Mastercard", last4: "4444" } })
+      .where(eq(charges.id, balance.id));
+    testPayments().failRefunds("lost_or_stolen_card");
+
+    await refundFrom(
+      db,
+      await chargesOf(deposit.jobId!),
+      10100,
+      forJob([deposit]),
+    );
+
+    const told = testEmail().lastTo(casey.email).text;
+    expect(told).toMatch(
+      /We tried to refund \$101\.00 for your clean to the cards you paid with, but it couldn't go through\. Your Mastercard ending 4444 was reported lost or stolen\./,
+    );
   });
 
   // refunds-batch-4c's critical review: a Job gives back from the same

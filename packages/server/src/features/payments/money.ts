@@ -1339,6 +1339,9 @@ type Stuck = {
   // with nothing to refund it from
   chargeRef: string | null;
   card: Card | null;
+  // the card the refund that was refused, or failed, was to: the one
+  // `reason` is about, named where `card` can't be (UX review U3)
+  failedCard: Card | null;
   // what's owed back now
   cents: number;
   // the provider's code, NOTHING_TO_REFUND_FROM, or none given
@@ -1419,6 +1422,7 @@ const stuck = async (s: Stuck, context: Context) => {
         for: owner.for,
         cents: s.cents,
         card: s.card,
+        failedCard: s.failedCard,
         reason: s.reason,
         madeAt: s.madeAt,
       }),
@@ -1439,6 +1443,7 @@ export const nothingToRefundFrom = (
       forId,
       chargeRef: null,
       card: null,
+      failedCard: null,
       cents,
       reason: NOTHING_TO_REFUND_FROM,
       madeAt: null,
@@ -1472,12 +1477,15 @@ const unstuck = (
  * it closes; still owed, its amount is what's owed (review C7, C8, C9;
  * F19, F20). Not while a refund's outcome isn't known.
  */
-export const jobStuck = async (jobId: string, owedCents: number) => {
+export const jobStuck = async (
+  jobId: string,
+  owedCents: number,
+): Promise<boolean> => {
   if (owedCents >= 0) {
     await unstuck("job", jobId);
-    return;
+    return false;
   }
-  await apart
+  const open = await apart
     .update(stuckRefunds)
     .set({ amountCents: -owedCents })
     .where(
@@ -1486,7 +1494,9 @@ export const jobStuck = async (jobId: string, owedCents: number) => {
         eq(stuckRefunds.forId, jobId),
         isNull(stuckRefunds.resolvedAt),
       ),
-    );
+    )
+    .returning({ id: stuckRefunds.id });
+  return open.length > 0;
 };
 
 // the card a Charge, or a Deposit's charge attempt by its ref, was taken
@@ -1509,6 +1519,12 @@ export const cardOfDeposit = async (ref: string) =>
       .where(eq(chargeAttempts.gatewayRef, ref))
   )[0]?.card ?? null;
 
+// a refund to one card, refused or failed on it
+const oneCard = async (card: Promise<Card | null>) => {
+  const c = await card;
+  return { card: c, failedCard: c };
+};
+
 // a Deposit taken for a Quote that booked nothing and not given back,
 // refused, or made and failed since (`madeAt`)
 const depositStuck = async (
@@ -1521,7 +1537,7 @@ const depositStuck = async (
       kind: "deposit",
       forId: attempt.forId,
       chargeRef: attempt.chargeRef,
-      card: await cardOfDeposit(attempt.chargeRef),
+      ...(await oneCard(cardOfDeposit(attempt.chargeRef))),
       cents: attempt.amountCents,
       reason,
       madeAt,
@@ -1563,7 +1579,7 @@ const refundFailed = async (
       kind: attempt.kind,
       forId: attempt.forId,
       chargeRef: attempt.chargeRef,
-      card: await cardOfCharge(refund.chargeId),
+      ...(await oneCard(cardOfCharge(refund.chargeId))),
       cents: refund.amountCents,
       reason,
       madeAt: refund.refundedAt,
@@ -1871,6 +1887,7 @@ export const refundFrom = async (
               ...parts.slice(i).map((p) => p.charge),
               ...(after.cents > 0 ? after.from : []),
             ]),
+            failedCard: charge.card,
             cents: left + after.cents,
             reason: refunded.reason || null,
             madeAt: null,

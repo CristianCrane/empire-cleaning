@@ -111,14 +111,21 @@ const bouncedWords = catalog({
       `On ${on}, we refunded ${amount} ${what} ${to}, but it didn't reach you.`,
     // why, only where the Client knows it or can act on it: Stripe's
     // failure_reason (https://docs.stripe.com/api/refunds/object) or, refused
-    // at once, its error code (https://docs.stripe.com/refunds#failed-refunds)
+    // at once, its error code (https://docs.stripe.com/refunds#failed-refunds),
+    // of the card it's about: "That card", or, when the refund was to more
+    // than one, the one it failed on (UX review U3)
     why: {
-      expired_or_canceled_card: "That card has expired or been closed.",
-      lost_or_stolen_card: "That card was reported lost or stolen.",
-      charge_for_pending_refund_disputed:
+      expired_or_canceled_card: (card: string) =>
+        `${card} has expired or been closed.`,
+      lost_or_stolen_card: (card: string) =>
+        `${card} was reported lost or stolen.`,
+      charge_for_pending_refund_disputed: () =>
         "The payment is in dispute with your bank.",
-      charge_disputed: "The payment is in dispute with your bank.",
-    } as Record<string, string>,
+      charge_disputed: () => "The payment is in dispute with your bank.",
+    } as Record<string, (card: string) => string>,
+    THAT_CARD: "That card",
+    yourCard: (card: string) => `Your ${card}`,
+    TO_CARDS: "to the cards you paid with",
     // no promise of how it comes back: the app may yet give it back on
     // its own (#534 part 2b's design review U1)
     ASK: "Please give us a call so we can sort it out.",
@@ -142,12 +149,17 @@ const bouncedWords = catalog({
     madeThenFailed: (amount: string, what: string, to: string, on: string) =>
       `El ${on} le reembolsamos ${amount} ${what} ${to}, pero no le llegó.`,
     why: {
-      expired_or_canceled_card: "Esa tarjeta venció o fue cancelada.",
-      lost_or_stolen_card: "Esa tarjeta fue reportada como perdida o robada.",
-      charge_for_pending_refund_disputed:
+      expired_or_canceled_card: (card: string) =>
+        `${card} venció o fue cancelada.`,
+      lost_or_stolen_card: (card: string) =>
+        `${card} fue reportada como perdida o robada.`,
+      charge_for_pending_refund_disputed: () =>
         "El pago está en disputa con su banco.",
-      charge_disputed: "El pago está en disputa con su banco.",
-    } as Record<string, string>,
+      charge_disputed: () => "El pago está en disputa con su banco.",
+    } as Record<string, (card: string) => string>,
+    THAT_CARD: "Esa tarjeta",
+    yourCard: (card: string) => `Su ${card}`,
+    TO_CARDS: "a las tarjetas con las que pagó",
     ASK: "Por favor, llámenos para resolverlo.",
   },
 });
@@ -163,13 +175,17 @@ export const refundBouncedEmail = (
     for: what,
     cents,
     card,
+    failedCard,
     reason,
     madeAt,
   }: {
     name: string;
     for: BouncedFor;
     cents: number;
+    // the card it all goes back to (refundedTo), or none: from several
     card: Card | null;
+    // the card it was refused or failed on
+    failedCard: Card | null;
     reason: string | null;
     madeAt: Date | null;
   },
@@ -177,7 +193,9 @@ export const refundBouncedEmail = (
   const w = bouncedWords[lang];
   const { formatMoney, formatLongDay } = formats[lang];
   const amount = formatMoney(cents);
-  const to = messages[lang].refundTo(card);
+  // to more than one card, it says so, and names the one that failed
+  const several = card ? null : failedCard;
+  const to = several ? w.TO_CARDS : messages[lang].refundTo(card);
   const lead = madeAt
     ? w.madeThenFailed(
         amount,
@@ -186,7 +204,11 @@ export const refundBouncedEmail = (
         formatLongDay(dayOf(madeAt)),
       )
     : w.tried(amount, w.forWhat(what), to);
-  const why = reason ? w.why[reason] : undefined;
+  const why =
+    reason &&
+    w.why[reason]?.(
+      several ? w.yourCard(messages[lang].card(several)) : w.THAT_CARD,
+    );
   return {
     lang,
     subject: w.subject,

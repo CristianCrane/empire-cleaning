@@ -404,6 +404,10 @@ export type Settled = {
   // the card what it gave back went to (refundedTo): none when it gave
   // nothing back, or from several cards
   refundedTo: Card | null;
+  // what it owes back is a Stuck Refund still open: its page leads with
+  // calling us, so an email says nothing more for the Client to do
+  // (UX review U5)
+  refundStuck: boolean;
   // what it did to the plan of a plan Job: put it On Hold, or resumed it
   plan: "held" | "resumed" | null;
   // its money goes on its Client's weekly Bill instead (ADR-0016), so none
@@ -545,6 +549,7 @@ export const settleJob = async (
       becameUnpaid: false,
       paymentMethod: method && cardIn(method),
       refundedTo: null,
+      refundStuck: false,
       plan: null,
       billed,
     };
@@ -559,9 +564,9 @@ export const settleJob = async (
       ...before.charges,
       ...before.billCharges,
     ].filter((c) => given.from.includes(c.id));
-    // what the Job owes back once this settling's refunds are given, for
-    // its Stuck Refund; not while one's outcome isn't known
-    let owedAfter: number | null = moves ? ledger.owedCents : null;
+    // its Stuck Refund follows what the Job owes back once this settling's
+    // refunds are given; not while one's outcome isn't known
+    let known = moves;
     if (moves && ledger.owedCents < 0) {
       const plan = await refundPlan(ledger, tx);
       const fromBills = await refundFrom(
@@ -586,16 +591,23 @@ export const settleJob = async (
               for: jobId,
               item,
             });
-      if (fromBills.unknown || own?.unknown) owedAfter = null;
+      if (fromBills.unknown || own?.unknown) known = false;
       for (const call of [fromBills, own]) {
         if (!call?.given) continue;
-        if (owedAfter !== null) owedAfter += call.given;
         settled.refundedCents += call.given;
         gaveTo.push({ card: call.to });
       }
     }
     settled.refundedTo = refundedTo(gaveTo);
-    if (owedAfter !== null) await jobStuck(jobId, owedAfter);
+    // read again, not summed from the ledger read before the refund
+    // calls: a refund failing meanwhile reopens what it gave back
+    // (critical review C12)
+    if (known) {
+      settled.refundStuck = await jobStuck(
+        jobId,
+        (await ledgerOf(job!, tx)).owedCents,
+      );
+    }
 
     // once their bank's check is done, nothing new is asked for: one they
     // turned down is theirs to try again (REFUSED, #534's review F18), the
@@ -703,6 +715,7 @@ export const settleAfterChange = async (
       becameUnpaid: false,
       paymentMethod: null,
       refundedTo: null,
+      refundStuck: false,
       plan,
       billed: false,
     };

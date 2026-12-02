@@ -270,6 +270,52 @@ describe("a refund that fails after it's made", () => {
     });
   });
 
+  // refunds-batch-4c's critical review, recheck 1: jobStuck sets a Job's
+  // Stuck Refund from the ledger settleJob read before its refund calls.
+  // An earlier refund's failure, heard while those calls are out, opens the
+  // row apart (refundFailed), and the stale ledger then closes it
+  test("failing while a later settling is giving back more, is still stuck", async () => {
+    const me = await officeAccount();
+    const { job } = await completedFirstClean({ byAccountId: me.id });
+    const [deposit, balance] = testPayments().charges;
+    // Mark not done: the Balance is given back
+    await undoCompletion(job.id);
+    const [first] = testPayments().refunds;
+    expect(first!.amount).toBe(balance!.amount);
+
+    // cancelled by us, for no fee: the Deposit is given back too, and the
+    // Balance's refund fails at the card's bank while that call is out
+    const gateway = testPayments();
+    const refund = gateway.refund.bind(gateway);
+    vi.spyOn(gateway, "refund").mockImplementationOnce(async (input) => {
+      await webhook(
+        gateway.failRefund(first!.refundId, "expired_or_canceled_card"),
+      ).expect(200);
+      return refund(input);
+    });
+    await cancelJob(job.id, {
+      by: "empire",
+      feeCents: 0,
+      reason: null,
+      byAccountId: me.id,
+      byClient: false,
+    });
+    // and settling again has nothing left to give it back from, so
+    // nothing opens it again
+    await settleJob(job.id);
+
+    expect(testPayments().refunds.map((r) => r.amount)).toEqual([
+      balance!.amount,
+      deposit!.amount,
+    ]);
+    // the Balance never reached the Client, and they were told so
+    expect(testMonitoring().signalled("refund_failed")).toHaveLength(1);
+    expect(await ledgerOf(job.id)).toMatchObject({
+      owedCents: -balance!.amount,
+      refundStuck: true,
+    });
+  });
+
   // refunds-batch-4c's critical review, diff pass: a refund whose reply
   // was lost, found on a later settling, gives back all that's owed, so
   // its Stuck Refund closes there (survey Design 4: "in refundFrom or

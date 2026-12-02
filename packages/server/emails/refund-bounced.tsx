@@ -8,6 +8,7 @@ export default preview(
     for: { kind: "job", clean },
     cents: 4000,
     card: { brand: "Visa", last4: "4242" },
+    failedCard: { brand: "Visa", last4: "4242" },
     reason: "expired_or_canceled_card",
     madeAt: null,
   }),

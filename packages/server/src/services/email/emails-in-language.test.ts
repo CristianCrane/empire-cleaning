@@ -113,6 +113,7 @@ const nothing: Settled = {
   becameUnpaid: false,
   paymentMethod: card,
   refundedTo: null,
+  refundStuck: false,
   plan: null,
   billed: false,
 };
@@ -123,6 +124,7 @@ const settlings: Settled[] = [
   { ...nothing, failure: "card_declined", plan: "held", paymentMethod: null },
   { ...nothing, failure: "processing" },
   { ...nothing, billed: true },
+  { ...nothing, refundStuck: true },
 ];
 // each kind of price change
 const changes = [
@@ -250,7 +252,9 @@ const emailsIn = (lang: Language): Email[] => [
         name,
         for: what,
         cents: 4000,
+        // refused at once, it was to several cards and failed on one
         card: madeAt ? card : null,
+        failedCard: card,
         reason: madeAt ? "expired_or_canceled_card" : "lost_or_stolen_card",
         madeAt,
       }),

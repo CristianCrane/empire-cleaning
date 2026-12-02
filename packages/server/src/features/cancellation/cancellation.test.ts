@@ -199,6 +199,28 @@ describe("the Client cancelling", () => {
     );
   });
 
+  // refunds-batch-4c's UX review U5: its clean's page leads with calling
+  // us, and the bounce email asks it, so the cancellation email doesn't
+  // send them to ask for a quote first
+  test("whose Deposit's refund is refused says so in its own email, and the cancellation email doesn't ask for a quote", async () => {
+    const { client, jobId } = await bookedJob();
+    testClock().set(SUNDAY_8_59AM);
+    testPayments().failRefunds("lost_or_stolen_card");
+
+    await cancel(client, jobId, 0).expect(200);
+
+    const sent = (subject: string) =>
+      testEmail()
+        .to(casey.email)
+        .find((m) => m.subject === subject)?.text;
+    const cancelled = sent("Your clean is cancelled");
+    expect(cancelled).toContain("There's no charge for cancelling.");
+    expect(cancelled).not.toContain("ask us for a quote");
+    expect(sent("Your refund couldn't go through")).toMatch(
+      /We tried to refund \$[\d.]+ for your clean to your Test card ending 4242, but it couldn't go through\. That card was reported lost or stolen\./,
+    );
+  });
+
   // #241, finding 5
   test("stands when its Refund can't be recorded, leaving the Job Unpaid until a retry gives the Deposit back once", async () => {
     const { client, office, jobId, deposit } = await bookedJob();
