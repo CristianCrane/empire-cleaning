@@ -227,7 +227,7 @@ _Avoid_: Down payment, prepayment, booking fee
 _Spanish_: depósito
 
 **Balance**:
-What's charged when a Job is Completed: its price with Adjustments, less any Deposit; a negative one is refunded; a Client billed weekly gets it on a Bill (ADR-0016).
+What's charged when a Job is Completed: its price with Adjustments, less any Deposit; a negative one is refunded, what Bills took for the Job from their Charges first, then its own, the Deposit last, and a Bill's part its Charge turns down stays owed, never taken from the Deposit (#241); a Client billed weekly gets it on a Bill (ADR-0016).
 _Avoid_: Remainder, final payment, outstanding amount
 _On screen_: the rest
 _Spanish_: el resto
@@ -239,7 +239,7 @@ _On screen_: payment
 _Spanish_: pago
 
 **Refund**:
-Money given back, all or part, to the card a Charge took it from: by Office Staff from a Bill's page, by the app when a Job's price comes down, or in Stripe's dashboard, where it's a discount (ADR-0021, ADR-0038). A Bill's refund names no Job, so a Job corrected after it still comes off in full: the Client can get back more than the Bill took (the owner's call, open: #534). A Bill reads refunded once all it took is back, never stored.
+Money given back, all or part, to the card a Charge took it from: by Office Staff on a Bill's page, by the app when a Job's price comes down, or in Stripe's dashboard, a discount (ADR-0021, ADR-0038). A Bill's refund names no Job, so a Job corrected after still comes off in full, maybe past what the Bill took (open: #534). One of a Bill's credit that fails is the Client's credit again. A Bill reads refunded once all's back, never stored.
 _On screen_: refund; what's back is refunded
 _Spanish_: reembolso; on screen what's back is devuelto
 

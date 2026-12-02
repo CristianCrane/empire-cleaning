@@ -16,7 +16,7 @@ Their files are in `packages/web/src/screens/office/`.
 
 ## Office > Job
 
-`/office/jobs/$jobId` (`JobScreen.tsx`), Record: its crew, moves and cancelling; once done, price changes and corrections. Keeps: badge the Office's side, none if staffed before its day; Correct the condition never primary; alerts only what the badge can't, buttonless; client's free-to-move time named theirs; Mark not done names a refunded Bill (#534).
+`/office/jobs/$jobId` (`JobScreen.tsx`), Record: its crew, moves and cancelling; once done, price changes and corrections. Keeps: badge the Office's side, none if staffed before its day; Correct the condition never primary; alerts only what the badge can't, buttonless; client's free-to-move time named theirs; a refunded Bill's warning says on top (#534).
 
 ## Office > Quotes
 
