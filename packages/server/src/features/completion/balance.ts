@@ -228,8 +228,9 @@ export const owedOnceDone = async (job: Job, tx: Tx | typeof db = db) =>
 
 // how a Job's ledger owing the Client back is given: what Bills took for
 // it from their Charges first, then the rest from its own, latest first, so
-// its Deposit last. What a Bill's Charge has refunded already isn't there
-// to give, so the rest comes from the Job's own, the Deposit too (C15); a
+// its Deposit last. What a Bill's Charge has refunded already, or whose
+// refund failed, isn't there to give, so its part comes from the Job's own,
+// the Deposit too (C15, C18; C3 is the user's call); a
 // Bill's part its Charge turns down stays owed for the next settling, never
 // moved onto the Deposit (#241, #534's critical review C20). settleJob
 // gives it; Mark not done says it (C17, UX review U16)

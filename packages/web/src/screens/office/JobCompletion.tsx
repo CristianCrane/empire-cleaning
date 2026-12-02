@@ -661,8 +661,14 @@ export const undoRefund = (
     return `${back} is refunded from the deposit`;
   if (undo.depositCents > 0)
     return `${back} is refunded, ${formatMoney(undo.depositCents)} of it from the deposit`;
-  const deposit = payment?.charges.some((c) => c.kind === "deposit");
-  return `${back} is refunded${deposit ? ", and the deposit stays" : ""}`;
+  // the deposit stays only if some is left: one given back already, as a
+  // dashboard refund or an earlier undo, isn't kept (critical review C21)
+  const deposit = payment?.charges.find((c) => c.kind === "deposit");
+  const left = deposit ? deposit.amountCents - deposit.refundedCents : 0;
+  if (left <= 0) return `${back} is refunded`;
+  return left === deposit?.amountCents
+    ? `${back} is refunded, and the deposit stays`
+    : `${back} is refunded, and the ${formatMoney(left)} left of the deposit stays`;
 };
 
 // for a Job marked done by mistake: opened from the Job's header

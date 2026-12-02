@@ -24,4 +24,11 @@ test("Mark not done says what it refunds, and how much of it from the deposit", 
   // is left to give (C19)
   expect(say(26947, 0, [])).toBe("$269.47 is refunded");
   expect(say(0, 0, [])).toBe("nothing is refunded");
+  // a deposit given back already isn't kept, whole or in part (C21)
+  expect(say(26947, 0, [{ ...deposit, refundedCents: 8982 }])).toBe(
+    "$269.47 is refunded",
+  );
+  expect(say(26947, 0, [{ ...deposit, refundedCents: 2000 }])).toBe(
+    "$269.47 is refunded, and the $69.82 left of the deposit stays",
+  );
 });
