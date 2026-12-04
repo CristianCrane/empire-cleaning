@@ -174,20 +174,27 @@ export const changedFiles = (from: string, to: string, cwd?: string) =>
     .filter(Boolean);
 
 // a file's text at a commit, or undefined where there's none: `cat-file blob`,
-// as `git show` reads a folder too, as its listing
+// as `git show` reads a folder too, as its listing. Git's complaint about a
+// folder or a missing path is expected here, so it's kept out of the log.
 export const fileAt = (at: string, path: string, cwd?: string) => {
   try {
-    return run("git", ["cat-file", "blob", `${at}:${path}`], cwd);
+    return run("git", ["cat-file", "blob", `${at}:${path}`], cwd, "pipe");
   } catch {
     return undefined;
   }
 };
 
-const run = (command: string, args: string[], cwd?: string) =>
+const run = (
+  command: string,
+  args: string[],
+  cwd?: string,
+  stderr: "inherit" | "pipe" = "inherit",
+) =>
   execFileSync(command, args, {
     cwd,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", stderr],
   }).trim();
 
 const REPO = process.env.GITHUB_REPOSITORY ?? "CristianCrane/empire-cleaning";
