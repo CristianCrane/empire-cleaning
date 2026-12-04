@@ -84,6 +84,8 @@ type Ledger = {
   rescheduleFeeCents: number;
   charges: (Charge & {
     refundedCents: number;
+    // what's left of it: its amount less its refunds not failed
+    leftCents: number;
     refunds: { amountCents: number; refundedAt: Date }[];
   })[];
   paidCents: number;
@@ -116,6 +118,48 @@ const billChargesOf = async (of: Bill[], tx: Tx | typeof db) =>
           ),
         );
 
+// what's been taken for a Job, each Charge with its refunds, less those
+// refunds; and what refunds made in the provider's dashboard took off what
+// it owes, as settling counts them. It needs no Quote, so a Job's
+// cancelling terms read it too
+export const paidOf = async (jobId: string, tx: Tx | typeof db = db) => {
+  // one after the other, as a transaction's queries share one connection
+  // (ADR-0024)
+  const taken = await tx
+    .select()
+    .from(charges)
+    .where(eq(charges.jobId, jobId))
+    .orderBy(desc(charges.chargedAt), desc(charges.createdAt));
+  const given =
+    taken.length === 0
+      ? []
+      : await tx
+          .select()
+          .from(refunds)
+          .where(
+            and(
+              inArray(
+                refunds.chargeId,
+                taken.map((c) => c.id),
+              ),
+              isNull(refunds.failedAt),
+            ),
+          );
+  const withRefunds = taken.map((charge) => {
+    const back = given.filter((r) => r.chargeId === charge.id);
+    const refundedCents = back.reduce((sum, r) => sum + r.amountCents, 0);
+    return {
+      ...charge,
+      refundedCents,
+      leftCents: charge.amountCents - refundedCents,
+      refunds: back,
+    };
+  });
+  const paidCents = withRefunds.reduce((sum, c) => sum + c.leftCents, 0);
+  const refundedAtProviderCents = refundedAtProvider(given);
+  return { charges: withRefunds, paidCents, refundedAtProviderCents };
+};
+
 // What the Job should have taken against what it has. A Completed Job owes
 // its price with the Adjustments that count, plus the fee if a second Late
 // Reschedule moved it (ADR-0010); a booked one (or one whose completion was
@@ -130,15 +174,15 @@ const ledgerOf = async (job: Job, tx: Tx | typeof db): Promise<Ledger> => {
   // one after the other, as a transaction's queries share one connection
   // (ADR-0024)
   const quoted = await quotedJob(job.id, tx);
+  const {
+    charges: withRefunds,
+    paidCents,
+    refundedAtProviderCents,
+  } = await paidOf(job.id, tx);
   const rows = await tx
     .select()
     .from(adjustments)
     .where(eq(adjustments.jobId, job.id));
-  const taken = await tx
-    .select()
-    .from(charges)
-    .where(eq(charges.jobId, job.id))
-    .orderBy(desc(charges.chargedAt), desc(charges.createdAt));
   const onBills = new Map<
     string,
     { bill: Bill; cents: number; refundedCents: number }
@@ -166,40 +210,11 @@ const ledgerOf = async (job: Job, tx: Tx | typeof db): Promise<Ledger> => {
   const billedCents =
     [...onBills.values()].reduce((total, b) => total + b.cents, 0) -
     fromBills.reduce((total, r) => total + r.cents, 0);
-  const given =
-    taken.length === 0
-      ? []
-      : await tx
-          .select()
-          .from(refunds)
-          .where(
-            and(
-              inArray(
-                refunds.chargeId,
-                taken.map((c) => c.id),
-              ),
-              isNull(refunds.failedAt),
-            ),
-          );
-
-  const withRefunds = taken.map((charge) => {
-    const back = given.filter((r) => r.chargeId === charge.id);
-    return {
-      ...charge,
-      refundedCents: back.reduce((sum, r) => sum + r.amountCents, 0),
-      refunds: back,
-    };
-  });
-  const paidCents = withRefunds.reduce(
-    (sum, c) => sum + c.amountCents - c.refundedCents,
-    0,
-  );
-  const refundedAtProviderCents = refundedAtProvider(given);
   const adjustmentsCents = rows
     .filter(counts)
     .reduce((sum, a) => sum + a.totalCents, 0);
   const totalCents = totalOf(quoted.totalCents, rows);
-  const depositCents = taken
+  const depositCents = withRefunds
     .filter((c) => c.kind === "deposit")
     .reduce((sum, c) => sum + c.amountCents, 0);
   const owes =
@@ -347,7 +362,7 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
       kind: c.kind as ChargeView["kind"],
       amountCents: c.amountCents,
       refundedCents: c.refundedCents,
-      leftCents: c.amountCents - c.refundedCents,
+      leftCents: c.leftCents,
       chargedAt: c.chargedAt.toISOString(),
       refunds: [...c.refunds]
         .sort((a, b) => a.refundedAt.getTime() - b.refundedAt.getTime())

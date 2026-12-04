@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne, sum } from "drizzle-orm";
+import { and, eq, ne, sum } from "drizzle-orm";
 import {
   CANCELLATION_CUTOFF_HOURS,
   type CancellationTerms,
@@ -19,6 +19,7 @@ import { assignments, onCrew } from "../assignments/assignments.schema.ts";
 import { mustBeConfirmed, notStarted } from "../assignments/crew.ts";
 import { clients } from "../clients/clients.schema.ts";
 import {
+  paidOf,
   paymentOf,
   settleAfterChange,
   type Settled,
@@ -26,7 +27,7 @@ import {
 import { jobs, type Job } from "../jobs/jobs.schema.ts";
 import { callUs, whyNotBooked, whyStarted } from "../jobs/rules.ts";
 import { closePendingRequests } from "../reschedule/closing.ts";
-import { charges, refunds } from "../payments/payments.schema.ts";
+import { charges } from "../payments/payments.schema.ts";
 import { properties } from "../properties/properties.schema.ts";
 import { jobQuotes } from "../quotes/job-quotes.ts";
 import { percentOf } from "../quotes/plan-days.ts";
@@ -106,32 +107,6 @@ export const lateFeeOf = async (jobId: string, tx: Tx | typeof db = db) => {
     Awaited<ReturnType<typeof jobQuotes>>[number],
   ];
   return percentOf(option.totalCents, revision.depositPercent);
-};
-
-// what has been taken for a Job, less refunds; and what those made in the
-// provider's dashboard took off what it owes, as settling counts them
-const paidOf = async (jobId: string) => {
-  const [[taken], given] = await Promise.all([
-    db
-      .select({ cents: sum(charges.amountCents).mapWith(Number) })
-      .from(charges)
-      .where(eq(charges.jobId, jobId)),
-    db
-      .select({
-        atProvider: refunds.atProvider,
-        cents: sum(refunds.amountCents).mapWith(Number),
-      })
-      .from(refunds)
-      .innerJoin(charges, eq(charges.id, refunds.chargeId))
-      .where(and(eq(charges.jobId, jobId), isNull(refunds.failedAt)))
-      .groupBy(refunds.atProvider),
-  ]);
-  const refunded = (atProvider: boolean) =>
-    given.find((g) => g.atProvider === atProvider)?.cents ?? 0;
-  return {
-    paidCents: (taken?.cents ?? 0) - refunded(false) - refunded(true),
-    refundedAtProviderCents: refunded(true),
-  };
 };
 
 // what cancelling a Job costs, by the Clock: the Late Cancellation fee, if
