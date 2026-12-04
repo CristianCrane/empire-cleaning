@@ -207,6 +207,11 @@ const ledgerOf = async (job: Job, tx: Tx | typeof db): Promise<Ledger> => {
     const onBill = billId ? onBills.get(billId) : undefined;
     if (onBill) onBill.refundedCents += cents;
   }
+  // not the Bills' leftCents added up: a refund for this Job from a Bill no
+  // longer on its ledger (a void Bill's) has no Bill here to come off, and
+  // still counts against what Bills took for it (refunds.jobId's comment).
+  // Summing leftCents would drop it from owedCents, what the Client is
+  // charged (money-lint's change review F10; bills.test.ts pins it)
   const billedCents =
     [...onBills.values()].reduce((total, b) => total + b.cents, 0) -
     fromBills.reduce((total, r) => total + r.cents, 0);

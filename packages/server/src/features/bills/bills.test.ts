@@ -2200,6 +2200,42 @@ describe("refunding a paid Bill", () => {
   // a correction to the clean on a later Bill is a share of less than none:
   // nothing of it came back outside, so it takes nothing off what the first
   // Bill gave back (money-lint's change review F14)
+  // what Bills took for the clean is their shares less every refund given
+  // for it, one from a Bill no longer on its ledger too. The app doesn't
+  // void a paid Bill (bills.ts refuses), so the state is made by hand: it
+  // pins why billedCents isn't the Bills' leftCents added up (money-lint's
+  // change review F10)
+  test("a refund given for the clean still counts once its Bill is off the ledger", async () => {
+    const { office, bill, jobId } = await paidBill();
+    await refund(office, bill, 2000).expect(200);
+    const [charge] = await db
+      .select()
+      .from(charges)
+      .where(eq(charges.billId, bill.id));
+    await db.insert(refunds).values({
+      chargeId: charge!.id,
+      amountCents: 1500,
+      jobId,
+      gatewayRef: `re_${randomUUID()}`,
+      refundedAt: new Date(),
+    });
+    const payment = async () => {
+      const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+      return paymentOf(row!);
+    };
+    const on = await payment();
+    expect(on.billedCents).toBe(bill.totalCents - 1500);
+    expect(on.bills).toEqual([
+      expect.objectContaining({ leftCents: bill.totalCents - 1500 }),
+    ]);
+
+    await db.update(bills).set({ status: "void" }).where(eq(bills.id, bill.id));
+    const off = await payment();
+    expect(off.bills).toEqual([]);
+    expect(off.billedCents).toBe(-1500);
+    expect(off.owedCents).toBe(on.owedCents + bill.totalCents);
+  });
+
   test("a later Bill's correction to the clean leaves what's back outside at the first Bill's", async () => {
     const { office, bill, jobId, clientId } = await paidBill();
     await refund(office, bill, 2000).expect(200);
