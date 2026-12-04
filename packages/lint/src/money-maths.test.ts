@@ -36,6 +36,9 @@ new RuleTester().run("money-maths", rule, {
     },
     { code: "const width = `${(lane / of) * 100}%`" },
     { code: "const width = `calc(${100 / of}% - 4px)`" },
+    // 100 over a figure is a share, wherever it sits, not cents made dollars:
+    // the case above passes as a CSS percentage either way (critical review C14)
+    { code: "const share = 100 / of" },
     { code: "const width = (h) => `${Math.min((h / total) * 100, 100)}%`" },
     { code: "const input = { priceCents: option.priceCents }" },
     {
@@ -77,6 +80,11 @@ new RuleTester().run("money-maths", rule, {
       errors: one,
     },
     // a .map list looped over, and a mapper with a body (critical review C13)
+    // a mapper that gives money behind a guard (critical review C15)
+    {
+      code: "const t = rows.map((r) => { if (r.paid) return r.amountCents; return 0 }).reduce((s, a) => s + a, 0)",
+      errors: one,
+    },
     {
       code: "let total = 0; for (const a of rows.map((r) => r.amountCents)) total += a",
       errors: one,

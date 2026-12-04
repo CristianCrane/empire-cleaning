@@ -30,7 +30,7 @@
 // where it's used (one kept in a variable first), or .astro markup, which
 // oxlint doesn't read (packages/lint/README.md).
 
-import { fields, type Fields, type Rule } from "./ast.ts";
+import { children, fields, type Fields, type Rule } from "./ast.ts";
 
 const ARITHMETIC = new Set(["+", "-", "*", "/", "%", "**"]);
 const COMPOUND = new Set(["+=", "-=", "*=", "/=", "%=", "**="]);
@@ -211,6 +211,13 @@ const isPercent = (node: Fields) => {
   return false;
 };
 
+// a function body's own returns, not those of functions inside it
+const returnsOf = (node: Fields): Fields[] => {
+  if (node.type === "ReturnStatement") return [node];
+  if (node.type.includes("Function")) return [];
+  return children(node).flatMap(([, child]) => returnsOf(child as Fields));
+};
+
 const rule = {
   meta: {
     type: "problem" as const,
@@ -283,7 +290,7 @@ const rule = {
     };
 
     // a list made by `.map(…)` whose callback gives money: an arrow's
-    // expression, or a body whose one return is money
+    // expression, or any return of its own body (critical review C15)
     const madeOfMoney = (value: Fields | undefined): boolean => {
       const list = unwrap(value);
       if (list?.type !== "CallExpression") return false;
@@ -297,10 +304,7 @@ const rule = {
       if (!mapper?.type.includes("Function")) return false;
       const body = fields(mapper.body);
       if (body?.type !== "BlockStatement") return isMoney(body);
-      const returns = (body.body as unknown[])
-        .map(fields)
-        .filter((n) => n?.type === "ReturnStatement");
-      return returns.length === 1 && isMoney(fields(returns[0]!.argument));
+      return returnsOf(body).some((r) => isMoney(fields(r.argument)));
     };
 
     // `for (const a of rows.map((r) => r.amountCents))`'s `a`
