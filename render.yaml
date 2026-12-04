@@ -7,9 +7,10 @@
 # Secret values are entered in Render's dashboard when the Blueprint is first
 # created (the `sync: false` ones; #130 lists where each comes from).
 #
-# Render has no pnpm of its own, so the builds run the version pinned in
-# package.json's `packageManager` through npx; the server's commands run its
-# package.json scripts through npm.
+# Render has no pnpm of its own, so the builds start a fixed pnpm through npx,
+# which hands off to the version package.json's `packageManager` names (pnpm
+# switches to it): a pnpm upgrade changes package.json alone. The server's
+# commands run its package.json scripts through npm.
 
 databases:
   - name: empire-test-db
