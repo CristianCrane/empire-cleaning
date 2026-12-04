@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
   areaOf,
+  centsOf,
+  dollarsOf,
   firstNameOf,
   formats,
   oneStop,
@@ -168,4 +170,15 @@ test("areaOf gives a place's city as typed, or its ZIP code words without one", 
   expect(areaOf(zip, { city: null, postcode: "11375" })).toBe(
     "código postal 11375",
   );
+});
+
+// what's typed in dollars reaches the server in whole cents, and back
+test("money goes between cents and dollars whole", () => {
+  expect(dollarsOf(39104)).toBe(391.04);
+  expect(centsOf(0.29)).toBe(29);
+  expect(centsOf(19.99)).toBe(1999);
+  expect(centsOf(dollarsOf(1999))).toBe(1999);
+  expect(centsOf(0)).toBe(0);
+  // a cleared field: the form or the server says what's missing
+  expect(centsOf(Number.NaN)).toBeNaN();
 });

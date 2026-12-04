@@ -20,18 +20,6 @@ export const Default: Story = {
   },
 };
 
-export const Currency: Story = {
-  args: {
-    label: "Price",
-    defaultValue: 185,
-    minValue: 0,
-    maxValue: undefined,
-    step: 5,
-    formatOptions: { style: "currency", currency: "USD" },
-    description: "The suggested price is $185.00",
-  },
-};
-
 export const Hours: Story = {
   args: {
     label: "Cleaning hours",

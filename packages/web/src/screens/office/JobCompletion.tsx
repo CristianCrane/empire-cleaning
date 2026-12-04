@@ -34,8 +34,8 @@ import {
   Cell,
   Column,
   Row,
+  MoneyField,
   Notice,
-  NumberField,
   Section,
   StatusBadge,
   Table,
@@ -61,7 +61,7 @@ import { deleteJson, patchJson, postJson } from "../../api.ts";
 import { linkTo } from "../../links.ts";
 import { useAction } from "../action.ts";
 import { BillStatusBadge } from "../BillParts.tsx";
-import { dollars, typedHours } from "../format.ts";
+import { typedHours } from "../format.ts";
 import { ConditionField } from "./PropertyFields.tsx";
 
 const { formatDate, formatMoney } = formats.en;
@@ -155,7 +155,7 @@ export function CorrectCondition({
   );
 }
 
-// a price before tax, in dollars, and the reason for changing it. Its
+// a price before tax, and the reason for changing it. Its
 // quiet Button is Cancel, or else `extra`, another thing to do (the
 // dialog's ✕ cancels then)
 function PriceForm({
@@ -182,9 +182,10 @@ function PriceForm({
   problem?: string;
   onCancel: () => void;
 }) {
-  const [price, setPrice] = useState(initialCents / 100);
+  const [typed, setTyped] = useState(initialCents);
   const [reason, setReason] = useState("");
-  const cents = Math.round((Number.isNaN(price) ? 0 : price) * 100);
+  // a cleared field asks for $0.00
+  const cents = Number.isNaN(typed) ? 0 : typed;
 
   return (
     <Form
@@ -194,13 +195,12 @@ function PriceForm({
         onSubmit(cents, reason);
       }}
     >
-      <NumberField
+      <MoneyField
         label={label}
         name="priceCents"
         minValue={0}
-        formatOptions={dollars}
-        value={price}
-        onChange={setPrice}
+        value={typed}
+        onChange={setTyped}
       />
       {needsReason(cents) && (
         <TextField

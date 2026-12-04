@@ -21,8 +21,8 @@ import {
   Button,
   Dialog,
   Form,
+  MoneyField,
   Notice,
-  NumberField,
   TextField,
   RecordPage,
   type Alert,
@@ -30,7 +30,7 @@ import {
   type PageAction,
 } from "@empire-cleaning/ui";
 import { postJson } from "../../api.ts";
-import { addressOf, dayOfInstant, dollars, pausedPlans } from "../format.ts";
+import { addressOf, dayOfInstant, pausedPlans } from "../format.ts";
 import { linkTo } from "../../links.ts";
 import {
   BillDetail,
@@ -411,16 +411,16 @@ function RefundBill({ bill, ...state }: { bill: BillView } & DialogState) {
     reloadOnFailure: true,
   });
   const left = bill.refund?.leftCents ?? 0;
-  const [amount, setAmount] = useState(left / 100);
+  const [amount, setAmount] = useState(left);
   // what's typed, before it commits on blur, so the button names it
-  const [typed, setTyped] = useState(left / 100);
+  const [typed, setTyped] = useState(left);
   const [from, setFrom] = useState(left);
   if (from !== left) {
     setFrom(left);
-    setAmount(left / 100);
-    setTyped(left / 100);
+    setAmount(left);
+    setTyped(left);
   }
-  const cents = Number.isNaN(typed) ? 0 : Math.round(typed * 100);
+  const cents = Number.isNaN(typed) ? 0 : typed;
   const over = cents > left;
   const can = cents > 0 && !over;
   // Stripe turned this press down for a reason pressing again can't change
@@ -464,10 +464,9 @@ function RefundBill({ bill, ...state }: { bill: BillView } & DialogState) {
             {bill.billRefundedCents > 0 &&
               ` ${formatMoney(bill.billRefundedCents)} of it has gone back already.`}
           </p>
-          <NumberField
+          <MoneyField
             label="Amount"
             name="cents"
-            formatOptions={dollars}
             minValue={0}
             value={amount}
             onChange={setAmount}

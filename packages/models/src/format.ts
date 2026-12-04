@@ -16,6 +16,14 @@ import { type Catalog, type Language, locales } from "./language.ts";
 export const upperFirst = (words: string) =>
   words.charAt(0).toUpperCase() + words.slice(1);
 
+// money is kept in whole cents and typed in dollars: 39104 -> 391.04
+export const dollarsOf = (cents: number) => cents / 100;
+
+// dollars as typed -> whole cents, rounded, as 0.29 * 100 is
+// 28.999999999999996; a cleared field's NaN stays NaN, so the form or the
+// server says what's missing rather than taking $0
+export const centsOf = (dollars: number) => Math.round(dollars * 100);
+
 // a day as the instant its noon is in UTC, which every zone puts on that day
 const noonOf = (day: string) => new Date(`${day}T12:00:00Z`);
 const instant = (at: string | Date) =>
@@ -83,7 +91,7 @@ const formatsIn = (lang: Language) => {
 
   return {
     // cents -> "$391.04"
-    formatMoney: (cents: number) => money.format(cents / 100),
+    formatMoney: (cents: number) => money.format(dollarsOf(cents)),
     // 4500 -> "4,500"
     formatNumber: (n: number) => number.format(n),
     // an instant -> "Nov 3, 2026"
