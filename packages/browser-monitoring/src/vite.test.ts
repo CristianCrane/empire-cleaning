@@ -13,6 +13,7 @@ let root: string | undefined;
 let sentry: Server | undefined;
 afterEach(async () => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   process.chdir(cwd);
   sentry?.close();
   sentry = undefined;
@@ -76,6 +77,9 @@ test("a build with a token marks its code and deletes the maps it made", async (
   vi.stubEnv("SENTRY_AUTH_TOKEN", "test-token");
   vi.stubEnv("SENTRY_ORG", "test-org");
   vi.stubEnv("SENTRY_URL", `http://127.0.0.1:${port}/`);
+  // the plugin prints each refused request with its stack: kept out of the
+  // run's log, where it would read as a failure
+  vi.spyOn(console, "error").mockImplementation(() => {});
 
   const { chunk, code, dist } = await buildSite();
 
