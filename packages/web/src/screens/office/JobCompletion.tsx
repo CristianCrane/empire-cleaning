@@ -494,7 +494,9 @@ const settledHow = (job: OfficeJob) =>
 // Bill's refund is the Deposit (C15). Neither says how much: what's given
 // again is the action's own amount, not the Bill's refund (critical review
 // C16); Mark not done's dialog says its exact refund above it (`onTop`),
-// from the server (UX review U16, C17)
+// from the server (UX review U16, C17). A Bill's refund names no clean,
+// so the Bill refunded it, not "for this clean" (money-lint's critical
+// review C6: the user's call)
 function RefundedAlready({
   job,
   doing,
@@ -518,7 +520,7 @@ function RefundedAlready({
             <span className="whitespace-nowrap">{b.number}</span>
           </Fragment>
         ))}{" "}
-        already gave back {formatMoney(back)} for this clean,{" "}
+        already refunded {formatMoney(back)},{" "}
         {job.weeklyBill ? (
           <>so what {doing} takes off their next bill is on top of it.</>
         ) : onTop ? (
