@@ -1,14 +1,16 @@
-# Dependabot's version updates (ADR-0042). Each week, one PR holds every minor
-# and patch update; a major opens a PR of its own. A release is offered only
-# once it's 7 days old (cooldown), as most bad releases are pulled by then.
+# Dependabot's version updates (ADR-0042). Each week, one PR holds the minor
+# and patch updates, and another the held packages' (below); a major opens a
+# PR of its own. A release is offered only once it's 7 days old (cooldown),
+# as most bad releases are pulled by then.
 # Security updates come apart from this file, as soon as they're published.
 #
 # The npm "minor-and-patch" PR merges itself once CI is green (ci.yml's
 # `merge` job). The "held" group's PR waits for a person: payments and sign-in,
 # which CI fakes, and drizzle, whose release candidates count as patches and
-# whose migrations run on production's database at every deploy. A pattern
-# added to `held` goes in minor-and-patch's exclude-patterns and in ci.yml's
-# HELD too. GitHub Actions updates always wait for a person.
+# whose migrations run on production's database at every deploy. `held` stays
+# first, as a package goes in the first group it matches; ci.yml's HELD
+# names the same packages, should this file change (a server test checks
+# they match). GitHub Actions updates always wait for a person.
 #
 # Options: docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 version: 2
@@ -27,7 +29,6 @@ updates:
       minor-and-patch:
         applies-to: version-updates
         patterns: ["*"]
-        exclude-patterns: [stripe, "@stripe/*", better-auth, "drizzle-*"]
         update-types: [minor, patch]
 
   # the workflows and the composite actions they use

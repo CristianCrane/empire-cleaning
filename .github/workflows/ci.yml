@@ -216,7 +216,8 @@ jobs:
           UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
           NAMES: ${{ steps.meta.outputs.dependency-names }}
           MAINTAINER_CHANGES: ${{ steps.meta.outputs.maintainer-changes }}
-          # dependabot.yml's `held` group, kept here too should its patterns drift
+          # dependabot.yml's `held` group again, should that file change
+          # (packages/server/src/dependabot.test.ts checks they match)
           HELD: ^(stripe|@stripe/.*|better-auth|drizzle-.*)$
         run: |
           echo "group=$GROUP update=$UPDATE_TYPE maintainer-changes=$MAINTAINER_CHANGES"
