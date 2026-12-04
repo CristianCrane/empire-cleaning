@@ -17,17 +17,18 @@
 // - or its result goes to a money name: a variable, an object's field, an
 //   assignment, a parameter's default, or a JSX attribute (`priceCents:
 //   Math.round(price * 100)`, the direction a lost cent reaches the server)
-// - or it multiplies or divides by 100, dollars to cents or back, wherever
-//   the figure goes (`onSubmit(Math.round(price * 100))`), but in text
-//   being built, as a CSS percentage is (critical review C9)
+// - or it multiplies by 100 or divides by it, dollars to cents or back,
+//   wherever the figure goes (`onSubmit(Math.round(price * 100))`,
+//   `You pay ${…}`), but in a CSS percentage, a template's part that
+//   goes on with "%" (critical review C9, C12)
 //
 // once, at the outermost expression. A sign (`-owedCents`, Math.abs) and a
 // comparison (`>`) pass: they show or test a figure, not make one.
 //
 // It can't see money in a name not marked as cents (a field's dollars),
 // maths in another file's function, a list of money not made by `.map`
-// where it's used (one kept in a variable first), or .astro markup, which oxlint doesn't read
-// (packages/lint/README.md).
+// where it's used (one kept in a variable first), or .astro markup, which
+// oxlint doesn't read (packages/lint/README.md).
 
 import { fields, type Fields, type Rule } from "./ast.ts";
 
