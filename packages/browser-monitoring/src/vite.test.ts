@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, type Rolldown } from "vite";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFailed, test, vi } from "vitest";
 import { APPLICATION_KEY } from "./application-key.ts";
 import { monitoringBuild } from "./vite.ts";
 
@@ -77,9 +77,12 @@ test("a build with a token marks its code and deletes the maps it made", async (
   vi.stubEnv("SENTRY_AUTH_TOKEN", "test-token");
   vi.stubEnv("SENTRY_ORG", "test-org");
   vi.stubEnv("SENTRY_URL", `http://127.0.0.1:${port}/`);
-  // the plugin prints each refused request with its stack: kept out of the
-  // run's log, where it would read as a failure
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  // the plugin prints each refused request with its stack: kept out of a
+  // passing run's log, where it would read as a failure, and printed when
+  // the test fails, as it's then the line that says why
+  const print = console.error.bind(console);
+  const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+  onTestFailed(() => printed.mock.calls.forEach((call) => print(...call)));
 
   const { chunk, code, dist } = await buildSite();
 
