@@ -2197,12 +2197,9 @@ describe("refunding a paid Bill", () => {
     });
   });
 
-  // a correction to the clean on a later Bill is a share of less than none:
-  // nothing of it came back outside, so it takes nothing off what the first
-  // Bill gave back (money-lint's change review F14)
   // what Bills took for the clean is their shares less every refund given
   // for it, one from a Bill no longer on its ledger too. The app doesn't
-  // void a paid Bill (bills.ts refuses), so the state is made by hand: it
+  // void a Bill that isn't due (voidBill refuses), so the state is made by hand: it
   // pins why billedCents isn't the Bills' leftCents added up (money-lint's
   // change review F10)
   test("a refund given for the clean still counts once its Bill is off the ledger", async () => {
@@ -2236,6 +2233,9 @@ describe("refunding a paid Bill", () => {
     expect(off.owedCents).toBe(on.owedCents + bill.totalCents);
   });
 
+  // a correction to the clean on a later Bill is a share of less than none:
+  // nothing of it came back outside, so it takes nothing off what the first
+  // Bill gave back (money-lint's change review F14)
   test("a later Bill's correction to the clean leaves what's back outside at the first Bill's", async () => {
     const { office, bill, jobId, clientId } = await paidBill();
     await refund(office, bill, 2000).expect(200);
