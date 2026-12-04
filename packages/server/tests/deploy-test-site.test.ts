@@ -10,6 +10,7 @@ import {
   fileAt,
   loads,
   outcome,
+  passedOnMain,
   seedCode,
 } from "./deploy-test-site.ts";
 import { readBlueprint, type Service } from "./render-blueprint.ts";
@@ -228,6 +229,44 @@ test("a deploy Render marks inactive is still going, not live", () => {
   expect(outcome([{ id: 6, sha: TARGET, state: "inactive" }], 5, TARGET)).toBe(
     "going",
   );
+});
+
+// which commits the test site may deploy: those that passed CI on main,
+// newest run first as GitHub lists them (ADR-0042)
+describe("a commit passed CI on main", () => {
+  const ran = (
+    event: string,
+    conclusion: string | null,
+    head_branch = "main",
+  ) => ({ event, head_branch, conclusion });
+  test.each([
+    ["when pushed", [ran("push", "success")], true],
+    [
+      "when run by hand after Dependabot's merge, as its push starts no run",
+      [ran("workflow_dispatch", "success")],
+      true,
+    ],
+    [
+      "though a newer run on it was cancelled",
+      [ran("workflow_dispatch", "cancelled"), ran("push", "success")],
+      true,
+    ],
+    ["not when its run failed", [ran("push", "failure")], false],
+    ["not while its run is going", [ran("push", null)], false],
+    [
+      "not from a fork's pull request out of its own main",
+      [ran("pull_request", "success")],
+      false,
+    ],
+    [
+      "not from a run by hand on another branch",
+      [ran("workflow_dispatch", "success", "fix")],
+      false,
+    ],
+    ["not with no run of its own", [], false],
+  ])("%s", (_case, runs, expected) => {
+    expect(passedOnMain(runs)).toBe(expected);
+  });
 });
 
 // which commit's code a seed Action runs (review C14: the seeds sit in

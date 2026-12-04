@@ -206,16 +206,35 @@ const stateOf = (id: number) =>
 const liveCommit = (service: string) =>
   records(service).find(({ id }) => stateOf(id) === "success")?.sha;
 
-// the newest of main's last 50 merges whose CI run on main passed: CI's own
-// run, not a check that only shares its name
+export type Run = {
+  event: string;
+  head_branch: string | null;
+  conclusion: string | null;
+};
+// whether a commit passed CI on main: a run pushed, or run by hand after
+// Dependabot's merge (ADR-0042), not a pull request's (a fork's PR from its
+// own main has head branch main too). Any one that passed counts, so a newer
+// run cancelled on the same commit doesn't hide it.
+export const passedOnMain = (runs: Run[]) =>
+  runs.some(
+    ({ event, head_branch, conclusion }) =>
+      (event === "push" || event === "workflow_dispatch") &&
+      head_branch === "main" &&
+      conclusion === "success",
+  );
+
+// the newest of main's last 50 merges that passed CI on main: CI's own runs,
+// not a check that only shares its name. Not the API's status=success
+// filter, which on 2026-12-04 left out 05191398's passed run.
 const greenCommit = () =>
   run("git", ["rev-list", "--first-parent", "--max-count=50", "origin/main"])
     .split("\n")
-    .find(
-      (sha) =>
-        gh<{ workflow_runs: { conclusion: string | null }[] }>(
-          `repos/${REPO}/actions/workflows/ci.yml/runs?event=push&per_page=1&head_sha=${sha}`,
-        ).workflow_runs[0]?.conclusion === "success",
+    .find((sha) =>
+      passedOnMain(
+        gh<{ workflow_runs: Run[] }>(
+          `repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&per_page=100&head_sha=${sha}`,
+        ).workflow_runs,
+      ),
     );
 
 const isAncestor = (a: string, b: string) => {
