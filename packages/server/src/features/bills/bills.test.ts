@@ -23,6 +23,7 @@ import {
 import { apart, db } from "#db";
 import { confirmAssignment, offerAssignment } from "#features/assignments";
 import {
+  billLines,
   bills,
   chaseBills,
   makeDueBills,
@@ -292,7 +293,7 @@ describe("making Bills", () => {
         totalCents: priceCents - depositCents,
         billRefundedCents: 0,
         refundOwedCents: 0,
-        refundedOutsideCents: 0,
+        outsideCents: 0,
         cents: priceCents - depositCents,
         refundedCents: 0,
         leftCents: priceCents - depositCents,
@@ -2192,8 +2193,54 @@ describe("refunding a paid Bill", () => {
     expect(await payment()).toMatchObject({
       refundedCents: 0,
       outsideCents: 2000,
-      bills: [{ refundedOutsideCents: 2000, leftCents: share }],
+      bills: [{ outsideCents: 2000, leftCents: share }],
     });
+  });
+
+  // a correction to the clean on a later Bill is a share of less than none:
+  // nothing of it came back outside, so it takes nothing off what the first
+  // Bill gave back (money-lint's change review F14)
+  test("a later Bill's correction to the clean leaves what's back outside at the first Bill's", async () => {
+    const { office, bill, jobId, clientId } = await paidBill();
+    await refund(office, bill, 2000).expect(200);
+    const [first] = await db.select().from(bills).where(eq(bills.id, bill.id));
+    const [later] = await db
+      .insert(bills)
+      .values({
+        clientId,
+        weekStart: "2099-01-05",
+        madeAt: new Date(),
+        payment: first!.payment,
+        dueOn: "2099-01-05",
+        totalCents: 1000,
+        taxCents: 0,
+      })
+      .returning();
+    await db.insert(billLines).values([
+      {
+        billId: later!.id,
+        position: 0,
+        jobId,
+        key: "correction",
+        amountCents: -500,
+        taxCents: 0,
+      },
+      {
+        billId: later!.id,
+        position: 1,
+        jobId: null,
+        key: "fee",
+        amountCents: 1500,
+        taxCents: 0,
+      },
+    ]);
+    const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+    const payment = await paymentOf(row!);
+    expect(payment.bills).toEqual([
+      expect.objectContaining({ id: bill.id, outsideCents: 2000 }),
+      expect.objectContaining({ id: later!.id, cents: -500, outsideCents: 0 }),
+    ]);
+    expect(payment.outsideCents).toBe(2000);
   });
 
   test("more than is left, or after it changed, moves nothing and says why", async () => {
@@ -2392,7 +2439,7 @@ describe("switching weekly billing off", () => {
           number: "EC-000001",
           refundedCents: extra!.totalCents,
           billRefundedCents: extra!.totalCents,
-          refundedOutsideCents: 0,
+          outsideCents: 0,
         }),
       ]);
       // settling again gives nothing more back
@@ -2979,7 +3026,7 @@ describe("a refunded Bill and what's around it", () => {
       expect.objectContaining({
         refundedCents: 0,
         billRefundedCents: 2000,
-        refundedOutsideCents: 2000,
+        outsideCents: 2000,
       }),
     ]);
   });

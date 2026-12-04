@@ -83,7 +83,7 @@ new RuleTester().run("money-maths", rule, {
     },
     // one figure, said once: the outermost
     {
-      code: "const back = Math.max(Math.min(b.cents, b.refundedOutsideCents) - 1, 0)",
+      code: "const back = Math.max(Math.min(b.cents, b.outsideCents) - 1, 0)",
       errors: one,
     },
   ],

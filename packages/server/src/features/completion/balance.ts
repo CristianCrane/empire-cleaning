@@ -348,6 +348,18 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
     ),
     refundPlan(ledger, db),
   ]);
+  // what a Bill gave back outside any Job's ledger, up to this clean's share
+  // of it: what a correction gives back again (#534's C3, C14; UX review
+  // U14). A Bill with no total, or a share of none or less (a correction
+  // line on a later Bill), gave nothing of this clean's back (money-lint's
+  // change review F14)
+  const outsideOf = (
+    bill: (typeof ledger.bills)[number]["bill"],
+    cents: number,
+  ) =>
+    bill.totalCents > 0
+      ? Math.max(Math.min(cents, billRefunded.outside(bill)), 0)
+      : 0;
   const chargesRefundedCents = ledger.charges.reduce(
     (sum, c) => sum + c.refundedCents,
     0,
@@ -386,18 +398,15 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
       totalCents: bill.totalCents,
       billRefundedCents: billRefunded.back(bill),
       refundOwedCents: billRefunded.owed(bill),
-      refundedOutsideCents: billRefunded.outside(bill),
       cents,
       refundedCents,
       leftCents: cents - refundedCents,
+      outsideCents: outsideOf(bill, cents),
     })),
-    outsideCents: ledger.bills
-      .filter(({ bill }) => bill.totalCents > 0)
-      .reduce(
-        (sum, { bill, cents }) =>
-          sum + Math.min(cents, billRefunded.outside(bill)),
-        0,
-      ),
+    outsideCents: ledger.bills.reduce(
+      (sum, { bill, cents }) => sum + outsideOf(bill, cents),
+      0,
+    ),
     owedCents: ledger.owedCents,
     undo: job.status === "completed" ? await undoGives(job, db) : null,
     // in the reply's language

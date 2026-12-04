@@ -487,7 +487,7 @@ const settledHow = (job: OfficeJob) =>
 // #534: the user's call), so each door that can give this clean's money
 // back says so before she presses (#534's critical review C11, change
 // review F25), however the Client is billed now. Only what no Job's ledger
-// counts (refundedOutsideCents: a correction's own refund is counted
+// counts (outsideCents: a correction's own refund is counted
 // already, C14), up to this clean's part (UX review U14). Billed weekly,
 // what the action takes off the next Bill comes on top. Per clean, what
 // it refunds comes from what's left of what they paid, which after a whole
@@ -504,9 +504,7 @@ function RefundedAlready({
   doing: string;
   onTop?: boolean;
 }) {
-  const refunded = (job.payment?.bills ?? []).filter(
-    (b) => b.totalCents > 0 && b.refundedOutsideCents > 0,
-  );
+  const refunded = (job.payment?.bills ?? []).filter((b) => b.outsideCents > 0);
   if (refunded.length === 0) return null;
   const back = job.payment?.outsideCents ?? 0;
   return (

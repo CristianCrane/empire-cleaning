@@ -1945,16 +1945,15 @@ export type JobPayment = {
     // what's left of that share: cents less refundedCents. shareLeft
     // reads it, as a Bill given back whole leaves none
     leftCents: number;
-    // what's back of the Bill that no Job's ledger counts: the Office's
-    // "Refund this bill" or the provider's dashboard. A correction to the
-    // Job after it gives that back again (#534's critical review C3, C14)
-    refundedOutsideCents: number;
+    // what's back of the Bill that no Job's ledger counts (the Office's
+    // "Refund this bill" or the provider's dashboard), up to this clean's
+    // share of it, and none of a Bill with no total or a share of none or
+    // less: what a correction to the Job gives back again (#534's critical
+    // review C3, C14; UX review U14)
+    outsideCents: number;
   })[];
-  // what its Bills gave back outside any Job's ledger (each Bill's
-  // refundedOutsideCents, of a Bill with a total), up to this clean's
-  // share of each: what a correction gives back again, which the Office's
-  // Job page says before it's done (#534's critical review C3, C14; UX
-  // review U14)
+  // the Bills' outsideCents together, which the Office's Job page says
+  // before a correction is done
   outsideCents: number;
   // still to take (positive) or to give back (negative)
   owedCents: number;
