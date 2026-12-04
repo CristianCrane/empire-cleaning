@@ -19,9 +19,8 @@ afterEach(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
-// web's build as Render runs it, in the site's own folder: the plugin finds
-// the maps to delete ("dist/**/*.map", vite.ts) from the cwd, not from Vite's
-// root, so a build with the token run from elsewhere ships its maps
+// web's build as Render runs it, in the site's own folder, where the plugin
+// looks for the maps to delete (vite.ts)
 const buildSite = async () => {
   root = await mkdtemp(join(tmpdir(), "monitoring-build-"));
   process.chdir(root);
