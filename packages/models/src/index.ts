@@ -1576,7 +1576,7 @@ export type ClientPayment = {
 
 // what payments come to, refunds below 0, as the Client's Payments page
 // totals a month's rows
-export const paymentsTotal = (payments: Pick<ClientPayment, "amountCents">[]) =>
+export const paymentsTotal = (payments: ClientPayment[]) =>
   payments.reduce((sum, p) => sum + p.amountCents, 0);
 
 // the payment provider's own payment form, shown in the browser so card

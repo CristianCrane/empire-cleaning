@@ -19,8 +19,8 @@ export type NumberFieldProps = AriaNumberFieldProps & {
   onType?: (value: number) => void;
 };
 
-// for amounts and counts (prices, Labour Hours, Crew Size); pass formatOptions
-// for currency, e.g. { style: "currency", currency: "USD" }. The − and +
+// for counts and hours (Labour Hours, Crew Size); money goes through
+// MoneyField, which keeps it in cents. The − and +
 // buttons take 88px, so it needs at least 10rem: side by side, put fields in
 // a FieldRow, whose columns wrap, rather than fixing a column count, which
 // squeezes the number out of sight on some widths. Its box is `medium` from

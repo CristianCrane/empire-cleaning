@@ -28,6 +28,14 @@ new RuleTester().run("money-maths", rule, {
     },
     // hours and counts, and a server figure passed on as it is
     { code: "const onSite = labourHours / crewSize" },
+    // a counter stepped is a count
+    { code: "let i = 0; i++" },
+    // a list's element that isn't money, and a percentage in text
+    {
+      code: "const most = rows.map((r) => r.hours).reduce((s, h) => s + h, 0)",
+    },
+    { code: "const width = `${(lane / of) * 100}%`" },
+    { code: "const width = (h) => `${Math.min((h / total) * 100, 100)}%`" },
     { code: "const input = { priceCents: option.priceCents }" },
     {
       code: "const a = <Figure value={formatMoney(bill.leftCents)} />",
@@ -35,6 +43,23 @@ new RuleTester().run("money-maths", rule, {
     },
   ],
   invalid: [
+    // a figure stepped in place is maths too (change review F18)
+    { code: "row.cents++", errors: one },
+    // money reaching the maths through a parameter, a loop's binding or a
+    // call's argument (critical review C9)
+    {
+      code: "const total = rows.map((r) => r.amountCents).reduce((s, a) => s + a, 0)",
+      errors: one,
+    },
+    {
+      code: "const total = rows.reduce((s, { amountCents: a }) => s + a, 0)",
+      errors: one,
+    },
+    {
+      code: "let total = 0; for (const { amountCents: a } of rows) total += a",
+      errors: one,
+    },
+    { code: "onSubmit(Math.round(price * 100), reason)", errors: one },
     // dollars made into cents, the direction a lost cent goes to the
     // server: the target is money, the operands aren't named for it
     // (critical review C3)

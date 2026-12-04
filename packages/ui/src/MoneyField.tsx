@@ -6,7 +6,8 @@ type InCents = "value" | "defaultValue" | "onChange" | "onType" | "minValue";
 
 export type MoneyFieldProps = Omit<
   NumberFieldProps,
-  InCents | "maxValue" | "formatOptions"
+  // step too: none is passed yet, and one in dollars would read as cents
+  InCents | "maxValue" | "step" | "formatOptions"
 > & {
   value: number;
   onChange: (cents: number) => void;

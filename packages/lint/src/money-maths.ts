@@ -9,18 +9,25 @@
 //   `…Cents`, or a name declared, in a scope this one sees, from money:
 //   through `??`, `||`, `?:`, `?.`, parentheses, `as`, `!` and
 //   `useState(…)`, or taken from a money field (`{ paidCents: paid }`,
-//   `const [typed] = useState(left)`); never a list or object that holds
-//   money (`alike.length - 1` is a count), nor across functions or files
+//   `const [typed] = useState(left)`), a parameter or loop binding taken
+//   from a money field (`(s, { amountCents: a }) =>`, `for (const {
+//   amountCents: a } of rows)`), or the element of a list made by
+//   `.map((x) => <money>)`; never a list or object that holds money
+//   (`alike.length - 1` is a count), nor across functions or files
 // - or its result goes to a money name: a variable, an object's field, an
 //   assignment, a parameter's default, or a JSX attribute (`priceCents:
 //   Math.round(price * 100)`, the direction a lost cent reaches the server)
+// - or it multiplies or divides by 100, dollars to cents or back, wherever
+//   the figure goes (`onSubmit(Math.round(price * 100))`), but in text
+//   being built, as a CSS percentage is (critical review C9)
 //
 // once, at the outermost expression. A sign (`-owedCents`, Math.abs) and a
 // comparison (`>`) pass: they show or test a figure, not make one.
 //
 // It can't see money in a name not marked as cents (a field's dollars),
-// maths in another file's function, or .astro markup, which oxlint doesn't
-// read (packages/lint/README.md).
+// maths in another file's function, a list of money not made by `.map`
+// in the same expression, or .astro markup, which oxlint doesn't read
+// (packages/lint/README.md).
 
 import { fields, type Fields, type Rule } from "./ast.ts";
 
@@ -141,6 +148,56 @@ const targetName = (node: Fields): string | undefined => {
   }
 };
 
+// a binding taken from a money field: `{ paidCents: paid }`, `{ paidCents
+// }`, or one with a default, in a declaration, a parameter or a loop's head
+const fromMoneyField = (name: Fields) => {
+  let child = name;
+  let parent = fields(child.parent);
+  if (parent?.type === "AssignmentPattern" && parent.left === child) {
+    child = parent;
+    parent = fields(child.parent);
+  }
+  return (
+    parent?.type === "Property" &&
+    parent.value === child &&
+    fields(parent.parent)?.type === "ObjectPattern" &&
+    isMoneyName(keyName(parent.key, parent.computed))
+  );
+};
+
+const LIST_CALLS = new Set([
+  "reduce",
+  "map",
+  "filter",
+  "forEach",
+  "some",
+  "every",
+  "find",
+]);
+
+// `x * 100` or `x / 100`: dollars to cents, or back
+const isHundredth = (node: Fields) => {
+  const operator = node.operator as string;
+  if (!["*", "/", "*=", "/="].includes(operator)) return false;
+  const right = unwrap(fields(node.right));
+  const left = unwrap(fields(node.left));
+  return [left, right].some((n) => n?.type === "Literal" && n.value === 100);
+};
+
+// inside text being built, as a CSS width's `${share * 100}%` is
+const inText = (node: Fields) => {
+  for (let n = fields(node.parent); n; n = fields(n.parent)) {
+    if (n.type === "TemplateLiteral") return true;
+    if (
+      n.type.endsWith("Statement") ||
+      n.type.endsWith("Declarator") ||
+      n.type.includes("Function")
+    )
+      return false;
+  }
+  return false;
+};
+
 const rule = {
   meta: {
     type: "problem" as const,
@@ -192,6 +249,40 @@ const rule = {
       return false;
     };
 
+    // a callback's element parameter, where the list was made by
+    // `.map((x) => <money>)`: `rows.map((r) => r.amountCents).reduce((s, a)
+    // => s + a, 0)`'s `a`
+    const listOfMoney = (parameter: Fields): boolean => {
+      const callback = fields(parameter.parent);
+      if (!callback?.type.includes("Function")) return false;
+      const call = fields(callback.parent);
+      if (call?.type !== "CallExpression") return false;
+      if (fields((call.arguments as unknown[])[0]) !== callback) return false;
+      const callee = unwrap(fields(call.callee));
+      if (callee?.type !== "MemberExpression") return false;
+      const method = keyName(callee.property, callee.computed) ?? "";
+      if (!LIST_CALLS.has(method)) return false;
+      const element = (callback.params as unknown[])[
+        method === "reduce" ? 1 : 0
+      ];
+      if (fields(element) !== parameter) return false;
+      const list = unwrap(fields(callee.object));
+      if (list?.type !== "CallExpression") return false;
+      const made = unwrap(fields(list.callee));
+      if (
+        made?.type !== "MemberExpression" ||
+        keyName(made.property, made.computed) !== "map"
+      )
+        return false;
+      const mapper = fields((list.arguments as unknown[])[0]);
+      const body = fields(mapper?.body);
+      return (
+        mapper?.type === "ArrowFunctionExpression" &&
+        body?.type !== "BlockStatement" &&
+        isMoney(body)
+      );
+    };
+
     const isMoneyIdentifier = (identifier: Fields): boolean => {
       if (isMoneyName(identifier.name)) return true;
       const variable = resolve(identifier);
@@ -199,11 +290,14 @@ const rule = {
       if (declaredMoney.has(variable)) return declaredMoney.get(variable)!;
       // a name declared from itself, or from another in a loop, isn't money
       declaredMoney.set(variable, false);
-      const money = variable.defs.some(
-        (d) =>
-          d.type === "Variable" &&
-          boundMoney(d.name as unknown as Fields, d.node as unknown as Fields),
-      );
+      const money = variable.defs.some((d) => {
+        const name = d.name as unknown as Fields;
+        if (fromMoneyField(name)) return true;
+        if (d.type === "Parameter") return listOfMoney(name);
+        return (
+          d.type === "Variable" && boundMoney(name, d.node as unknown as Fields)
+        );
+      });
       declaredMoney.set(variable, money);
       return money;
     };
@@ -236,7 +330,9 @@ const rule = {
 
     // whether an operation works money out
     const flagged = (node: Fields): boolean =>
-      operandsOf(node).some(isMoney) || isMoneyName(targetName(node));
+      operandsOf(node).some(isMoney) ||
+      isMoneyName(targetName(node)) ||
+      (isHundredth(node) && !inText(node));
 
     const check = (node: Fields) => {
       if (!isOperation(node) || !flagged(node)) return;

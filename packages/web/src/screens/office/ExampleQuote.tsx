@@ -9,7 +9,7 @@ import {
   type Service,
   type ServiceInput,
   formats,
-  priceChange,
+  suggestedMoved,
 } from "@empire-cleaning/models";
 import { Segment, SegmentedControl } from "@empire-cleaning/ui";
 import { screenWords } from "../format.ts";
@@ -186,7 +186,7 @@ export function ExampleQuote({
               changed && was
                 ? was.totalCents === now.totalCents
                   ? "Your changes leave this quote's price as it was"
-                  : `Your changes: ${difference(priceChange(was, now))} on this quote`
+                  : `Your changes: ${difference(suggestedMoved(was, now))} on this quote`
                 : undefined
             }
           />

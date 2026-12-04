@@ -3,11 +3,13 @@ import {
   goingOf,
   owedOf,
   paymentsTotal,
-  priceChange,
+  suggestedMoved,
   restAfterDeposit,
   waitingTotal,
   type BillRefund,
+  type ClientPayment,
   type NeedsAttentionItem,
+  type PriceBreakdown,
 } from "./index.ts";
 
 // the totals a screen shows of rows it lists, each worked out here so no
@@ -64,22 +66,19 @@ test("a Bill's refunds going through leave out those done, failed, and a second 
 
 test("a month's payments take its refunds off", () => {
   expect(
-    paymentsTotal([
-      { amountCents: 15_000 },
-      { amountCents: -2_500 },
-      { amountCents: 99 },
-    ]),
+    paymentsTotal(
+      [15_000, -2_500, 99].map((amountCents) => ({
+        amountCents,
+      })) as ClientPayment[],
+    ),
   ).toBe(12_599);
   expect(paymentsTotal([])).toBe(0);
 });
 
 test("a Suggested Price's change is signed", () => {
-  expect(priceChange({ totalCents: 18_500 }, { totalCents: 20_242 })).toBe(
-    1_742,
-  );
-  expect(priceChange({ totalCents: 18_500 }, { totalCents: 18_200 })).toBe(
-    -300,
-  );
+  const priced = (totalCents: number) => ({ totalCents }) as PriceBreakdown;
+  expect(suggestedMoved(priced(18_500), priced(20_242))).toBe(1_742);
+  expect(suggestedMoved(priced(18_500), priced(18_200))).toBe(-300);
 });
 
 test("the rest after a Deposit is the whole price when there's none", () => {
