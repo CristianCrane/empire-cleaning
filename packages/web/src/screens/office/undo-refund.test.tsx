@@ -6,6 +6,7 @@ const deposit: ChargeView = {
   kind: "deposit",
   amountCents: 8982,
   refundedCents: 0,
+  leftCents: 8982,
   chargedAt: "2026-01-05T09:00:00Z",
   refunds: [],
 };
@@ -25,10 +26,10 @@ test("Mark not done says what it refunds, and how much of it from the deposit", 
   expect(say(26947, 0, [])).toBe("$269.47 is refunded");
   expect(say(0, 0, [])).toBe("nothing is refunded");
   // a deposit given back already isn't kept, whole or in part (C21)
-  expect(say(26947, 0, [{ ...deposit, refundedCents: 8982 }])).toBe(
-    "$269.47 is refunded",
-  );
-  expect(say(26947, 0, [{ ...deposit, refundedCents: 2000 }])).toBe(
-    "$269.47 is refunded, and the $69.82 left of the deposit stays",
-  );
+  expect(
+    say(26947, 0, [{ ...deposit, refundedCents: 8982, leftCents: 0 }]),
+  ).toBe("$269.47 is refunded");
+  expect(
+    say(26947, 0, [{ ...deposit, refundedCents: 2000, leftCents: 6982 }]),
+  ).toBe("$269.47 is refunded, and the $69.82 left of the deposit stays");
 });

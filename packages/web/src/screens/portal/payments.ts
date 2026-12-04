@@ -399,6 +399,10 @@ export function moneyNow(data: PaymentsData, lang: Language): MoneyNow {
   const why = whyOf(alike, line !== null, w);
   const owed: Owed | null = first
     ? {
+        // each row's cents is a server figure already, and the rows are
+        // web's own Owing, made here from several views, which models can't
+        // name: the one total of them on a screen (packages/lint/README.md)
+        // oxlint-disable-next-line empire/money-maths
         cents: alike.reduce((sum, o) => sum + o.cents, 0),
         late: alike.some((o) => o.late),
         approve,

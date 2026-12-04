@@ -137,9 +137,6 @@ export const quoteStatusTone = {
   turned_down: "neutral",
 } as const;
 
-// for NumberField's formatOptions on prices
-export const dollars = { style: "currency", currency: "USD" } as const;
-
 // an instant -> its New York wall-clock time, "09:00"
 export const timeOfDay = (iso: string) => timeOf(new Date(iso));
 

@@ -182,6 +182,11 @@ export const taxOn = (
 // shows nothing for it; anything else suggestedPrice throws is a bug
 export class NotPriced extends Error {}
 
+// how much a Suggested Price moved, below 0 when it went down, as the
+// Office's Service form says of its example quote while figures are typed
+export const suggestedMoved = (was: PriceBreakdown, now: PriceBreakdown) =>
+  now.totalCents - was.totalCents;
+
 export const suggestedPrice = (
   list: PriceList,
   service: Service,

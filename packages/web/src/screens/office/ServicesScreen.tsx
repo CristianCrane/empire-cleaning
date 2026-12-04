@@ -16,6 +16,7 @@ import {
   FormPage,
   FormPart,
   ListPage,
+  MoneyField,
   Notice,
   NumberField,
   Segment,
@@ -157,12 +158,6 @@ export function NewServiceScreen() {
   return <ServiceForm services={services} list={list} />;
 }
 
-// Money is shown in dollars and kept in cents; a draft is what's on screen
-type Draft = Omit<ServiceInput, "hourlyRateCents" | "minimumChargeCents"> & {
-  hourlyRate: number;
-  minimumCharge: number;
-};
-
 // a Standard Clean's, to start from
 const startingRoomHours: RoomHours = {
   baseHours: 1,
@@ -190,26 +185,6 @@ const blank: ServiceInput = {
   active: true,
 };
 
-const toDraft = ({
-  hourlyRateCents,
-  minimumChargeCents,
-  ...rest
-}: ServiceInput): Draft => ({
-  ...rest,
-  hourlyRate: hourlyRateCents / 100,
-  minimumCharge: minimumChargeCents / 100,
-});
-
-const toInput = ({
-  hourlyRate,
-  minimumCharge,
-  ...rest
-}: Draft): ServiceInput => ({
-  ...rest,
-  hourlyRateCents: Math.round(hourlyRate * 100),
-  minimumChargeCents: Math.round(minimumCharge * 100),
-});
-
 const inputOf = ({
   key: _key,
   id: _id,
@@ -219,7 +194,6 @@ const inputOf = ({
   ...input
 }: Service): ServiceInput => input;
 
-const dollars = { style: "currency", currency: "USD" } as const;
 const rate = { maximumFractionDigits: 3 } as const;
 const NONE = "none";
 
@@ -233,7 +207,7 @@ function ServiceForm({
   list: PriceList;
 }) {
   const [draft, setDraft] = useDraftOf(service?.version, () =>
-    toDraft(service ? inputOf(service) : blank),
+    service ? inputOf(service) : blank,
   );
   // Each save sends the version it was made from, and reloads on failure
   // too: one made from a version someone has since replaced is refused,
@@ -249,7 +223,7 @@ function ServiceForm({
     reloadOnFailure: true,
   });
   const navigate = useNavigate();
-  const set = (change: Partial<Draft>) =>
+  const set = (change: Partial<ServiceInput>) =>
     setDraft((current) => ({ ...current, ...change }));
   const others = services.filter((s) => s.active && s.key !== service?.key);
 
@@ -299,7 +273,7 @@ function ServiceForm({
       onSubmit={(e) => {
         e.preventDefault();
         void save(
-          toInput(draft),
+          draft,
           service ? `Service saved. ${PRICES_CHANGE}` : `${draft.name} added`,
         );
       }}
@@ -341,7 +315,7 @@ function ServiceForm({
           title: "Example quote",
           children: (
             <ExampleQuote
-              input={toInput(draft)}
+              input={draft}
               saved={service && inputOf(service)}
               list={list}
             />
@@ -472,23 +446,21 @@ function ServiceForm({
 
         <FormPart title="Price">
           <FieldRow>
-            <NumberField
+            <MoneyField
               label="Hourly rate"
               name="hourlyRateCents"
               description="Before tax. Extras are charged at it too, for their own hours."
-              minValue={1}
-              formatOptions={dollars}
-              value={draft.hourlyRate}
-              onChange={(hourlyRate) => set({ hourlyRate })}
+              minValue={100}
+              value={draft.hourlyRateCents}
+              onChange={(hourlyRateCents) => set({ hourlyRateCents })}
             />
-            <NumberField
+            <MoneyField
               label="Minimum price"
               name="minimumChargeCents"
               description="No suggested price is lower. You can still set your own price on a quote."
               minValue={0}
-              formatOptions={dollars}
-              value={draft.minimumCharge}
-              onChange={(minimumCharge) => set({ minimumCharge })}
+              value={draft.minimumChargeCents}
+              onChange={(minimumChargeCents) => set({ minimumChargeCents })}
             />
           </FieldRow>
         </FormPart>

@@ -32,6 +32,12 @@ On in `packages/web/src/screens`, not tests, stories, the test site's People scr
 
 It can't see a level not written as `1`, class names made by a call, or a part reached through a kit component that isn't a layout.
 
+## `empire/money-maths`
+
+A screen shows money the server or `@empire-cleaning/models` worked out, never its own: arithmetic (compound and `++`/`--` too) or `Math.min/max/round/floor/ceil/trunc` fails where a value is money (named `cents` or `…Cents`, or declared from one in a scope it sees, a parameter or loop binding taken from a money field, or the element of a list `.map` made of money, its mapper an expression or any of its own returns), where its result goes to a money name, or where it multiplies by 100 or divides by it, but in a CSS percentage (a template part that goes on with `%`; `100 / of` is a share). A sign (`-x`, `Math.abs`) and a comparison pass. Show the view's figure, add a models function named for the figure beside the type it reads, or, for a typed amount, use the kit's `MoneyField`, which takes and gives cents (a cleared one NaN). Its one exemption, `packages/web/src/screens/portal/payments.ts`'s owing total, says why.
+
+On in `packages/{web,ui,quote-request,landing}/src`, not tests or stories. It can't see money in a name not marked as cents, maths in another function or file, a list of money not made by `.map` where it's used (one kept in a variable first), or `.astro` markup.
+
 ## `catalog-copies`
 
 The same English in two of the screens' catalogs (`packages/web/src`, not a prototype's, and `packages/models/src/messages`) is a second Spanish to keep in step: give it one home (`docs/ux-words.md`, Language). It prints each copy with every file and key.

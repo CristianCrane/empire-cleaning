@@ -12,6 +12,7 @@ import {
   type BillView,
   type RefundBillOutcome,
   formats,
+  goingOf,
   messages,
   onItsPage,
   refundRefusals,
@@ -21,8 +22,8 @@ import {
   Button,
   Dialog,
   Form,
+  MoneyField,
   Notice,
-  NumberField,
   TextField,
   RecordPage,
   type Alert,
@@ -30,7 +31,7 @@ import {
   type PageAction,
 } from "@empire-cleaning/ui";
 import { postJson } from "../../api.ts";
-import { addressOf, dayOfInstant, dollars, pausedPlans } from "../format.ts";
+import { addressOf, dayOfInstant, pausedPlans } from "../format.ts";
 import { linkTo } from "../../links.ts";
 import {
   BillDetail,
@@ -244,9 +245,7 @@ function refundAlerts(bill: BillView): (Alert | false)[] {
   // comes to and what's hers to do, once (#534's UX review U3), a warning
   // as it waits on her (U2): the server's figure, the badge's too (F24)
   const owed = bill.refundOwedCents;
-  const going = bill.refunds.filter(
-    (r) => r.kind !== "paidAgain" && r.state === "going",
-  );
+  const going = goingOf(bill);
   return [
     owed > 0 && {
       key: "refundFailed",
@@ -260,10 +259,10 @@ function refundAlerts(bill: BillView): (Alert | false)[] {
         </>
       ),
     },
-    going.length > 0 && {
+    going > 0 && {
       key: "refunding",
       tone: "info",
-      children: `A ${formatMoney(going.reduce((sum, r) => sum + r.cents, 0))} refund on this bill is going through, which usually takes under half an hour. This page shows it once it's done.`,
+      children: `A ${formatMoney(going)} refund on this bill is going through, which usually takes under half an hour. This page shows it once it's done.`,
     },
     bill.status === "paid" &&
       bill.refund?.held === "paying" && {
@@ -411,16 +410,16 @@ function RefundBill({ bill, ...state }: { bill: BillView } & DialogState) {
     reloadOnFailure: true,
   });
   const left = bill.refund?.leftCents ?? 0;
-  const [amount, setAmount] = useState(left / 100);
+  const [amount, setAmount] = useState(left);
   // what's typed, before it commits on blur, so the button names it
-  const [typed, setTyped] = useState(left / 100);
+  const [typed, setTyped] = useState(left);
   const [from, setFrom] = useState(left);
   if (from !== left) {
     setFrom(left);
-    setAmount(left / 100);
-    setTyped(left / 100);
+    setAmount(left);
+    setTyped(left);
   }
-  const cents = Number.isNaN(typed) ? 0 : Math.round(typed * 100);
+  const cents = Number.isNaN(typed) ? 0 : typed;
   const over = cents > left;
   const can = cents > 0 && !over;
   // Stripe turned this press down for a reason pressing again can't change
@@ -464,10 +463,9 @@ function RefundBill({ bill, ...state }: { bill: BillView } & DialogState) {
             {bill.billRefundedCents > 0 &&
               ` ${formatMoney(bill.billRefundedCents)} of it has gone back already.`}
           </p>
-          <NumberField
+          <MoneyField
             label="Amount"
             name="cents"
-            formatOptions={dollars}
             minValue={0}
             value={amount}
             onChange={setAmount}

@@ -82,6 +82,7 @@ import {
   Link,
   List,
   ListItem,
+  MoneyField,
   Notice,
   NumberField,
   Radio,
@@ -1460,8 +1461,8 @@ function PricedFrom({ option }: { option: OfficeQuoteOption }) {
   );
 }
 
-// what's on screen: money in dollars, the time as the pickers hold it
-type Override = { on: boolean; price: number; reason: string };
+// what's on screen: the time as the pickers hold it
+type Override = { on: boolean; priceCents: number; reason: string };
 
 // one of a Service Plan Draft's weekdays, as the pickers hold it; `key` is
 // the screen's own, to tell the weekdays apart as they're added and removed
@@ -1499,7 +1500,7 @@ const nextKey = () => (lastKey += 1);
 
 const overrideOf = (option: OfficeQuoteOption | undefined): Override => ({
   on: option?.overrideCents != null,
-  price: (option?.overrideCents ?? option?.suggested.priceCents ?? 0) / 100,
+  priceCents: option?.overrideCents ?? option?.suggested.priceCents ?? 0,
   reason: option?.overrideReason ?? "",
 });
 
@@ -1535,8 +1536,8 @@ const toFields = (quote: ShownQuote): Fields => {
 const startOf = (date: CalendarDate | null, time: Time | null) =>
   date && time ? { date: date.toString(), time: timeOfField(time) } : null;
 
-const priced = ({ on, price, reason }: Override) =>
-  on ? { priceCents: Math.round(price * 100), reason } : null;
+const priced = ({ on, priceCents, reason }: Override) =>
+  on ? { priceCents, reason } : null;
 
 const toInput = (fields: Fields): QuoteDraftInput => {
   const terms = {
@@ -1570,8 +1571,6 @@ const toInput = (fields: Fields): QuoteDraftInput => {
     ),
   };
 };
-
-const dollars = { style: "currency", currency: "USD" } as const;
 
 // What's wrong with a clean's time, for the picker to say over its tile, of
 // the Draft as last saved and only while what's on screen is that time and
@@ -1818,14 +1817,13 @@ function OverrideFields({
       </Checkbox>
       {override.on && (
         <div className="flex flex-col gap-4">
-          <NumberField
+          <MoneyField
             label={`${label === "one-off" ? "One-off" : label} price before tax`}
             name={`${name}.priceCents`}
             minValue={0}
-            maxValue={100_000}
-            formatOptions={dollars}
-            value={override.price}
-            onChange={(price) => onChange({ price })}
+            maxValue={10_000_000}
+            value={override.priceCents}
+            onChange={(priceCents) => onChange({ priceCents })}
           />
           <TextField
             label="Why this price"
@@ -2493,7 +2491,7 @@ const anotherDay = (days: DayFields[]): DayFields => ({
   date: null,
   time: null,
   crewSize: days.at(-1)!.crewSize,
-  override: { on: false, price: 0, reason: "" },
+  override: { on: false, priceCents: 0, reason: "" },
 });
 
 // A one-off Draft's proposed time, picked from the open times in its part

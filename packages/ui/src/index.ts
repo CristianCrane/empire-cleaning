@@ -89,6 +89,7 @@ export { LanguageName, LanguagePicker } from "./LanguagePicker.tsx";
 export { LanguageProvider } from "./LanguageProvider.tsx";
 export { List, ListItem } from "./List.tsx";
 export { Notice } from "./Notice.tsx";
+export { MoneyField } from "./MoneyField.tsx";
 export { NumberField } from "./NumberField.tsx";
 export { Radio, RadioCard, RadioGroup } from "./RadioGroup.tsx";
 export { Section } from "./Section.tsx";

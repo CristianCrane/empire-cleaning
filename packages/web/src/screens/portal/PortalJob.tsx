@@ -731,9 +731,7 @@ function useMoving(job: ClientJobDetail): Alert | null {
 // page's alert instead
 function Refund({ payment }: { payment: JobPayment }) {
   const t = useSaid(words);
-  const refunded =
-    payment.charges.reduce((sum, c) => sum + c.refundedCents, 0) +
-    payment.bills.reduce((sum, b) => sum + b.refundedCents, 0);
+  const refunded = payment.refundedCents;
   const owed = t.formatMoney(-payment.owedCents);
   return (
     <>
@@ -983,7 +981,7 @@ function Receipt({ job }: { job: ClientJobDetail }) {
                   `, ${t.w.refunded(t.formatMoney(c.refundedCents))}`}
               </>
             }
-            value={t.formatMoney(c.amountCents - c.refundedCents)}
+            value={t.formatMoney(c.leftCents)}
           />
         ))}
         {/* each weekly Bill it went on, by its number and where it stands

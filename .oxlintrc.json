@@ -82,8 +82,20 @@
       "rules": { "empire/screen-layout": "off" }
     },
     {
+      // a screen shows money the server or @empire-cleaning/models worked
+      // out, never a sum of its own (packages/lint/README.md)
+      "files": [
+        "packages/web/src/**",
+        "packages/ui/src/**",
+        "packages/quote-request/src/**",
+        "packages/landing/src/**"
+      ],
+      "rules": { "empire/money-maths": "error" }
+    },
+    {
       "files": ["packages/*/src/**/*.test.*", "packages/*/src/**/*.stories.*"],
       "rules": {
+        "empire/money-maths": "off",
         "empire/report-unexpected": "off",
         "empire/screen-layout": "off"
       }

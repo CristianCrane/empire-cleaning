@@ -34,8 +34,8 @@ import {
   Cell,
   Column,
   Row,
+  MoneyField,
   Notice,
-  NumberField,
   Section,
   StatusBadge,
   Table,
@@ -61,7 +61,7 @@ import { deleteJson, patchJson, postJson } from "../../api.ts";
 import { linkTo } from "../../links.ts";
 import { useAction } from "../action.ts";
 import { BillStatusBadge } from "../BillParts.tsx";
-import { dollars, typedHours } from "../format.ts";
+import { typedHours } from "../format.ts";
 import { ConditionField } from "./PropertyFields.tsx";
 
 const { formatDate, formatMoney } = formats.en;
@@ -155,7 +155,7 @@ export function CorrectCondition({
   );
 }
 
-// a price before tax, in dollars, and the reason for changing it. Its
+// a price before tax, and the reason for changing it. Its
 // quiet Button is Cancel, or else `extra`, another thing to do (the
 // dialog's ✕ cancels then)
 function PriceForm({
@@ -182,9 +182,10 @@ function PriceForm({
   problem?: string;
   onCancel: () => void;
 }) {
-  const [price, setPrice] = useState(initialCents / 100);
+  const [typed, setTyped] = useState(initialCents);
   const [reason, setReason] = useState("");
-  const cents = Math.round((Number.isNaN(price) ? 0 : price) * 100);
+  // a cleared field asks for $0.00
+  const cents = Number.isNaN(typed) ? 0 : typed;
 
   return (
     <Form
@@ -194,13 +195,12 @@ function PriceForm({
         onSubmit(cents, reason);
       }}
     >
-      <NumberField
+      <MoneyField
         label={label}
         name="priceCents"
         minValue={0}
-        formatOptions={dollars}
-        value={price}
-        onChange={setPrice}
+        value={typed}
+        onChange={setTyped}
       />
       {needsReason(cents) && (
         <TextField
@@ -487,14 +487,16 @@ const settledHow = (job: OfficeJob) =>
 // #534: the user's call), so each door that can give this clean's money
 // back says so before she presses (#534's critical review C11, change
 // review F25), however the Client is billed now. Only what no Job's ledger
-// counts (refundedOutsideCents: a correction's own refund is counted
+// counts (outsideCents: a correction's own refund is counted
 // already, C14), up to this clean's part (UX review U14). Billed weekly,
 // what the action takes off the next Bill comes on top. Per clean, what
 // it refunds comes from what's left of what they paid, which after a whole
 // Bill's refund is the Deposit (C15). Neither says how much: what's given
 // again is the action's own amount, not the Bill's refund (critical review
 // C16); Mark not done's dialog says its exact refund above it (`onTop`),
-// from the server (UX review U16, C17)
+// from the server (UX review U16, C17). A Bill's refund names no clean,
+// so the Bill refunded it, not "for this clean" (money-lint's critical
+// review C6: the user's call)
 function RefundedAlready({
   job,
   doing,
@@ -504,14 +506,9 @@ function RefundedAlready({
   doing: string;
   onTop?: boolean;
 }) {
-  const refunded = (job.payment?.bills ?? []).filter(
-    (b) => b.totalCents > 0 && b.refundedOutsideCents > 0,
-  );
+  const refunded = (job.payment?.bills ?? []).filter((b) => b.outsideCents > 0);
   if (refunded.length === 0) return null;
-  const back = refunded.reduce(
-    (sum, b) => sum + Math.min(b.cents, b.refundedOutsideCents),
-    0,
-  );
+  const back = job.payment?.outsideCents ?? 0;
   return (
     <Notice tone="warning">
       {/* one paragraph: Notice stacks each child as its own line */}
@@ -523,7 +520,7 @@ function RefundedAlready({
             <span className="whitespace-nowrap">{b.number}</span>
           </Fragment>
         ))}{" "}
-        already gave back {formatMoney(back)} for this clean,{" "}
+        already refunded {formatMoney(back)},{" "}
         {job.weeklyBill ? (
           <>so what {doing} takes off their next bill is on top of it.</>
         ) : onTop ? (
@@ -663,7 +660,7 @@ export const undoRefund = (
   // the deposit stays only if some is left: one given back already, as a
   // dashboard refund or an earlier undo, isn't kept (critical review C21)
   const deposit = payment?.charges.find((c) => c.kind === "deposit");
-  const left = deposit ? deposit.amountCents - deposit.refundedCents : 0;
+  const left = deposit?.leftCents ?? 0;
   if (left <= 0) return `${back} is refunded`;
   return left === deposit?.amountCents
     ? `${back} is refunded, and the deposit stays`
@@ -738,7 +735,7 @@ export function JobMoney({ job, lineUp }: { job: OfficeJob; lineUp: 2 | 3 }) {
   const { paidCents: paid, owedCents: owed } = payment;
   // how it was paid, when the card is known: " by Visa ending 4242"
   const by = payment.paymentMethod ? ` by ${payment.paymentMethod}` : "";
-  const refunded = payment.charges.reduce((sum, c) => sum + c.refundedCents, 0);
+  const refunded = payment.chargesRefundedCents;
   // what it came to once over: its price, or what not happening cost
   const due = job.completion
     ? payment.totalCents
@@ -754,7 +751,7 @@ export function JobMoney({ job, lineUp }: { job: OfficeJob; lineUp: 2 | 3 }) {
   const price = waiting ? "Price so far" : "Price";
   // what's paid, by what it was: the Deposit, while that's all that's kept
   const paidAs = payment.charges
-    .filter((c) => c.amountCents > c.refundedCents)
+    .filter((c) => c.leftCents > 0)
     .every((c) => c.kind === "deposit")
     ? "Deposit, paid"
     : "Paid";
@@ -832,7 +829,7 @@ export function JobMoney({ job, lineUp }: { job: OfficeJob; lineUp: 2 | 3 }) {
                 // clean's price, Refunded, not $0.00, as if it cost nothing
                 // (the Client's receipt, whose figures add up to what was
                 // paid, shows shareLeft)
-                value={formatMoney(b.cents - b.refundedCents)}
+                value={formatMoney(b.leftCents)}
                 line={
                   <span className="flex flex-wrap items-center gap-x-2">
                     <Link

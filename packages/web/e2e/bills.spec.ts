@@ -1223,7 +1223,7 @@ test("undoing a clean's completion after its Bill was refunded warns the money g
   await pageAction(page, "Mark not done");
   const undo = page.getByRole("alertdialog");
   await expect(undo).toContainText(
-    `Bill EC-000001 already gave back ${total} for this clean, so what this takes off their next bill is on top of it.`,
+    `Bill EC-000001 already refunded ${total}, so what this takes off their next bill is on top of it.`,
   );
   await undo.getByRole("button", { name: "Keep it" }).click();
 
@@ -1240,7 +1240,7 @@ test("undoing a clean's completion after its Bill was refunded warns the money g
   await page.goto(`/office/jobs/${jobId}`);
   await pageAction(page, "Mark not done");
   await expect(undo).toContainText(
-    `Bill EC-000001 already gave back ${total} for this clean, so this refund is on top of it.`,
+    `Bill EC-000001 already refunded ${total}, so this refund is on top of it.`,
   );
   await expect(undo).toContainText(
     "It goes back to booked and $89.82 is refunded from the deposit.",

@@ -6,3 +6,11 @@ export const depositOnAccepting = (
   depositCents: number,
   changesPlan: boolean,
 ): number => (changesPlan ? 0 : depositCents);
+
+// what a quote option still charges after its Deposit, when the clean is
+// done or on its weekly Bill, as the Client's Quote and the booking email
+// say
+export const restAfterDeposit = (option: {
+  totalCents: number;
+  depositCents: number;
+}) => option.totalCents - option.depositCents;

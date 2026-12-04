@@ -23,6 +23,7 @@ import {
 import { apart, db } from "#db";
 import { confirmAssignment, offerAssignment } from "#features/assignments";
 import {
+  billLines,
   bills,
   chaseBills,
   makeDueBills,
@@ -44,6 +45,7 @@ import { jobs } from "#features/jobs";
 import { currentPriceList } from "#features/price-list";
 import { properties } from "#features/properties";
 import { servicePlans } from "#features/service-plans";
+import { SEEDED } from "#features/services";
 import { settleOpenPayments } from "#features/payments";
 import {
   type Agent,
@@ -292,9 +294,10 @@ describe("making Bills", () => {
         totalCents: priceCents - depositCents,
         billRefundedCents: 0,
         refundOwedCents: 0,
-        refundedOutsideCents: 0,
+        outsideCents: 0,
         cents: priceCents - depositCents,
         refundedCents: 0,
+        leftCents: priceCents - depositCents,
       },
     ]);
   });
@@ -2169,6 +2172,155 @@ describe("refunding a paid Bill", () => {
     );
   });
 
+  // the figures the Office's Job page and the Client's receipt show, the
+  // server's, so no screen works them out (empire/money-maths)
+  test("the Job's payment says what's back of its Bill outside its ledger, and what's left of each part", async () => {
+    const { office, bill, jobId, depositCents } = await paidBill();
+    const payment = async () => {
+      const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+      return paymentOf(row!);
+    };
+    const share = bill.totalCents;
+    expect(await payment()).toMatchObject({
+      charges: [{ kind: "deposit", refundedCents: 0, leftCents: depositCents }],
+      chargesRefundedCents: 0,
+      refundedCents: 0,
+      outsideCents: 0,
+      bills: [{ cents: share, refundedCents: 0, leftCents: share }],
+    });
+
+    await refund(office, bill, 2000).expect(200);
+    // the Office's refund of the Bill is no part of the Job's ledger
+    expect(await payment()).toMatchObject({
+      refundedCents: 0,
+      outsideCents: 2000,
+      bills: [{ outsideCents: 2000, leftCents: share }],
+    });
+  });
+
+  // what Bills took for the clean is their shares less every refund given
+  // for it, one from a Bill no longer on its ledger too. The app doesn't
+  // void a Bill that isn't due (voidBill refuses), so the state is made by hand: it
+  // pins why billedCents isn't the Bills' leftCents added up (money-lint's
+  // change review F10)
+  test("a refund given for the clean still counts once its Bill is off the ledger", async () => {
+    const { office, bill, jobId } = await paidBill();
+    await refund(office, bill, 2000).expect(200);
+    const [charge] = await db
+      .select()
+      .from(charges)
+      .where(eq(charges.billId, bill.id));
+    await db.insert(refunds).values({
+      chargeId: charge!.id,
+      amountCents: 1500,
+      jobId,
+      gatewayRef: `re_${randomUUID()}`,
+      refundedAt: new Date(),
+    });
+    const payment = async () => {
+      const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+      return paymentOf(row!);
+    };
+    const on = await payment();
+    expect(on.billedCents).toBe(bill.totalCents - 1500);
+    expect(on.bills).toEqual([
+      expect.objectContaining({ leftCents: bill.totalCents - 1500 }),
+    ]);
+
+    await db.update(bills).set({ status: "void" }).where(eq(bills.id, bill.id));
+    const off = await payment();
+    expect(off.bills).toEqual([]);
+    expect(off.billedCents).toBe(-1500);
+    expect(off.owedCents).toBe(on.owedCents + bill.totalCents);
+  });
+
+  // a correction to the clean on a later Bill is a share of less than none:
+  // nothing of it came back outside, so it takes nothing off what the first
+  // Bill gave back (money-lint's change review F14)
+  test("a later Bill's correction to the clean leaves what's back outside at the first Bill's", async () => {
+    const { office, bill, jobId, clientId } = await paidBill();
+    await refund(office, bill, 2000).expect(200);
+    const [first] = await db.select().from(bills).where(eq(bills.id, bill.id));
+    const [later] = await db
+      .insert(bills)
+      .values({
+        clientId,
+        weekStart: "2099-01-05",
+        madeAt: new Date(),
+        payment: first!.payment,
+        dueOn: "2099-01-05",
+        totalCents: 1000,
+        taxCents: 0,
+      })
+      .returning();
+    await db.insert(billLines).values([
+      {
+        billId: later!.id,
+        position: 0,
+        jobId,
+        key: "correction",
+        amountCents: -500,
+        taxCents: 0,
+      },
+      {
+        billId: later!.id,
+        position: 1,
+        jobId: null,
+        key: "fee",
+        amountCents: 1500,
+        taxCents: 0,
+      },
+    ]);
+    const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+    const payment = await paymentOf(row!);
+    expect(payment.bills).toEqual([
+      expect.objectContaining({ id: bill.id, outsideCents: 2000 }),
+      expect.objectContaining({ id: later!.id, cents: -500, outsideCents: 0 }),
+    ]);
+    expect(payment.outsideCents).toBe(2000);
+  });
+
+  // the same on the app's own path: Jen gives back $20 of the Bill, then
+  // marks the clean not done; next week's Bill takes it off beside another
+  // clean of Casey's, and the clean is done again (critical review C8)
+  test("what's back outside stays the first Bill's after the clean is undone and done again beside another", async () => {
+    const { office, me, bill, jobId } = await paidBill();
+    await refund(office, bill, 2000).expect(200);
+    const [done] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+    const cleanerId = done!.completedBy!;
+    // another clean that week, with no Deposit and add-ons, so the Bill is
+    // owed
+    const other = await acceptedJob({
+      startsAt: "2026-01-14T14:00:00Z",
+      byAccountId: me.id,
+      depositPercent: 0,
+      serviceKey: SEEDED.standard,
+      addOns: [
+        "Inside the oven",
+        "Inside the fridge",
+        "Inside the cabinets",
+        "Interior windows",
+      ],
+    });
+    const offered = await offerAssignment(other.id, cleanerId, me.id);
+    await confirmAssignment(cleanerId, offered.assignments[0]!.id);
+    await undoCompletion(jobId);
+    testClock().set(new Date("2026-01-14T17:00:00Z"));
+    await completeJob(cleanerId, other.id, {
+      condition: "moderate",
+      reports: [],
+    });
+    testClock().set(new Date("2026-01-19T15:00:00Z"));
+    await makeDueBills();
+    await completeJob(cleanerId, jobId, { condition: "moderate", reports: [] });
+
+    const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+    const payment = await paymentOf(row!);
+    expect(payment.bills.map((b) => b.outsideCents)).toEqual([2000, 0]);
+    expect(payment.bills[1]!.cents).toBeLessThan(0);
+    expect(payment.outsideCents).toBe(2000);
+  });
+
   test("more than is left, or after it changed, moves nothing and says why", async () => {
     const { office, bill } = await paidBill();
     const over = await refund(office, bill, bill.totalCents + 1).expect(400);
@@ -2365,7 +2517,7 @@ describe("switching weekly billing off", () => {
           number: "EC-000001",
           refundedCents: extra!.totalCents,
           billRefundedCents: extra!.totalCents,
-          refundedOutsideCents: 0,
+          outsideCents: 0,
         }),
       ]);
       // settling again gives nothing more back
@@ -2952,7 +3104,7 @@ describe("a refunded Bill and what's around it", () => {
       expect.objectContaining({
         refundedCents: 0,
         billRefundedCents: 2000,
-        refundedOutsideCents: 2000,
+        outsideCents: 2000,
       }),
     ]);
   });

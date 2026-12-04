@@ -25,6 +25,7 @@ import {
   messages,
   oneStop,
   firstNameOf,
+  restAfterDeposit,
 } from "@empire-cleaning/models";
 import { accessButton } from "../jobs/emails.ts";
 import { cardOf } from "../payments/emails.ts";
@@ -730,7 +731,7 @@ const bookingPrice = (lang: Language, paid: Paid) => {
     ? w.depositTaken(
         formatMoney(paid.depositCents),
         card,
-        formatMoney(paid.totalCents - paid.depositCents),
+        formatMoney(restAfterDeposit(paid)),
         billed || w.CHARGED_WHEN_DONE,
       )
     : w.total(formatMoney(paid.totalCents), billed || w.chargedTo(card));
