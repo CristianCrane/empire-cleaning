@@ -6,11 +6,11 @@ import { describe, expect, test } from "vitest";
 import {
   builds,
   changedFiles,
+  ciOnMain,
   decide,
   fileAt,
   loads,
   outcome,
-  passedOnMain,
   seedCode,
 } from "./deploy-test-site.ts";
 import { readBlueprint, type Service } from "./render-blueprint.ts";
@@ -231,41 +231,52 @@ test("a deploy Render marks inactive is still going, not live", () => {
   );
 });
 
-// which commits the test site may deploy: those that passed CI on main,
-// newest run first as GitHub lists them (ADR-0042)
-describe("a commit passed CI on main", () => {
+// which commits the test site may deploy, those that passed CI on main, and
+// whether main is red; newest run first, as GitHub lists them (ADR-0042)
+describe("how a commit did in CI on main", () => {
   const ran = (
     event: string,
     conclusion: string | null,
     head_branch = "main",
   ) => ({ event, head_branch, conclusion });
   test.each([
-    ["when pushed", [ran("push", "success")], true],
+    ["passed when pushed", [ran("push", "success")], "passed"],
     [
-      "when run by hand after Dependabot's merge, as its push starts no run",
+      "passed when run by hand after Dependabot's merge, as its push starts no run",
       [ran("workflow_dispatch", "success")],
-      true,
+      "passed",
     ],
     [
-      "though a newer run on it was cancelled",
+      "passed, though a newer run on it was cancelled",
       [ran("workflow_dispatch", "cancelled"), ran("push", "success")],
-      true,
-    ],
-    ["not when its run failed", [ran("push", "failure")], false],
-    ["not while its run is going", [ran("push", null)], false],
-    [
-      "not from a fork's pull request out of its own main",
-      [ran("pull_request", "success")],
-      false,
+      "passed",
     ],
     [
-      "not from a run by hand on another branch",
-      [ran("workflow_dispatch", "success", "fix")],
-      false,
+      "passed on a rerun after failing",
+      [ran("push", "success"), ran("push", "failure")],
+      "passed",
     ],
-    ["not with no run of its own", [], false],
+    ["failed when its run failed", [ran("push", "failure")], "failed"],
+    ["failed when its run timed out", [ran("push", "timed_out")], "failed"],
+    ["no verdict while its run is going", [ran("push", null)], "none"],
+    [
+      "no verdict when its run was cancelled",
+      [ran("push", "cancelled")],
+      "none",
+    ],
+    ["no verdict with no run of its own", [], "none"],
+    [
+      "not a fork's pull request out of its own main",
+      [ran("pull_request", "success"), ran("push", "failure")],
+      "failed",
+    ],
+    [
+      "not a run by hand on another branch",
+      [ran("workflow_dispatch", "failure", "fix")],
+      "none",
+    ],
   ])("%s", (_case, runs, expected) => {
-    expect(passedOnMain(runs)).toBe(expected);
+    expect(ciOnMain(runs)).toBe(expected);
   });
 });
 

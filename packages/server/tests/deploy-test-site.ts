@@ -211,31 +211,45 @@ export type Run = {
   head_branch: string | null;
   conclusion: string | null;
 };
-// whether a commit passed CI on main: a run pushed, or run by hand after
-// Dependabot's merge (ADR-0042), not a pull request's (a fork's PR from its
-// own main has head branch main too). Any one that passed counts, so a newer
-// run cancelled on the same commit doesn't hide it.
-export const passedOnMain = (runs: Run[]) =>
-  runs.some(
-    ({ event, head_branch, conclusion }) =>
-      (event === "push" || event === "workflow_dispatch") &&
-      head_branch === "main" &&
-      conclusion === "success",
+// how a commit did in CI on main, from its runs there: a run pushed, or run
+// by hand after Dependabot's merge (ADR-0042), not a pull request's (a
+// fork's PR from its own main has head branch main too). Any one that
+// passed counts, so a newer run cancelled on the same commit doesn't hide
+// it; one that failed, with none passed, is a red main; else no verdict
+// yet (still going, cancelled, or no run of its own).
+export const ciOnMain = (runs: Run[]) => {
+  const conclusions = runs
+    .filter(
+      ({ event, head_branch }) =>
+        (event === "push" || event === "workflow_dispatch") &&
+        head_branch === "main",
+    )
+    .map(({ conclusion }) => conclusion);
+  if (conclusions.includes("success")) return "passed";
+  if (
+    conclusions.some((conclusion) =>
+      ["failure", "timed_out", "startup_failure"].includes(conclusion ?? ""),
+    )
+  )
+    return "failed";
+  return "none";
+};
+
+// a commit's CI runs on main: CI's own, not a check that only shares its
+// name. Not the API's status=success filter, which on 2026-12-04 left out
+// 05191398's passed run.
+const ciOf = (sha: string) =>
+  ciOnMain(
+    gh<{ workflow_runs: Run[] }>(
+      `repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&per_page=100&head_sha=${sha}`,
+    ).workflow_runs,
   );
 
-// the newest of main's last 50 merges that passed CI on main: CI's own runs,
-// not a check that only shares its name. Not the API's status=success
-// filter, which on 2026-12-04 left out 05191398's passed run.
-const greenCommit = () =>
+// main's last 50 merges, newest first
+const recentMerges = () =>
   run("git", ["rev-list", "--first-parent", "--max-count=50", "origin/main"])
     .split("\n")
-    .find((sha) =>
-      passedOnMain(
-        gh<{ workflow_runs: Run[] }>(
-          `repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&per_page=100&head_sha=${sha}`,
-        ).workflow_runs,
-      ),
-    );
+    .filter(Boolean);
 
 const isAncestor = (a: string, b: string) => {
   try {
@@ -405,7 +419,16 @@ const main = async (args: string[]) => {
     return;
   }
   const dryRun = args.includes("--dry-run");
-  const target = greenCommit();
+  const merges = recentMerges();
+  const target = merges.find((sha) => ciOf(sha) === "passed");
+  // A red main fails this run, so GitHub emails it, while the test site
+  // stays on the last green commit: a Dependabot merge's run notifies no
+  // person (ADR-0042), and people's PRs would be red for a cause not theirs
+  const head = merges[0];
+  if (head && head !== target && ciOf(head) === "failed")
+    fail([
+      `Main's newest commit, ${short(head)}, failed CI, so the test site stays behind it: fix main's CI.`,
+    ]);
   if (!target)
     return fail([
       "None of main's last 50 merges passed CI, so nothing deploys: fix main's CI first.",
