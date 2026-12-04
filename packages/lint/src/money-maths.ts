@@ -1,0 +1,267 @@
+// empire/money-maths (curator L209): a screen shows money the server or
+// @empire-cleaning/models worked out, never a sum of its own, so a figure
+// Jen or a Client reads can't drift from what's charged (the `ui` skill's
+// "Rules the server keeps", broken on #599 and #601). It flags arithmetic
+// (`+ - * / % **`, their compound assignments, `++`/`--`) and
+// Math.min/max/round/floor/ceil/trunc when
+//
+// - a value it works on is money: a name or field called `cents` or
+//   `…Cents`, or a name declared, in a scope this one sees, from money:
+//   through `??`, `||`, `?:`, `?.`, parentheses, `as`, `!` and
+//   `useState(…)`, or taken from a money field (`{ paidCents: paid }`,
+//   `const [typed] = useState(left)`); never a list or object that holds
+//   money (`alike.length - 1` is a count), nor across functions or files
+// - or its result goes to a money name: a variable, an object's field, an
+//   assignment, a parameter's default, or a JSX attribute (`priceCents:
+//   Math.round(price * 100)`, the direction a lost cent reaches the server)
+//
+// once, at the outermost expression. A sign (`-owedCents`, Math.abs) and a
+// comparison (`>`) pass: they show or test a figure, not make one.
+//
+// It can't see money in a name not marked as cents (a field's dollars),
+// maths in another file's function, or .astro markup, which oxlint doesn't
+// read (packages/lint/README.md).
+
+import { fields, type Fields, type Rule } from "./ast.ts";
+
+const ARITHMETIC = new Set(["+", "-", "*", "/", "%", "**"]);
+const COMPOUND = new Set(["+=", "-=", "*=", "/=", "%=", "**="]);
+const MATH = new Set(["min", "max", "round", "floor", "ceil", "trunc"]);
+// what wraps a value without changing it
+const WRAPPERS = new Set([
+  "ParenthesizedExpression",
+  "TSAsExpression",
+  "TSNonNullExpression",
+  "TSSatisfiesExpression",
+  "TSTypeAssertion",
+  "ChainExpression",
+]);
+
+const isMoneyName = (name: unknown) =>
+  typeof name === "string" && (name === "cents" || name.endsWith("Cents"));
+
+const unwrap = (node: Fields | undefined): Fields | undefined => {
+  let n = node;
+  while (n && WRAPPERS.has(n.type)) n = fields(n.expression);
+  return n;
+};
+
+// a field's name, when it's written out: `a.b`, `{ b: … }`, `{ "b": … }`
+const keyName = (key: unknown, computed: unknown) => {
+  const k = fields(key);
+  if (!k || computed) return undefined;
+  if (k.type === "Identifier") return k.name as string;
+  if (k.type === "Literal" && typeof k.value === "string") return k.value;
+  return undefined;
+};
+
+const isMathCall = (node: Fields) => {
+  if (node.type !== "CallExpression") return false;
+  const callee = unwrap(fields(node.callee));
+  if (callee?.type !== "MemberExpression") return false;
+  const object = fields(callee.object);
+  return (
+    object?.type === "Identifier" &&
+    object.name === "Math" &&
+    MATH.has(keyName(callee.property, callee.computed) ?? "")
+  );
+};
+
+// the operations the rule weighs
+const isOperation = (node: Fields) =>
+  (node.type === "BinaryExpression" &&
+    ARITHMETIC.has(node.operator as string)) ||
+  (node.type === "AssignmentExpression" &&
+    COMPOUND.has(node.operator as string)) ||
+  node.type === "UpdateExpression" ||
+  isMathCall(node);
+
+const operandsOf = (node: Fields): Fields[] =>
+  (node.type === "BinaryExpression"
+    ? [node.left, node.right]
+    : node.type === "AssignmentExpression"
+      ? [node.left, node.right]
+      : node.type === "UpdateExpression"
+        ? [node.argument]
+        : (node.arguments as unknown[])
+  )
+    .map(fields)
+    .filter((n): n is Fields => n !== undefined);
+
+// the parent, past what wraps a value
+const outer = (node: Fields): [Fields | undefined, Fields] => {
+  let child = node;
+  let parent = fields(child.parent);
+  while (parent && WRAPPERS.has(parent.type)) {
+    child = parent;
+    parent = fields(child.parent);
+  }
+  return [parent, child];
+};
+
+// the name the value is given, if any: a variable, a field, an assignment's
+// target, a parameter's default, a JSX attribute. A `?:` or `??` passes its
+// value on, so its name is the one it's given
+const targetName = (node: Fields): string | undefined => {
+  const [parent, child] = outer(node);
+  if (!parent) return undefined;
+  switch (parent.type) {
+    case "ConditionalExpression":
+      return parent.test === child ? undefined : targetName(parent);
+    case "LogicalExpression":
+      return targetName(parent);
+    case "VariableDeclarator": {
+      const id = fields(parent.id);
+      return id?.type === "Identifier" ? (id.name as string) : undefined;
+    }
+    case "Property":
+    case "PropertyDefinition":
+      return parent.value === child
+        ? keyName(parent.key, parent.computed)
+        : undefined;
+    case "AssignmentExpression":
+    case "AssignmentPattern": {
+      if (parent.right !== child) return undefined;
+      const left = fields(parent.left);
+      if (left?.type === "Identifier") return left.name as string;
+      if (left?.type === "MemberExpression")
+        return keyName(left.property, left.computed);
+      return undefined;
+    }
+    case "JSXExpressionContainer": {
+      const attribute = fields(parent.parent);
+      const name = fields(attribute?.name);
+      return attribute?.type === "JSXAttribute" &&
+        name?.type === "JSXIdentifier"
+        ? (name.name as string)
+        : undefined;
+    }
+    default:
+      return undefined;
+  }
+};
+
+const rule = {
+  meta: {
+    type: "problem" as const,
+    docs: {
+      description:
+        "A screen shows money worked out by the server or @empire-cleaning/models, never its own (packages/lint/README.md)",
+    },
+    messages: {
+      ownMaths:
+        "Money worked out on a screen. Show the server's figure from the view, or call a function in @empire-cleaning/models named for the figure, beside the type it reads; a typed amount goes through MoneyField, which keeps it in cents (packages/lint/README.md, empire/money-maths).",
+    },
+  },
+  create(context) {
+    // a name that's money because of where it was declared, by scope
+    const declaredMoney = new Map<unknown, boolean>();
+
+    const resolve = (identifier: Fields) => {
+      const name = identifier.name as string;
+      for (
+        let scope: ReturnType<typeof context.sourceCode.getScope> | null =
+          context.sourceCode.getScope(identifier as never);
+        scope;
+        scope = scope.upper
+      ) {
+        const variable = scope.set.get(name);
+        if (variable) return variable;
+      }
+      return undefined;
+    };
+
+    // whether a declaration's binding of `name` holds money
+    const boundMoney = (name: Fields, declarator: Fields): boolean => {
+      const id = fields(declarator.id);
+      const init = fields(declarator.init);
+      if (!id || !init) return false;
+      if (id === name) return isMoney(init);
+      // { paidCents: paid } = …, or { paidCents } = …
+      if (id.type === "ObjectPattern")
+        return (id.properties as unknown[]).map(fields).some((p) => {
+          if (p?.type !== "Property") return false;
+          const value = fields(p.value);
+          const bound =
+            value?.type === "AssignmentPattern" ? fields(value.left) : value;
+          return bound === name && isMoneyName(keyName(p.key, p.computed));
+        });
+      // const [typed, setTyped] = useState(left)
+      if (id.type === "ArrayPattern")
+        return fields((id.elements as unknown[])[0]) === name && isMoney(init);
+      return false;
+    };
+
+    const isMoneyIdentifier = (identifier: Fields): boolean => {
+      if (isMoneyName(identifier.name)) return true;
+      const variable = resolve(identifier);
+      if (!variable) return false;
+      if (declaredMoney.has(variable)) return declaredMoney.get(variable)!;
+      // a name declared from itself, or from another in a loop, isn't money
+      declaredMoney.set(variable, false);
+      const money = variable.defs.some(
+        (d) =>
+          d.type === "Variable" &&
+          boundMoney(d.name as unknown as Fields, d.node as unknown as Fields),
+      );
+      declaredMoney.set(variable, money);
+      return money;
+    };
+
+    // whether a value is money: see the top of this file
+    function isMoney(value: Fields | undefined): boolean {
+      const node = unwrap(value);
+      if (!node) return false;
+      switch (node.type) {
+        case "Identifier":
+          return isMoneyIdentifier(node);
+        case "MemberExpression":
+          return isMoneyName(keyName(node.property, node.computed));
+        case "LogicalExpression":
+          return isMoney(fields(node.left)) || isMoney(fields(node.right));
+        case "ConditionalExpression":
+          return (
+            isMoney(fields(node.consequent)) || isMoney(fields(node.alternate))
+          );
+        case "CallExpression": {
+          const callee = unwrap(fields(node.callee));
+          if (callee?.type === "Identifier" && callee.name === "useState")
+            return isMoney(fields((node.arguments as unknown[])[0]));
+          return isOperation(node) && flagged(node);
+        }
+        default:
+          return isOperation(node) && flagged(node);
+      }
+    }
+
+    // whether an operation works money out
+    const flagged = (node: Fields): boolean =>
+      operandsOf(node).some(isMoney) || isMoneyName(targetName(node));
+
+    const check = (node: Fields) => {
+      if (!isOperation(node) || !flagged(node)) return;
+      // once, at the outermost: `Math.round(price * 100)` is one figure
+      for (let [parent] = outer(node); parent; [parent] = outer(parent)) {
+        if (isOperation(parent)) {
+          if (flagged(parent)) return;
+          break;
+        }
+        if (!(
+          parent.type === "ConditionalExpression" ||
+          parent.type === "LogicalExpression"
+        ))
+          break;
+      }
+      context.report({ node: node as never, messageId: "ownMaths" });
+    };
+
+    return {
+      BinaryExpression: (node) => check(node as unknown as Fields),
+      AssignmentExpression: (node) => check(node as unknown as Fields),
+      UpdateExpression: (node) => check(node as unknown as Fields),
+      CallExpression: (node) => check(node as unknown as Fields),
+    };
+  },
+} satisfies Rule;
+
+export default rule;
