@@ -48,7 +48,7 @@ A failed end-to-end check keeps its Playwright report and traces as an artifact 
 
 CodeQL is GitHub's default setup (no workflow here), on `main` and every PR into it; alerts: `gh api repos/CristianCrane/empire-cleaning/code-scanning/alerts`. A PR's scan reports only on the lines it changes, so its pass shows a fix only when the diff covers the alert's line; the alert closes on `main`'s next scan.
 
-One pnpm runs everywhere: the root `package.json`'s `packageManager`, which CI, Dependabot and Render read and a local pnpm switches to, so an upgrade edits that line alone. It stays at 11.23 or later: an older pnpm exits 0 on Dependabot's `pnpm update <name>@<version>` of an indirect dependency without changing it, so a security update of a transitive package fails as `security_update_not_possible`.
+One pnpm runs everywhere: the root `package.json`'s `packageManager`, which CI and Dependabot read and every other pnpm switches to (Render's fixed `npx --yes pnpm@11.18.0` too, so it stays as it is), so an upgrade edits that line alone. It stays at 11.23 or later: an older pnpm exits 0 on Dependabot's `pnpm update <name>@<version>` of an indirect dependency without changing it, so a security update of a transitive package fails as `security_update_not_possible`.
 
 # Test site
 
