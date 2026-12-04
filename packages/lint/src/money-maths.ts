@@ -26,7 +26,7 @@
 //
 // It can't see money in a name not marked as cents (a field's dollars),
 // maths in another file's function, a list of money not made by `.map`
-// in the same expression, or .astro markup, which oxlint doesn't read
+// where it's used (one kept in a variable first), or .astro markup, which oxlint doesn't read
 // (packages/lint/README.md).
 
 import { fields, type Fields, type Rule } from "./ast.ts";
@@ -175,19 +175,31 @@ const LIST_CALLS = new Set([
   "find",
 ]);
 
-// `x * 100` or `x / 100`: dollars to cents, or back
+// `x * 100`, `100 * x` or `x / 100`: dollars to cents, or back
 const isHundredth = (node: Fields) => {
   const operator = node.operator as string;
   if (!["*", "/", "*=", "/="].includes(operator)) return false;
-  const right = unwrap(fields(node.right));
-  const left = unwrap(fields(node.left));
-  return [left, right].some((n) => n?.type === "Literal" && n.value === 100);
+  const hundred = (n: Fields | undefined) =>
+    n?.type === "Literal" && n.value === 100;
+  // `100 / of` is a share, not dollars made from cents
+  return (
+    hundred(unwrap(fields(node.right))) ||
+    (operator === "*" && hundred(unwrap(fields(node.left))))
+  );
 };
 
-// inside text being built, as a CSS width's `${share * 100}%` is
-const inText = (node: Fields) => {
-  for (let n = fields(node.parent); n; n = fields(n.parent)) {
-    if (n.type === "TemplateLiteral") return true;
+// a CSS percentage: a template's part that goes on with "%", as a width's
+// `${share * 100}%` does. Any other text (`You pay ${…}`) is a figure a
+// person reads (critical review C12)
+const isPercent = (node: Fields) => {
+  let child = node;
+  for (let n = fields(node.parent); n; child = n, n = fields(n.parent)) {
+    if (n.type === "TemplateLiteral") {
+      const at = (n.expressions as unknown[]).map(fields).indexOf(child);
+      const next = fields((n.quasis as unknown[])[at + 1]);
+      const raw = (next?.value as { raw?: string } | undefined)?.raw ?? "";
+      return at >= 0 && raw.startsWith("%");
+    }
     if (
       n.type.endsWith("Statement") ||
       n.type.endsWith("Declarator") ||
@@ -266,7 +278,13 @@ const rule = {
         method === "reduce" ? 1 : 0
       ];
       if (fields(element) !== parameter) return false;
-      const list = unwrap(fields(callee.object));
+      return madeOfMoney(fields(callee.object));
+    };
+
+    // a list made by `.map(…)` whose callback gives money: an arrow's
+    // expression, or a body whose one return is money
+    const madeOfMoney = (value: Fields | undefined): boolean => {
+      const list = unwrap(value);
       if (list?.type !== "CallExpression") return false;
       const made = unwrap(fields(list.callee));
       if (
@@ -275,11 +293,24 @@ const rule = {
       )
         return false;
       const mapper = fields((list.arguments as unknown[])[0]);
-      const body = fields(mapper?.body);
+      if (!mapper?.type.includes("Function")) return false;
+      const body = fields(mapper.body);
+      if (body?.type !== "BlockStatement") return isMoney(body);
+      const returns = (body.body as unknown[])
+        .map(fields)
+        .filter((n) => n?.type === "ReturnStatement");
+      return returns.length === 1 && isMoney(fields(returns[0]!.argument));
+    };
+
+    // `for (const a of rows.map((r) => r.amountCents))`'s `a`
+    const loopOverMoney = (declarator: Fields): boolean => {
+      const declaration = fields(declarator.parent);
+      const loop = fields(declaration?.parent);
       return (
-        mapper?.type === "ArrowFunctionExpression" &&
-        body?.type !== "BlockStatement" &&
-        isMoney(body)
+        loop?.type === "ForOfStatement" &&
+        loop.left === declaration &&
+        fields(declarator.id)?.type === "Identifier" &&
+        madeOfMoney(fields(loop.right))
       );
     };
 
@@ -294,9 +325,9 @@ const rule = {
         const name = d.name as unknown as Fields;
         if (fromMoneyField(name)) return true;
         if (d.type === "Parameter") return listOfMoney(name);
-        return (
-          d.type === "Variable" && boundMoney(name, d.node as unknown as Fields)
-        );
+        if (d.type !== "Variable") return false;
+        const declarator = d.node as unknown as Fields;
+        return boundMoney(name, declarator) || loopOverMoney(declarator);
       });
       declaredMoney.set(variable, money);
       return money;
@@ -332,7 +363,7 @@ const rule = {
     const flagged = (node: Fields): boolean =>
       operandsOf(node).some(isMoney) ||
       isMoneyName(targetName(node)) ||
-      (isHundredth(node) && !inText(node));
+      (isHundredth(node) && !isPercent(node));
 
     const check = (node: Fields) => {
       if (!isOperation(node) || !flagged(node)) return;

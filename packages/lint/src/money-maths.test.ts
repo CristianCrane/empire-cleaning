@@ -35,6 +35,7 @@ new RuleTester().run("money-maths", rule, {
       code: "const most = rows.map((r) => r.hours).reduce((s, h) => s + h, 0)",
     },
     { code: "const width = `${(lane / of) * 100}%`" },
+    { code: "const width = `calc(${100 / of}% - 4px)`" },
     { code: "const width = (h) => `${Math.min((h / total) * 100, 100)}%`" },
     { code: "const input = { priceCents: option.priceCents }" },
     {
@@ -60,6 +61,30 @@ new RuleTester().run("money-maths", rule, {
       errors: one,
     },
     { code: "onSubmit(Math.round(price * 100), reason)", errors: one },
+    // dollars made into cents in text a person reads, or sends, isn't a
+    // CSS percentage: only a part going on with "%" is (critical review C12)
+    {
+      code: "const line = `Refund ${formatMoney(Math.round(typed * 100) - left)} more`",
+      errors: one,
+    },
+    {
+      code: "const a = <p>{`You pay ${formatMoney(Math.round(price * 100))}`}</p>",
+      ...tsx,
+      errors: one,
+    },
+    {
+      code: "fetch(`/api/refund?amount=${Math.round(price * 100)}`)",
+      errors: one,
+    },
+    // a .map list looped over, and a mapper with a body (critical review C13)
+    {
+      code: "let total = 0; for (const a of rows.map((r) => r.amountCents)) total += a",
+      errors: one,
+    },
+    {
+      code: "const t = rows.map((r) => { return r.amountCents }).reduce((s, a) => s + a, 0)",
+      errors: one,
+    },
     // dollars made into cents, the direction a lost cent goes to the
     // server: the target is money, the operands aren't named for it
     // (critical review C3)

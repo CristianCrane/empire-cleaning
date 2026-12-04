@@ -45,6 +45,7 @@ import { jobs } from "#features/jobs";
 import { currentPriceList } from "#features/price-list";
 import { properties } from "#features/properties";
 import { servicePlans } from "#features/service-plans";
+import { SEEDED } from "#features/services";
 import { settleOpenPayments } from "#features/payments";
 import {
   type Agent,
@@ -2276,6 +2277,47 @@ describe("refunding a paid Bill", () => {
       expect.objectContaining({ id: bill.id, outsideCents: 2000 }),
       expect.objectContaining({ id: later!.id, cents: -500, outsideCents: 0 }),
     ]);
+    expect(payment.outsideCents).toBe(2000);
+  });
+
+  // the same on the app's own path: Jen gives back $20 of the Bill, then
+  // marks the clean not done; next week's Bill takes it off beside another
+  // clean of Casey's, and the clean is done again (critical review C8)
+  test("what's back outside stays the first Bill's after the clean is undone and done again beside another", async () => {
+    const { office, me, bill, jobId } = await paidBill();
+    await refund(office, bill, 2000).expect(200);
+    const [done] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+    const cleanerId = done!.completedBy!;
+    // another clean that week, with no Deposit and add-ons, so the Bill is
+    // owed
+    const other = await acceptedJob({
+      startsAt: "2026-01-14T14:00:00Z",
+      byAccountId: me.id,
+      depositPercent: 0,
+      serviceKey: SEEDED.standard,
+      addOns: [
+        "Inside the oven",
+        "Inside the fridge",
+        "Inside the cabinets",
+        "Interior windows",
+      ],
+    });
+    const offered = await offerAssignment(other.id, cleanerId, me.id);
+    await confirmAssignment(cleanerId, offered.assignments[0]!.id);
+    await undoCompletion(jobId);
+    testClock().set(new Date("2026-01-14T17:00:00Z"));
+    await completeJob(cleanerId, other.id, {
+      condition: "moderate",
+      reports: [],
+    });
+    testClock().set(new Date("2026-01-19T15:00:00Z"));
+    await makeDueBills();
+    await completeJob(cleanerId, jobId, { condition: "moderate", reports: [] });
+
+    const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+    const payment = await paymentOf(row!);
+    expect(payment.bills.map((b) => b.outsideCents)).toEqual([2000, 0]);
+    expect(payment.bills[1]!.cents).toBeLessThan(0);
     expect(payment.outsideCents).toBe(2000);
   });
 
