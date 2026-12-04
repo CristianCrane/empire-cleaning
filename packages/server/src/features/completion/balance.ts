@@ -333,6 +333,10 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
     ),
     refundPlan(ledger, db),
   ]);
+  const chargesRefundedCents = ledger.charges.reduce(
+    (sum, c) => sum + c.refundedCents,
+    0,
+  );
   return {
     quotedCents: ledger.quotedCents,
     adjustmentsCents: ledger.adjustmentsCents,
@@ -343,6 +347,7 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
       kind: c.kind as ChargeView["kind"],
       amountCents: c.amountCents,
       refundedCents: c.refundedCents,
+      leftCents: c.amountCents - c.refundedCents,
       chargedAt: c.chargedAt.toISOString(),
       refunds: [...c.refunds]
         .sort((a, b) => a.refundedAt.getTime() - b.refundedAt.getTime())
@@ -351,6 +356,10 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
           refundedAt: r.refundedAt.toISOString(),
         })),
     })),
+    chargesRefundedCents,
+    refundedCents:
+      chargesRefundedCents +
+      ledger.bills.reduce((sum, b) => sum + b.refundedCents, 0),
     paidCents: ledger.paidCents,
     billedCents: ledger.billedCents,
     // each as its own page says where it stands
@@ -365,7 +374,15 @@ export const paymentOf = async (job: Job): Promise<JobPayment> => {
       refundedOutsideCents: billRefunded.outside(bill),
       cents,
       refundedCents,
+      leftCents: cents - refundedCents,
     })),
+    outsideCents: ledger.bills
+      .filter(({ bill }) => bill.totalCents > 0)
+      .reduce(
+        (sum, { bill, cents }) =>
+          sum + Math.min(cents, billRefunded.outside(bill)),
+        0,
+      ),
     owedCents: ledger.owedCents,
     undo: job.status === "completed" ? await undoGives(job, db) : null,
     // in the reply's language

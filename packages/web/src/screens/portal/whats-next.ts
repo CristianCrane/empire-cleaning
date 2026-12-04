@@ -33,6 +33,7 @@ import {
   sameDay,
   theTimeEs,
   type Language,
+  waitingTotal,
 } from "@empire-cleaning/models";
 import type { HomeTile } from "@empire-cleaning/ui";
 import { linkTo, sameHref } from "../../links.ts";
@@ -328,7 +329,7 @@ export function whatsNext(
   changes.sort((a, b) =>
     (a.change.lapsesAt ?? "").localeCompare(b.change.lapsesAt ?? ""),
   );
-  const changedCents = changes.reduce((sum, c) => sum + c.change.totalCents, 0);
+  const changedCents = waitingTotal(data.pastJobs);
   const firstBy = changes[0]?.change.lapsesAt;
   // one to review leads to its clean; several to where they all are
   const reviewHref =

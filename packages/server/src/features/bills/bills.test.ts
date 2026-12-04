@@ -295,6 +295,7 @@ describe("making Bills", () => {
         refundedOutsideCents: 0,
         cents: priceCents - depositCents,
         refundedCents: 0,
+        leftCents: priceCents - depositCents,
       },
     ]);
   });
@@ -2167,6 +2168,32 @@ describe("refunding a paid Bill", () => {
     expect(told.text).toContain(
       `We've refunded bill EC-000001, ${formatMoney(bill.totalCents)}, to your Test card ending 4242.`,
     );
+  });
+
+  // the figures the Office's Job page and the Client's receipt show, the
+  // server's, so no screen works them out (empire/money-maths)
+  test("the Job's payment says what's back of its Bill outside its ledger, and what's left of each part", async () => {
+    const { office, bill, jobId, depositCents } = await paidBill();
+    const payment = async () => {
+      const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+      return paymentOf(row!);
+    };
+    const share = bill.totalCents;
+    expect(await payment()).toMatchObject({
+      charges: [{ kind: "deposit", refundedCents: 0, leftCents: depositCents }],
+      chargesRefundedCents: 0,
+      refundedCents: 0,
+      outsideCents: 0,
+      bills: [{ cents: share, refundedCents: 0, leftCents: share }],
+    });
+
+    await refund(office, bill, 2000).expect(200);
+    // the Office's refund of the Bill is no part of the Job's ledger
+    expect(await payment()).toMatchObject({
+      refundedCents: 0,
+      outsideCents: 2000,
+      bills: [{ refundedOutsideCents: 2000, leftCents: share }],
+    });
   });
 
   test("more than is left, or after it changed, moves nothing and says why", async () => {

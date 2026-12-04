@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { useLoaderData, useNavigate } from "@tanstack/react-router";
 import { Receipt } from "lucide-react";
-import { catalog, type ClientPayment } from "@empire-cleaning/models";
+import {
+  catalog,
+  paymentsTotal,
+  type ClientPayment,
+} from "@empire-cleaning/models";
 import {
   Button,
   byMonth,
@@ -109,10 +113,7 @@ function Statement({ history }: { history: ClientPayment[] }) {
               {month}
             </Heading>
             <span className="text-sm text-fg-muted tabular-nums">
-              {signedMoney(
-                t.lang,
-                payments.reduce((sum, p) => sum + p.amountCents, 0),
-              )}
+              {signedMoney(t.lang, paymentsTotal(payments))}
             </span>
           </div>
           <Rows label={t.w.paymentsIn(month)} payments={payments} />

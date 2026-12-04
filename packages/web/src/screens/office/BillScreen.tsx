@@ -12,6 +12,7 @@ import {
   type BillView,
   type RefundBillOutcome,
   formats,
+  goingOf,
   messages,
   onItsPage,
   refundRefusals,
@@ -244,9 +245,7 @@ function refundAlerts(bill: BillView): (Alert | false)[] {
   // comes to and what's hers to do, once (#534's UX review U3), a warning
   // as it waits on her (U2): the server's figure, the badge's too (F24)
   const owed = bill.refundOwedCents;
-  const going = bill.refunds.filter(
-    (r) => r.kind !== "paidAgain" && r.state === "going",
-  );
+  const going = goingOf(bill);
   return [
     owed > 0 && {
       key: "refundFailed",
@@ -260,10 +259,10 @@ function refundAlerts(bill: BillView): (Alert | false)[] {
         </>
       ),
     },
-    going.length > 0 && {
+    going > 0 && {
       key: "refunding",
       tone: "info",
-      children: `A ${formatMoney(going.reduce((sum, r) => sum + r.cents, 0))} refund on this bill is going through, which usually takes under half an hour. This page shows it once it's done.`,
+      children: `A ${formatMoney(going)} refund on this bill is going through, which usually takes under half an hour. This page shows it once it's done.`,
     },
     bill.status === "paid" &&
       bill.refund?.held === "paying" && {

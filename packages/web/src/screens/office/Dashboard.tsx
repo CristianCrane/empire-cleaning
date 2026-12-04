@@ -11,7 +11,12 @@ import type {
   ScheduleDay,
   UnpaidKind,
 } from "@empire-cleaning/models";
-import { CLIENT_TO_APPROVE, MINUTE_MS, formats } from "@empire-cleaning/models";
+import {
+  CLIENT_TO_APPROVE,
+  MINUTE_MS,
+  formats,
+  owedOf,
+} from "@empire-cleaning/models";
 import {
   CalendarClock,
   CalendarDays,
@@ -268,16 +273,7 @@ export const tilesShow = (
   const unassigned = count("job_unassigned");
   const asked = count("quote_requested");
   const toDo = items.filter((item) => tileOf[item.kind] === "money").length;
-  const owedCents = items.reduce(
-    (sum, item) =>
-      sum +
-      (item.kind === "job_unpaid"
-        ? item.owedCents
-        : item.kind === "bill_unpaid"
-          ? item.bill.totalCents
-          : 0),
-    0,
-  );
+  const owedCents = owedOf(items);
   return {
     jobs: unassigned > 0 ? { hint: needCleaners(unassigned) } : {},
     quotes: asked > 0 ? { hint: `${asked} asked for` } : {},

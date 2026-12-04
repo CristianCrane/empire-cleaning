@@ -65,6 +65,7 @@ import {
   howLong,
   inLine,
   oneStop,
+  restAfterDeposit,
 } from "@empire-cleaning/models";
 import { waitLabelOf, waitOf } from "../QuoteParts.tsx";
 import { requestQuoteHref } from "./whats-next.ts";
@@ -727,7 +728,7 @@ function QuoteDetails({
                 />
                 <Figure
                   label={quote.weeklyBill ? t.w.restOnBill : t.w.restWhenDone}
-                  value={t.formatMoney(chosen.totalCents - chosen.depositCents)}
+                  value={t.formatMoney(restAfterDeposit(chosen))}
                 />
               </>
             )}

@@ -883,6 +883,20 @@ export type NeedsAttentionItem =
 
 export type NeedsAttentionKind = NeedsAttentionItem["kind"];
 
+// what's owed on the items needing attention, for the Dashboard's money
+// tile: each unpaid Job's Balance still owed, and each unpaid Bill's total
+export const owedOf = (items: NeedsAttentionItem[]) =>
+  items.reduce(
+    (sum, item) =>
+      sum +
+      (item.kind === "job_unpaid"
+        ? item.owedCents
+        : item.kind === "bill_unpaid"
+          ? item.bill.totalCents
+          : 0),
+    0,
+  );
+
 // A Job is Unassigned until its whole crew is Confirmed
 export type AssignmentStatus = "unassigned" | "assigned";
 
@@ -1560,6 +1574,11 @@ export type ClientPayment = {
   item: string | null;
 };
 
+// what payments come to, refunds below 0, as the Client's Payments page
+// totals a month's rows
+export const paymentsTotal = (payments: Pick<ClientPayment, "amountCents">[]) =>
+  payments.reduce((sum, p) => sum + p.amountCents, 0);
+
 // the payment provider's own payment form, shown in the browser so card
 // numbers never reach our server (ADR-0004). "test" is the fake provider's,
 // for tests: it needs no card.
@@ -1880,6 +1899,8 @@ export type ChargeView = {
   kind: "deposit" | "balance" | "fee";
   amountCents: number;
   refundedCents: number;
+  // what's kept of it: its amount less what's been refunded
+  leftCents: number;
   chargedAt: string;
   // each time some of it was given back, oldest first
   refunds: { amountCents: number; refundedAt: string }[];
@@ -1896,6 +1917,10 @@ export type JobPayment = {
   // owed on top of the price; 0 if none
   rescheduleFeeCents: number;
   charges: ChargeView[];
+  // what its own Charges have refunded, and that with what its Bills gave
+  // back of its shares (each Bill's refundedCents)
+  chargesRefundedCents: number;
+  refundedCents: number;
   // what has been taken, less refunds
   paidCents: number;
   // what weekly Bills have billed for it (ADR-0016), which they now owe
@@ -1917,11 +1942,20 @@ export type JobPayment = {
     // (its ledger's)
     cents: number;
     refundedCents: number;
+    // what's left of that share: cents less refundedCents. shareLeft
+    // reads it, as a Bill given back whole leaves none
+    leftCents: number;
     // what's back of the Bill that no Job's ledger counts: the Office's
     // "Refund this bill" or the provider's dashboard. A correction to the
     // Job after it gives that back again (#534's critical review C3, C14)
     refundedOutsideCents: number;
   })[];
+  // what its Bills gave back outside any Job's ledger (each Bill's
+  // refundedOutsideCents, of a Bill with a total), up to this clean's
+  // share of each: what a correction gives back again, which the Office's
+  // Job page says before it's done (#534's critical review C3, C14; UX
+  // review U14)
+  outsideCents: number;
   // still to take (positive) or to give back (negative)
   owedCents: number;
   // a done Job: what Mark not done gives back now when no weekly Bill
@@ -2011,6 +2045,14 @@ export type ClientPastJob = ClientJob & {
   // a No Access one's: when, why and what it cost
   noAccess: Pick<JobNoAccess, "recordedAt" | "reason" | "feeCents"> | null;
 };
+
+// what the increases waiting on a Client's answer come to, across their
+// cleans, as their Home and Job pages ask for them
+export const waitingTotal = (jobs: Pick<ClientPastJob, "waiting">[]) =>
+  jobs.reduce(
+    (sum, job) => sum + job.waiting.reduce((s, c) => s + c.totalCents, 0),
+    0,
+  );
 
 // one of the Client's Jobs, with its receipt once Completed. They see only
 // Adjustments that were applied or proposed to them, never ones still with
@@ -2395,15 +2437,15 @@ export const refundedAll = (
   bill.billRefundedCents > 0 &&
   bill.billRefundedCents >= Math.abs(bill.totalCents);
 
-// what's left of a clean's share on a Bill, as the Client's receipt and
-// the Office's Job page show it: none once the Bill is given back whole,
-// which gave back this clean's share too (#534's review F29)
+// what's left of a clean's share on a Bill, as the Client's receipt shows
+// it: none once the Bill is given back whole, which gave back this clean's
+// share too (#534's review F29). The Office's Job page shows leftCents as
+// it is, beside the Bill's Refunded badge
 export const shareLeft = (
   bill: Pick<BillSummary, "status" | "totalCents" | "billRefundedCents"> & {
-    cents: number;
-    refundedCents: number;
+    leftCents: number;
   },
-) => (refundedAll(bill) ? 0 : bill.cents - bill.refundedCents);
+) => (refundedAll(bill) ? 0 : bill.leftCents);
 
 // why the payment service turned a refund down at once, by its reason, as
 // the Office reads it on the Bill's row and in the dialog, with what to do
@@ -2525,6 +2567,13 @@ export type BillView = BillSummary & {
     why: string | null;
   } | null;
 };
+
+// what the refunds on a Bill still going through come to, as its page's
+// alert says; a second payment given back on its own isn't one of them
+export const goingOf = (bill: Pick<BillView, "refunds">) =>
+  bill.refunds
+    .filter((r) => r.kind !== "paidAgain" && r.state === "going")
+    .reduce((sum, r) => sum + r.cents, 0);
 
 // POST /api/bills/mine/:id/payment: what the Client entered in the payment
 // form (/api/payment-methods/form), a card, as its token; nothing is saved
