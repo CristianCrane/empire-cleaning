@@ -6,7 +6,7 @@ runs:
   steps:
     # the version comes from `packageManager` in the root package.json
     - uses: pnpm/action-setup@v6
-    - uses: actions/setup-node@v5
+    - uses: actions/setup-node@v6
       with:
         node-version: 24 # `engines` in the root package.json
         cache: pnpm
