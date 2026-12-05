@@ -1,0 +1,45 @@
+# Dependabot's version updates (ADR-0042). Each week, one PR holds the minor
+# and patch updates, and another the held packages' (below); a major opens a
+# PR of its own. A release of a package it updates is offered only once it's
+# 7 days old (cooldown), as most bad releases are pulled by then; a package
+# that update newly pulls in underneath gets pnpm's 1-day floor. Security
+# updates come apart from this file, as soon as they're published.
+#
+# The npm "minor-and-patch" PR merges itself once CI is green (ci.yml's
+# `merge` job). The "held" group's PR waits for a person. Most are held as
+# CI wouldn't see their update break, until a fuller check exists (#609):
+# Stripe runs on the nightly sandbox suite, not the PR's; resend's email,
+# which sends the sign-in links, is faked in tests; drizzle's release
+# candidates count as patches, and its migrations run on production's
+# database at every deploy, which CI never does. better-auth is held as
+# it's the sign-in itself (C3), though the tests do sign in through it.
+# `held` stays first, as a package goes in the first group it matches; ci.yml's HELD
+# names the same packages, should this file change (a server test checks
+# they match). GitHub Actions updates always wait for a person.
+#
+# Options: docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      held:
+        applies-to: version-updates
+        patterns: [stripe, "@stripe/*", better-auth, "drizzle-*", resend]
+        update-types: [minor, patch]
+      minor-and-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # the workflows and the composite actions they use
+  - package-ecosystem: github-actions
+    directories: [/, /.github/actions/*]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

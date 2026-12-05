@@ -3,11 +3,14 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { HOUR_MS } from "@empire-cleaning/models";
 import {
   builds,
   changedFiles,
+  ciOnMain,
   decide,
   fileAt,
+  headProblem,
   loads,
   outcome,
   seedCode,
@@ -228,6 +231,73 @@ test("a deploy Render marks inactive is still going, not live", () => {
   expect(outcome([{ id: 6, sha: TARGET, state: "inactive" }], 5, TARGET)).toBe(
     "going",
   );
+});
+
+// which commits the test site may deploy, those that passed CI on main, and
+// whether main is red; newest run first, as GitHub lists them (ADR-0042)
+describe("how a commit did in CI on main", () => {
+  const ran = (
+    event: string,
+    conclusion: string | null,
+    head_branch = "main",
+  ) => ({ event, head_branch, conclusion });
+  test.each([
+    ["passed when pushed", [ran("push", "success")], "passed"],
+    [
+      "passed when run by hand after Dependabot's merge, as its push starts no run",
+      [ran("workflow_dispatch", "success")],
+      "passed",
+    ],
+    [
+      "passed, though a newer run on it was cancelled",
+      [ran("workflow_dispatch", "cancelled"), ran("push", "success")],
+      "passed",
+    ],
+    [
+      "passed on a rerun after failing",
+      [ran("push", "success"), ran("push", "failure")],
+      "passed",
+    ],
+    ["failed when its run failed", [ran("push", "failure")], "failed"],
+    ["failed when its run timed out", [ran("push", "timed_out")], "failed"],
+    ["no verdict while its run is going", [ran("push", null)], "none"],
+    [
+      "no verdict when its run was cancelled",
+      [ran("push", "cancelled")],
+      "none",
+    ],
+    ["no verdict with no run of its own", [], "none"],
+    [
+      "not a fork's pull request out of its own main",
+      [ran("pull_request", "success"), ran("push", "failure")],
+      "failed",
+    ],
+    [
+      "not a run by hand on another branch",
+      [ran("workflow_dispatch", "failure", "fix")],
+      "none",
+    ],
+  ])("%s", (_case, runs, expected) => {
+    expect(ciOnMain(runs)).toBe(expected);
+  });
+});
+
+// when main's newest commit, left behind, fails the nightly run (review C14,
+// C15: a Dependabot merge's run notifies no person)
+describe("main's newest commit fails the nightly run", () => {
+  const hours = (count: number) => count * HOUR_MS;
+  test("when it failed CI, however new", () => {
+    expect(headProblem("failed", hours(1))).toMatch(/^failed CI/);
+  });
+  test("when it has had no run finish for a day, as when its run never started", () => {
+    expect(headProblem("none", hours(25))).toMatch(/^has had no CI run/);
+  });
+  test("not while its run may still be going", () => {
+    expect(headProblem("none", hours(23))).toBeUndefined();
+  });
+  test("not when it passed", () => {
+    expect(headProblem("passed", hours(48))).toBeUndefined();
+  });
 });
 
 // which commit's code a seed Action runs (review C14: the seeds sit in

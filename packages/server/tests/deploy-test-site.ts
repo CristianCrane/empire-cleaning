@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { matchesGlob, posix } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { DAY_MS } from "@empire-cleaning/models";
 import {
   type BuildFilter,
   parseBlueprint,
@@ -174,20 +175,27 @@ export const changedFiles = (from: string, to: string, cwd?: string) =>
     .filter(Boolean);
 
 // a file's text at a commit, or undefined where there's none: `cat-file blob`,
-// as `git show` reads a folder too, as its listing
+// as `git show` reads a folder too, as its listing. Git's complaint about a
+// folder or a missing path is expected here, so it's kept out of the log.
 export const fileAt = (at: string, path: string, cwd?: string) => {
   try {
-    return run("git", ["cat-file", "blob", `${at}:${path}`], cwd);
+    return run("git", ["cat-file", "blob", `${at}:${path}`], cwd, "pipe");
   } catch {
     return undefined;
   }
 };
 
-const run = (command: string, args: string[], cwd?: string) =>
+const run = (
+  command: string,
+  args: string[],
+  cwd?: string,
+  stderr: "inherit" | "pipe" = "inherit",
+) =>
   execFileSync(command, args, {
     cwd,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", stderr],
   }).trim();
 
 const REPO = process.env.GITHUB_REPOSITORY ?? "CristianCrane/empire-cleaning";
@@ -206,17 +214,65 @@ const stateOf = (id: number) =>
 const liveCommit = (service: string) =>
   records(service).find(({ id }) => stateOf(id) === "success")?.sha;
 
-// the newest of main's last 50 merges whose CI run on main passed: CI's own
-// run, not a check that only shares its name
-const greenCommit = () =>
+export type Run = {
+  event: string;
+  head_branch: string | null;
+  conclusion: string | null;
+};
+// how a commit did in CI on main, from its runs there: a run pushed, or run
+// by hand after Dependabot's merge (ADR-0042), not a pull request's (a
+// fork's PR from its own main has head branch main too). Any one that
+// passed counts, so a newer run cancelled on the same commit doesn't hide
+// it; one that failed, with none passed, is a red main; else no verdict
+// yet (still going, cancelled, or no run of its own).
+export const ciOnMain = (runs: Run[]) => {
+  const conclusions = runs
+    .filter(
+      ({ event, head_branch }) =>
+        (event === "push" || event === "workflow_dispatch") &&
+        head_branch === "main",
+    )
+    .map(({ conclusion }) => conclusion);
+  if (conclusions.includes("success")) return "passed";
+  if (
+    conclusions.some((conclusion) =>
+      ["failure", "timed_out", "startup_failure"].includes(conclusion ?? ""),
+    )
+  )
+    return "failed";
+  return "none";
+};
+
+// what's wrong with main's newest commit when the test site stays behind it,
+// so this run fails and GitHub emails it: a Dependabot merge's run notifies
+// no person (ADR-0042). A commit with no verdict a day on had its run never
+// start, as when the merge job's run by hand failed: a newer push would be
+// main's newest commit instead.
+export const headProblem = (
+  verdict: ReturnType<typeof ciOnMain>,
+  ageMs: number,
+) => {
+  if (verdict === "failed") return "failed CI, so fix main's CI";
+  if (verdict === "none" && ageMs > DAY_MS)
+    return "has had no CI run finish for a day, so run it: gh workflow run ci.yml --ref main";
+  return undefined;
+};
+
+// a commit's CI runs on main: CI's own, not a check that only shares its
+// name. Not the API's status=success filter, which on 2026-12-04 left out
+// 05191398's passed run.
+const ciOf = (sha: string) =>
+  ciOnMain(
+    gh<{ workflow_runs: Run[] }>(
+      `repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&per_page=100&head_sha=${sha}`,
+    ).workflow_runs,
+  );
+
+// main's last 50 merges, newest first
+const recentMerges = () =>
   run("git", ["rev-list", "--first-parent", "--max-count=50", "origin/main"])
     .split("\n")
-    .find(
-      (sha) =>
-        gh<{ workflow_runs: { conclusion: string | null }[] }>(
-          `repos/${REPO}/actions/workflows/ci.yml/runs?event=push&per_page=1&head_sha=${sha}`,
-        ).workflow_runs[0]?.conclusion === "success",
-    );
+    .filter(Boolean);
 
 const isAncestor = (a: string, b: string) => {
   try {
@@ -386,7 +442,23 @@ const main = async (args: string[]) => {
     return;
   }
   const dryRun = args.includes("--dry-run");
-  const target = greenCommit();
+  const merges = recentMerges();
+  const target = merges.find((sha) => ciOf(sha) === "passed");
+  // the test site still goes to the last green commit, as people's PRs
+  // would be red for a cause not theirs
+  const head = merges[0];
+  const problem =
+    head && head !== target
+      ? headProblem(
+          ciOf(head),
+          Date.now() -
+            Number(run("git", ["log", "-1", "--format=%ct", head])) * 1000,
+        )
+      : undefined;
+  if (head && problem)
+    fail([
+      `Main's newest commit, ${short(head)}, ${problem}. The test site stays behind it.`,
+    ]);
   if (!target)
     return fail([
       "None of main's last 50 merges passed CI, so nothing deploys: fix main's CI first.",

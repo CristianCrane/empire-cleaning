@@ -7,14 +7,20 @@ name: CI
 # would cancel the one still going (below), and its skipped jobs would pass
 # as All checks, as a skipped job counts as passing even when required. A
 # retargeted PR keeps the checks on its head commit, which main reads; its
-# next push runs CI against the new base.
+# next push runs CI against the new base. Run by hand (workflow_dispatch) on
+# main after Dependabot's merge, as that merge's push starts no run (`merge`,
+# below).
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
-# a newer push to a pull request cancels the run still going; runs on main
-# each finish
+# A newer push to a pull request cancels the run still going. A run on main
+# is never cancelled once started, but one waiting behind it can be replaced
+# by a newer one (GitHub keeps one waiting run per group), so a commit on
+# main may have no run of its own: the test site deploys only a commit whose
+# own run passed (packages/server/tests/deploy-test-site.ts).
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -173,3 +179,62 @@ jobs:
         run: |
           echo "$RESULTS"
           jq -e 'all(. == "success")' <<< "$RESULTS"
+
+  # Dependabot's weekly minor-and-patch PR merges itself once All checks
+  # passes (ADR-0042; which updates join it: .github/dependabot.yml). A
+  # security update, a major, the `held` group and GitHub Actions updates
+  # wait for a person. The merge is made with this run's token, and GitHub
+  # starts no workflow from that token's push, so the job then runs CI on
+  # main by hand (workflow_dispatch, which that token may start): the
+  # nightly test site deploys only a commit whose run on main passed.
+  merge:
+    name: Merge Dependabot's update
+    needs: all
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.actor == 'dependabot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && startsWith(github.head_ref, 'dependabot/npm_and_yarn/')
+    runs-on: ubuntu-latest
+    permissions:
+      # merge the PR
+      contents: write
+      pull-requests: write
+      # run CI on main
+      actions: write
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Merge and run CI on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GROUP: ${{ steps.meta.outputs.dependency-group }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          NAMES: ${{ steps.meta.outputs.dependency-names }}
+          MAINTAINER_CHANGES: ${{ steps.meta.outputs.maintainer-changes }}
+          # dependabot.yml's `held` group again, should that file change
+          # (packages/server/src/dependabot.test.ts checks they match)
+          HELD: ^(stripe|@stripe/.*|better-auth|drizzle-.*|resend)$
+        run: |
+          echo "group=$GROUP update=$UPDATE_TYPE maintainer-changes=$MAINTAINER_CHANGES"
+          echo "names=$NAMES"
+          if [ "$GROUP" != minor-and-patch ]; then
+            echo "Not the minor-and-patch group: left for a person."; exit 0
+          fi
+          case "$UPDATE_TYPE" in
+            version-update:semver-minor|version-update:semver-patch) ;;
+            *) echo "Not a minor or patch update: left for a person."; exit 0 ;;
+          esac
+          if [ "$MAINTAINER_CHANGES" = true ]; then
+            echo "A package changed maintainers: left for a person."; exit 0
+          fi
+          if tr ',' '\n' <<< "$NAMES" | sed 's/^ *//' | grep -Eq "$HELD"; then
+            echo "Holds a held package: left for a person."; exit 0
+          fi
+          # fails, leaving the PR open, if a newer push landed since CI ran
+          gh pr merge "$PR" --merge --match-head-commit "$HEAD_SHA"
+          gh workflow run ci.yml --ref main || { sleep 30; gh workflow run ci.yml --ref main; }
