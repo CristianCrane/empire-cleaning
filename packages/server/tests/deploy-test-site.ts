@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { matchesGlob, posix } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { DAY_MS } from "@empire-cleaning/models";
 import {
   type BuildFilter,
   parseBlueprint,
@@ -242,6 +243,21 @@ export const ciOnMain = (runs: Run[]) => {
   return "none";
 };
 
+// what's wrong with main's newest commit when the test site stays behind it,
+// so this run fails and GitHub emails it: a Dependabot merge's run notifies
+// no person (ADR-0042). A commit with no verdict a day on had its run never
+// start, as when the merge job's run by hand failed: a newer push would be
+// main's newest commit instead.
+export const headProblem = (
+  verdict: ReturnType<typeof ciOnMain>,
+  ageMs: number,
+) => {
+  if (verdict === "failed") return "failed CI, so fix main's CI";
+  if (verdict === "none" && ageMs > DAY_MS)
+    return "has had no CI run finish for a day, so run it: gh workflow run ci.yml --ref main";
+  return undefined;
+};
+
 // a commit's CI runs on main: CI's own, not a check that only shares its
 // name. Not the API's status=success filter, which on 2026-12-04 left out
 // 05191398's passed run.
@@ -428,13 +444,20 @@ const main = async (args: string[]) => {
   const dryRun = args.includes("--dry-run");
   const merges = recentMerges();
   const target = merges.find((sha) => ciOf(sha) === "passed");
-  // A red main fails this run, so GitHub emails it, while the test site
-  // stays on the last green commit: a Dependabot merge's run notifies no
-  // person (ADR-0042), and people's PRs would be red for a cause not theirs
+  // the test site still goes to the last green commit, as people's PRs
+  // would be red for a cause not theirs
   const head = merges[0];
-  if (head && head !== target && ciOf(head) === "failed")
+  const problem =
+    head && head !== target
+      ? headProblem(
+          ciOf(head),
+          Date.now() -
+            Number(run("git", ["log", "-1", "--format=%ct", head])) * 1000,
+        )
+      : undefined;
+  if (head && problem)
     fail([
-      `Main's newest commit, ${short(head)}, failed CI, so the test site stays behind it: fix main's CI.`,
+      `Main's newest commit, ${short(head)}, ${problem}. The test site stays behind it.`,
     ]);
   if (!target)
     return fail([

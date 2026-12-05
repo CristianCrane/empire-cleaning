@@ -3,12 +3,14 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { HOUR_MS } from "@empire-cleaning/models";
 import {
   builds,
   changedFiles,
   ciOnMain,
   decide,
   fileAt,
+  headProblem,
   loads,
   outcome,
   seedCode,
@@ -277,6 +279,24 @@ describe("how a commit did in CI on main", () => {
     ],
   ])("%s", (_case, runs, expected) => {
     expect(ciOnMain(runs)).toBe(expected);
+  });
+});
+
+// when main's newest commit, left behind, fails the nightly run (review C14,
+// C15: a Dependabot merge's run notifies no person)
+describe("main's newest commit fails the nightly run", () => {
+  const hours = (count: number) => count * HOUR_MS;
+  test("when it failed CI, however new", () => {
+    expect(headProblem("failed", hours(1))).toMatch(/^failed CI/);
+  });
+  test("when it has had no run finish for a day, as when its run never started", () => {
+    expect(headProblem("none", hours(25))).toMatch(/^has had no CI run/);
+  });
+  test("not while its run may still be going", () => {
+    expect(headProblem("none", hours(23))).toBeUndefined();
+  });
+  test("not when it passed", () => {
+    expect(headProblem("passed", hours(48))).toBeUndefined();
   });
 });
 
