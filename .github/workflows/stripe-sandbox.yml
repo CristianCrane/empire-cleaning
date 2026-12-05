@@ -28,7 +28,7 @@ jobs:
     name: Payment Gateway contract on Stripe
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm --filter @empire-cleaning/server stripe:sandbox
         env:
@@ -42,7 +42,7 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/playwright
       - run: docker compose up --detach --wait postgres_test

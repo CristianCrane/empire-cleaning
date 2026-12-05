@@ -20,7 +20,7 @@ jobs:
     name: Add testers to the test database
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # the history the seed's code is picked from (test-server-code), its
           # files fetched as read
