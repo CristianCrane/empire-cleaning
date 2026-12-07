@@ -28,6 +28,9 @@ const buildSite = async () => {
   const [result] = (await build({
     root,
     configFile: false,
+    // the build's progress lines go straight to stdout, past the config's
+    // `silent`; its warnings and errors still print
+    logLevel: "warn",
     plugins: monitoringBuild("web"),
     build: {
       outDir: "dist",
