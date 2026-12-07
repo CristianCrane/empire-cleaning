@@ -53,7 +53,6 @@ export default mergeConfig(
   viteConfig,
   defineConfig({
     test: {
-      // a passing test's output stays out of the log (docs/testing.md)
       silent: "passed-only",
       projects: [
         {
