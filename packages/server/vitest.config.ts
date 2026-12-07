@@ -5,6 +5,8 @@ import { testEnv } from "./tests/setup/testEnv.ts";
 
 export default defineConfig({
   test: {
+    // a passing test's output stays out of the log (docs/testing.md)
+    silent: "passed-only",
     maxWorkers: TEST_WORKERS,
     projects: [
       {

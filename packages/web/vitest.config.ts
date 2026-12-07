@@ -23,6 +23,8 @@ export default mergeConfig(
     // same time failed; like the design system's, it moves to the next free one
     server: { strictPort: false },
     test: {
+      // a passing test's output stays out of the log (docs/testing.md)
+      silent: "passed-only",
       include: ["src/**/*.test.tsx"],
       passWithNoTests: true,
       browser: {

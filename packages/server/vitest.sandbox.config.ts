@@ -11,6 +11,8 @@ if (existsSync(".env")) process.loadEnvFile(".env");
 
 export default defineConfig({
   test: {
+    // a passing test's output stays out of the log (docs/testing.md)
+    silent: "passed-only",
     name: "stripe-sandbox",
     environment: "node",
     include: ["tests/contract/*.sandbox.test.ts"],
