@@ -40,6 +40,10 @@ How each package's tests run is in its README.
 
 **What Stripe.js answers in the browser can be shown, not left a guess**: a sandbox's keys in `packages/server/.env`, an intent made with the secret key, and Stripe.js in headless Chromium on a plain local page (pressing 3D Secure's test page in its frames). That's how the `_authentication_failure` codes were shown, against the type a reviewer recalled (PR #354).
 
+### Every Vitest suite
+
+**Each `vitest.config.ts` sets `silent: "passed-only"`, so a test doesn't mute its own `console` output by hand.** A passing test's console output (the Sentry plugin's refused upload with its stack) read as a failure in CI's log; agents' runs already hid it, as Vitest's agent reporter sets the same. A failing test still prints its output, often the line that says why. Recheck it on a Vitest major bump (#619). A tool writing straight to stdout gets its own off-switch: Vite's `logLevel: "warn"` (vite.test.ts's `buildSite`), pino's `LOG_LEVEL: "silent"` (server's testEnv.ts).
+
 ### Server tests (Vitest)
 
 **The server's test clock stands still, so two `clock.now()` reads in one request always agree; a test of their order makes it tick on each read** (`vi.spyOn(testClock(), "now")`, as assignments.test.ts's "is booked the moment its Deposit is taken", #493).
