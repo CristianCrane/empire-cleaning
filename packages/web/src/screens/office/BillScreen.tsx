@@ -67,7 +67,7 @@ const heldBy = (bill: BillView) => {
 // whole Bill as the Client sees it, where it stands, and while it's due,
 // voiding it (cancelling, on screen) or recording a payment made another
 // way. Once its payment didn't go through or it's late, recording one is
-// the page's next step (the `ui` skill), unless it's a payment we try
+// the page's next step, unless it's a payment we try
 // again ourselves (ADR-0022). While a payment on it may still take the
 // money, both are greyed, and its alert says why (canCancelOrRecord, the
 // server's answer); while the Client's bank asks them to

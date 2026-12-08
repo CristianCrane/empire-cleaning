@@ -26,8 +26,8 @@ export type CleanState = {
 // failure; unpaid; then a price change to OK), then what happened, a payment
 // we try again ourselves after those, as it waits on us ("Payment pending",
 // a Bill's word for it too), and the same word on each of
-// their screens, the Cleans list and the clean's page (the `ui` skill, a
-// screen says only what's true for this reader now). A list row leaves the
+// their screens, the Cleans list and the clean's page (a screen
+// says only what's true for this reader now). A list row leaves the
 // plain states, booked and done, unbadged; the clean's page shows them
 // (`plain`), and a row with none has none, so a list's Status shows only
 // while a row has one.

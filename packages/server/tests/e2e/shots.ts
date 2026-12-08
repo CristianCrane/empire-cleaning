@@ -639,8 +639,8 @@ const prototypeIn = (screen: string) => {
 // every layout × case of a prototype at each width, at rest (#502): this
 // checkout alone, as a prototype has no before, and nothing published, as a
 // prototype branch is no PR. The copies and an index.md showing them, case
-// by case, stay in the git dir's pr-shots/, for the ux-reviewer and the user
-// to read
+// by case, stay in the git dir's pr-shots/, for the user to
+// read
 const prototype = (screen: string, context: Context) => {
   const { dir, after } = context;
   const { pkg, spec } = prototypeIn(screen);
