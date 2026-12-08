@@ -178,6 +178,6 @@ Seven types, each drawn by its layout in `packages/ui/src/layouts/` (ADR-0031): 
 2. **Prototype** on a `prototype-<screen>` branch off main, which has the kit (#502): made-up data for every state, usually three layouts. Push it and keep it as the record; it never becomes a PR. A package it adds stays on its branch, as main would carry a dependency nothing uses, which `pnpm lint:unused` (knip) turns down. How to make and run one: `packages/web/README.md`, Prototypes.
 3. **Pick** one with the user, noting any tweaks.
 4. **Build** on a `ux-<screen>` branch, through its type's layout (a change to every screen of a type is a change to its layout), with its tests: e2e on phone and desktop, axe light and dark (`expectAccessible`), the layout test at every width, and a Guest's, Client's or Cleaner's screen in Spanish too (`expectFitsInBoth`). Moving a screen onto its layout drops nothing by accident (#432's review found three drops, #434's two more); a part dropped on purpose says why in the PR.
-5. **Record**, each as a note to the doc curator now, not an edit: the pick on its screen-map entry, a new screen's entry, a new rule with its why, and a Storybook pattern if it carries over.
+5. **Record** the pick on its screen-map entry, a new screen's entry, a new rule with its why, and a Storybook pattern if it carries over.
 
-Steps 2 and 3 are for a new flow or a new look only. Any other change has its design reviewed before its code (the `ui` skill's Settling a screen), and is still recorded.
+Steps 2 and 3 are for a new flow or a new look only. Any other change has its design reviewed before its code, and is still recorded.
