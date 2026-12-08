@@ -21,18 +21,16 @@ The labels and what each means: `docs/agents/triage-labels.md`.
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. `docs/map.md` says what each doc holds and when to read it.
 
-The files `docs/map.md` lists are the doc curator's alone, so each fact sits in one place, short (.dotfiles#61): a change leaves a note instead, as the `change` skill's Build says.
-
 ## UX
 
-Before designing, prototyping, reviewing or changing any screen, or writing words a person reads (a server message, an email), load the `ui` skill, then read the UX files `docs/map.md` says to read for it: this product's rules, its words, and the screen's entry in the screen map, so a pick isn't undone by accident. A pick can sit on another screen's entry (where a failed charge is retried is Client portal > Your card's, though Client portal > Home's alert follows it). Record a new decision as `docs/ux.md`'s Changing a screen says.
+Before designing, prototyping, reviewing or changing any screen, or writing words a person reads (a server message, an email), read the UX files `docs/map.md` says to read for it: this product's rules, its words, and the screen's entry in the screen map, so a pick isn't undone by accident. A pick can sit on another screen's entry (where a failed charge is retried is Client portal > Your card's, though Client portal > Home's alert follows it). Record a new decision as `docs/ux.md`'s Changing a screen says.
 
 A PR that changes a screen shows it before and after: `pnpm pr:shots <spec> "<test title>"` makes the screenshots and prints the table for the PR body (`packages/web/README.md`, Testing).
 
-A rule both the server and a screen run lives in `@empire-cleaning/models`, as the Suggested Price does: the one copy, not a second (the rule: the `ui` skill, "Rules the server keeps").
+A rule both the server and a screen run lives in `@empire-cleaning/models`, as the Suggested Price does: the one copy, not a second.
 
 ## Tests
 
-Before writing a test, changing how tests start, stop or wait, chasing one that fails or runs slow, or claiming what a build leaves out, load the `testing` skill, then read `docs/testing.md`: this repo's test rules, helpers and budgets. Before chasing a failure or timing a change, search issues, open and closed, for the test, its file and the symptom (`gh issue list --state all --search …`): the same failure has turned up twice already.
+Before writing a test, changing how tests start, stop or wait, chasing one that fails or runs slow, or claiming what a build leaves out, read `docs/testing.md`: this repo's test rules, helpers and budgets. Before chasing a failure or timing a change, search issues, open and closed, for the test, its file and the symptom (`gh issue list --state all --search …`): the same failure has turned up twice already.
 
-For the `change` skill, which says when each runs: the quick tests are `pnpm test:change`, naming the specs for the screens a change touches (`packages/web/README.md`), and the Checks (the CI table in `README.md`); the full suite is CI, on the PR (ADR-0026). A newer push cancels the run still going, and a cancelled run isn't a failure but hides one: read `gh run list` conclusions (cancelled vs failure; 2026-10-27, when cancelled runs read as failed builds).
+The quick tests are `pnpm test:change`, naming the specs for the screens a change touches (`packages/web/README.md`), and the Checks (the CI table in `README.md`); the full suite is CI, on the PR (ADR-0026). A newer push cancels the run still going, and a cancelled run isn't a failure but hides one: read `gh run list` conclusions (cancelled vs failure; 2026-10-27, when cancelled runs read as failed builds).

@@ -17,12 +17,12 @@ import { Menu, MenuItem, MenuSeparator } from "../Menu.tsx";
 // Something done to the whole page's subject: a dialog it opens (given its
 // open state), another page, somewhere outside the app (`externalHref`: a
 // phone number to call, a map's directions, opened in a new tab), or a thing
-// done straight away. `danger` loses what can't be got back (the `ui`
-// skill): red, and last; alone, outlined in red. `isPending` while one done
+// done straight away. `danger` loses what can't be got back: red,
+// and last; alone, outlined in red. `isPending` while one done
 // straight away still runs (starting a Draft): its Button, or what holds it
 // (the split button's arrow, the ⋯), shows it, so the press is seen to be
 // heard. `isDisabled` while the page's goal needs it but it can't be done
-// yet: greyed, with why beside it (the `ui` skill): the page's alert says
+// yet: greyed, with why beside it: the page's alert says
 // why, and `why` says it again in short under the item in a menu, which
 // may cover the alert as it opens
 export type PageAction = {
@@ -102,7 +102,7 @@ function useDialogs(actions: PageAction[]) {
 // then), a List's primary, an empty List's way to fill it, and the split
 // button's main half. A `danger` one is outlined in red wherever it is:
 // a page's next step never destroys, as the step a page leads to is done
-// in the primary's colour (the `ui` skill)
+// in the primary's colour
 export function ActionButton({
   action,
   variant,
