@@ -23,14 +23,23 @@ test("is a comfortable tap target", async () => {
 });
 
 test("shows the focus ring for keyboard focus but not for taps", async () => {
-  const screen = await render(<Button>Confirm</Button>);
+  // Tab starts from the field, not from a blur(): where Tab goes after a
+  // blur() is the browser's call, and Chrome 159 stopped returning to the
+  // Button (Playwright 1.65)
+  const screen = await render(
+    <>
+      <input aria-label="Name" />
+      <Button>Confirm</Button>
+    </>,
+  );
   const button = screen.getByRole("button").element();
 
   await screen.getByRole("button").click();
   expect(getComputedStyle(button).outlineWidth).toBe("0px");
 
-  (button as HTMLElement).blur();
+  await screen.getByRole("textbox", { name: "Name" }).click();
   await userEvent.tab();
+  expect(document.activeElement).toBe(button);
   expect(getComputedStyle(button).outlineWidth).toBe("2px");
 });
 
