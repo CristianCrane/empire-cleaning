@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import Stripe from "stripe";
 import { describe, expect, test, vi } from "vitest";
 import { testMonitoring } from "../../../tests/harness.ts";
-import { StripePaymentGateway } from "./stripe.ts";
+import { API_VERSION, StripePaymentGateway } from "./stripe.ts";
 
 const WEBHOOK_SECRET = "whsec_fake";
 
@@ -16,15 +16,32 @@ const gateway = () => {
   return { stripe, client: stripe["stripe"] };
 };
 
-// what Stripe really sent, recorded in a sandbox (pnpm stripe:record, in
-// tests/contract/record-stripe.ts)
+// what Stripe really sent, recorded in a sandbox (tests/contract/
+// record-stripe.ts, whose header says how)
+const RECORDINGS = new URL(
+  "../../../tests/stripe-recordings/",
+  import.meta.url,
+);
 const recorded = <T = Record<string, unknown>>(name: string): T =>
-  JSON.parse(
-    readFileSync(
-      new URL(`../../../tests/stripe-recordings/${name}.json`, import.meta.url),
-      "utf8",
-    ),
-  ) as T;
+  JSON.parse(readFileSync(new URL(`${name}.json`, RECORDINGS), "utf8")) as T;
+
+// Replies recorded at another API version are what Stripe no longer sends
+// us. The events say which version they were sent at, and one run records
+// every reply, so the events stand for them all.
+test("the recordings are at the API version the adapter pins", () => {
+  const versions = readdirSync(RECORDINGS)
+    .map((file) => file.replace(/\.json$/, ""))
+    .flatMap((name) => {
+      const { api_version } = recorded<{ api_version?: string }>(name);
+      return api_version ? [{ name, api_version }] : [];
+    });
+
+  expect(versions).not.toEqual([]);
+  expect(
+    versions.filter(({ api_version }) => api_version !== API_VERSION),
+    `recordings at another version than ${API_VERSION}: record them again on this branch, with Actions → Record Stripe → Run workflow, or gh workflow run record-stripe.yml --ref <branch>`,
+  ).toEqual([]);
+});
 
 const charge = (stripe: StripePaymentGateway) =>
   stripe.charge({

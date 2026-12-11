@@ -1,9 +1,9 @@
 // Records what Stripe really sends, for the adapter's own tests
 // (src/services/payment-gateway/stripe.test.ts) to answer with, rather than
 // replies written by hand (#241). Record them again when the adapter or its
-// pinned API version changes. The Record Stripe workflow runs this on a
-// branch and commits the recordings to it (.github/workflows/
-// record-stripe.yml):
+// pinned API version changes; stripe.test.ts fails while any recording is
+// at another version. The Record Stripe workflow runs this on a branch and
+// commits the recordings to it (.github/workflows/record-stripe.yml):
 //
 //   gh workflow run record-stripe.yml --ref <branch>
 //
