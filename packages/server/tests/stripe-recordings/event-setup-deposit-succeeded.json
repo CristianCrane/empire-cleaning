@@ -1,11 +1,11 @@
 {
-  "id": "evt_1UXlxsLqGDuiGNnB0mykuoRc",
+  "id": "evt_1UlZLWLqGDuiGNnBM4gJ5S24",
   "object": "event",
   "api_version": "2026-09-30.endive",
-  "created": 1793728664,
+  "created": 1797016750,
   "data": {
     "object": {
-      "id": "seti_1UXlxrLqGDuiGNnBglR9zq8v",
+      "id": "seti_1UlZLVLqGDuiGNnB5VBfU3Lo",
       "object": "setup_intent",
       "allowed_payment_method_types": [
         "card"
@@ -14,14 +14,14 @@
       "automatic_payment_methods": null,
       "cancellation_reason": null,
       "client_secret": "redacted_secret",
-      "created": 1793728663,
-      "customer": "cus_VYtlYTQ7vWyqAA",
+      "created": 1797016749,
+      "customer": "cus_Vn9eqn1mG5ViOs",
       "customer_account": null,
       "description": "Recording: 0% Deposit",
       "excluded_payment_method_types": null,
       "flow_directions": null,
       "last_setup_error": null,
-      "latest_attempt": "setatt_1UXlxrLqGDuiGNnBLZIRLKaO",
+      "latest_attempt": "setatt_1UlZLVLqGDuiGNnB5oKsHZ5l",
       "livemode": false,
       "managed_payments": {
         "enabled": false
@@ -32,7 +32,7 @@
       },
       "next_action": null,
       "on_behalf_of": null,
-      "payment_method": "pm_1UXlxrLqGDuiGNnBjBuP3NOc",
+      "payment_method": "pm_1UlZLVLqGDuiGNnBZAZ6kn05",
       "payment_method_configuration_details": null,
       "payment_method_options": {
         "card": {
@@ -52,8 +52,8 @@
   "livemode": false,
   "pending_webhooks": 1,
   "request": {
-    "id": "req_T32ZBCHdRxbov5",
-    "idempotency_key": "record-1793728641356:setup:cus_VYtlYTQ7vWyqAA"
+    "id": "req_MNVwTNDD9C9dDL",
+    "idempotency_key": "record-1797016729303:setup:cus_Vn9eqn1mG5ViOs"
   },
   "type": "setup_intent.succeeded"
 }
