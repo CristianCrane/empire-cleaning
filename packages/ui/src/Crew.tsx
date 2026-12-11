@@ -14,7 +14,7 @@ export type CrewMember = {
 
 // A Cleaner Needed on a crew: a ghost of a face, its person faint and thin in
 // a dashed ring with no fill, so it reads as someone still needed, not an
-// empty circle (the `ui` skill, "A picture, not a paragraph"); the face's
+// empty circle (a picture, not a paragraph); the face's
 // size, so a row of them lines up
 export function NeededMark() {
   const words = useUiWords();

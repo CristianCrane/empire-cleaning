@@ -36,7 +36,7 @@ jobs:
     name: Checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: Typecheck
         run: pnpm check
@@ -76,7 +76,7 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: docker compose up --detach --wait postgres_test
       # the seed test has jobs of its own (below)
@@ -95,7 +95,7 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: docker compose up --detach --wait postgres_test
       - run: pnpm --filter @empire-cleaning/server test:seed
@@ -107,7 +107,7 @@ jobs:
     name: Design-system tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/playwright
       - run: pnpm --filter @empire-cleaning/ui test
@@ -122,7 +122,7 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/playwright
       - run: docker compose up --detach --wait postgres_test
@@ -143,7 +143,7 @@ jobs:
     name: Landing site tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/playwright
       - run: docker compose up --detach --wait postgres_test
@@ -157,12 +157,6 @@ jobs:
             packages/landing/test-results
           retention-days: 14
 
-  # The docs check, which docs/map.md opts this repo into: what it checks
-  # is doc-check.yml's header (CristianCrane/.dotfiles)
-  docs:
-    name: Docs
-    uses: CristianCrane/.dotfiles/.github/workflows/doc-check.yml@main
-
   # The one check main requires: every job above passed. Shards can come and
   # go without touching the branch's settings. It runs even when a job it
   # needs failed (else it would be skipped, which counts as passing) and
@@ -171,7 +165,7 @@ jobs:
   all:
     name: All checks
     if: ${{ !cancelled() }}
-    needs: [checks, server, seed, ui, web, landing, docs]
+    needs: [checks, server, seed, ui, web, landing]
     runs-on: ubuntu-latest
     steps:
       - env:

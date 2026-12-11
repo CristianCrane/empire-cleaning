@@ -1023,7 +1023,7 @@ function AcceptChange({ quote }: { quote: QuoteView }) {
 
 // beside accepting, quietly, or the page's one action once its time filled up:
 // they're asked once more before it's done. Not red, as they can ask for a
-// quote again (the `ui` skill)
+// quote again
 function Decline({ quote }: { quote: QuoteView }) {
   const t = useSaid(words);
   return (

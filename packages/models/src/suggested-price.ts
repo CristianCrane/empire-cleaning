@@ -54,8 +54,8 @@ const { formatNumber } = formats.en;
 // what a Service can't be priced without, still unknown: a home's rooms
 // for one priced from them, the area for one priced by area. Until it's
 // known the Suggested Price has no hours for it, only the minimum charge,
-// so a screen asking ahead says what's missing rather than a price (the
-// `ui` skill, a screen says only what's true)
+// so a screen asking ahead says what's missing rather than a price (a
+// screen says only what's true)
 export const missingFor = (
   service: Pick<Service, "method">,
   property: Priced,
