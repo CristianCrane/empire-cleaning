@@ -11,11 +11,11 @@
   "dependencies": {
     "@astrojs/compiler-rs": "^0.5.3",
     "@empire-cleaning/models": "workspace:*",
-    "oxc-parser": "^0.160.0"
+    "oxc-parser": "^0.161.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "oxlint": "^1.95.0",
+    "oxlint": "^1.96.0",
     "vitest": "^4.1.12"
   }
 }
