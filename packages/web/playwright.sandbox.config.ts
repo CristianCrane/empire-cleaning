@@ -29,8 +29,18 @@ export default {
   testMatch: "*.sandbox.ts",
   // each test waits on Stripe: its frames, its API and its 3D Secure page
   timeout: 2 * MINUTE_MS,
-  // the phone alone: the form is the same on the desktop
-  projects: base.projects?.filter((project) => project.name === "phone"),
+  // the phone alone: the form is the same on the desktop. At a pixel ratio
+  // of 1, not the Pixel 7's 2.625: Chromium 159 (Playwright 1.65) misplaces
+  // input in a cross-origin frame under an emulated pixel ratio, so a click
+  // on 3D Secure's buttons, in Stripe's frame in another, reached nothing
+  // (issues.chromium.org/issues/590505184, microsoft/playwright#44446).
+  // Back to the Pixel 7's own once Chromium fixes it
+  projects: base.projects
+    ?.filter((project) => project.name === "phone")
+    .map((project) => ({
+      ...project,
+      use: { ...project.use, deviceScaleFactor: 1 },
+    })),
   // their environment is read as the config loads, before the keys above
   webServer: [base.webServer ?? []].flat().map((server) => ({
     ...server,
