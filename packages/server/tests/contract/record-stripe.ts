@@ -1,7 +1,14 @@
 // Records what Stripe really sends, for the adapter's own tests
 // (src/services/payment-gateway/stripe.test.ts) to answer with, rather than
-// replies written by hand (#241). Run it by hand, with a sandbox (sk_test_)
-// key in .env, when the adapter or its pinned API version changes:
+// replies written by hand (#241). Record them again when the adapter or its
+// pinned API version changes. The Record Stripe workflow runs this on a
+// branch and commits the recordings to it (.github/workflows/
+// record-stripe.yml):
+//
+//   gh workflow run record-stripe.yml --ref <branch>
+//
+// or Actions → Record Stripe → Run workflow, picking the branch. By hand, it
+// takes a sandbox's (sk_test_) key in .env or STRIPE_SECRET_KEY:
 //
 //   pnpm --filter @empire-cleaning/server stripe:record
 //
@@ -9,6 +16,9 @@
 // refund to fail, which takes Stripe a few minutes, at times half an hour
 // (REFUND_FAILS_WITHIN). Recordings go to tests/stripe-recordings/, one JSON
 // file each.
+
+// first, so the app's environment is set before anything loads it
+import "./record-env.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import Stripe from "stripe";
 import env from "../../src/env.ts";
