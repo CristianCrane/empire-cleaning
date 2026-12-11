@@ -13,27 +13,27 @@
     "test:quick": "playwright test --project phone --grep @smoke"
   },
   "dependencies": {
-    "@astrojs/react": "^7.0.1",
-    "@astrojs/sitemap": "^3.7.4",
+    "@astrojs/react": "^7.1.9",
+    "@astrojs/sitemap": "^3.7.6",
     "@empire-cleaning/browser-monitoring": "workspace:*",
     "@empire-cleaning/models": "workspace:*",
     "@empire-cleaning/quote-request": "workspace:*",
     "@empire-cleaning/ui": "workspace:*",
-    "@tailwindcss/vite": "^4.3.3",
-    "astro": "^7.4.12",
-    "lucide-react": "^1.53.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.4.13",
+    "lucide-react": "^1.83.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "simple-icons": "16.35.0"
+    "simple-icons": "16.38.1"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@axe-core/playwright": "^4.13.0",
+    "@axe-core/playwright": "^4.14.1",
     "@empire-cleaning/server": "workspace:*",
-    "@playwright/test": "^1.64.0",
-    "@types/react": "^19.3.0",
+    "@playwright/test": "^1.65.1",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "typescript": "npm:typescript@^6.0.3",
-    "vite": "^8.3.4"
+    "vite": "^8.4.0"
   }
 }

@@ -29,10 +29,10 @@
   },
   "devDependencies": {
     "@manypkg/cli": "^0.25.1",
-    "knip": "^6.44.1",
-    "oxlint": "^1.90.0",
-    "oxlint-tsgolint": "^7.0.2005",
-    "prettier": "^3.9.6",
+    "knip": "^6.49.0",
+    "oxlint": "^1.95.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "prettier": "^3.10.1",
     "prettier-plugin-astro": "^1.1.2",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12"
