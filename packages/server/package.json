@@ -34,7 +34,7 @@
     "auth:create-owner": "tsx --env-file=.env ./src/features/auth/create-owner.ts",
     "e2e:servers": "tsx tests/e2e/servers.ts",
     "stripe:sandbox": "vitest run --config vitest.sandbox.config.ts",
-    "stripe:record": "tsx --env-file=.env tests/contract/record-stripe.ts",
+    "stripe:record": "tsx tests/contract/record-stripe.ts",
     "test:quick": "vitest run --project server",
     "email:dev": "email dev --dir emails --port 3002"
   },

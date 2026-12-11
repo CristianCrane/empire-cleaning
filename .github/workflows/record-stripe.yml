@@ -1,0 +1,100 @@
+name: Record Stripe
+
+# Records what Stripe really sends, for the adapter's own tests to answer
+# with (packages/server/tests/contract/record-stripe.ts), and commits the
+# recordings to the branch it's run on. Run it there by hand when the adapter
+# or its pinned API version changes: Actions → Record Stripe → Run workflow,
+# picking the branch, or `gh workflow run record-stripe.yml --ref <branch>`.
+#
+# On Dependabot's stripe updates too: a run a person starts is that person's,
+# with the Actions secrets, as only a run Dependabot starts gets Dependabot's
+# secrets alone (docs.github.com/en/code-security/reference/
+# supply-chain-security/dependabot-on-actions). Once the recordings are
+# on its branch, Dependabot stops rebasing that PR (docs.github.com/en/
+# code-security/dependabot/working-with-dependabot/
+# managing-pull-requests-for-dependency-updates).
+#
+# Not main, which takes changes by pull request only.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# one at a time in the sandbox, whose test-mode rate limits are strict, with
+# the nightly Stripe sandbox run too (stripe-sandbox.yml)
+concurrency:
+  group: stripe-sandbox
+
+jobs:
+  # with the sandbox's key, and no token that can push: what pnpm installed
+  # runs here
+  record:
+    name: Record Stripe's replies
+    runs-on: ubuntu-latest
+    # Stripe can take 30 minutes to fail a refund (REFUND_FAILS_WITHIN in
+    # packages/server/tests/contract/stripe-sandbox.ts, 35), and the rest
+    # waits on events for up to 5 minutes each
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Run on a branch other than main
+        if: github.ref_type != 'branch' || github.ref_name == github.event.repository.default_branch
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          echo "::error::Pick the branch to record on: the recordings are committed to it, and $REF takes no push"
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @empire-cleaning/server stripe:record
+        env:
+          # a sandbox's secret key (sk_test_); the recorder refuses any other
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SANDBOX_SECRET_KEY }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: stripe-recordings
+          path: packages/server/tests/stripe-recordings
+          retention-days: 7
+
+  commit:
+    name: Commit the recordings
+    needs: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # push the recordings
+      contents: write
+      # run CI on them: a push with this run's token starts no workflow, but
+      # a workflow_dispatch it makes does
+      # (docs.github.com/en/actions/concepts/security/github_token)
+      actions: write
+    steps:
+      # the commit recorded, so a branch that's moved since is refused
+      # rather than given recordings made from older code
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: stripe-recordings
+          path: packages/server/tests/stripe-recordings
+      - name: Commit, push and run CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git add packages/server/tests/stripe-recordings
+          if git diff --cached --quiet; then
+            echo "The recordings are as Stripe sends them already"; exit 0
+          fi
+          git diff --cached --stat
+          version=$(jq -r '.api_version? // empty' packages/server/tests/stripe-recordings/*.json | sort -u | paste -sd,)
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Record Stripe's replies again, at $version" \
+            -m "By the Record Stripe workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          git push origin "HEAD:refs/heads/$BRANCH" || {
+            echo "::error::$BRANCH moved while recording: run Record Stripe on it again"; exit 1
+          }
+          gh workflow run ci.yml --ref "$BRANCH"
