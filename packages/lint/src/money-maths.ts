@@ -1,7 +1,7 @@
-// empire/money-maths (curator L209): a screen shows money the server or
+// empire/money-maths: a screen shows money the server or
 // @empire-cleaning/models worked out, never a sum of its own, so a figure
-// Jen or a Client reads can't drift from what's charged (the `ui` skill's
-// "Rules the server keeps", broken on #599 and #601). It flags arithmetic
+// Jen or a Client reads can't drift from what's charged (a rule
+// the server keeps, broken on #599 and #601). It flags arithmetic
 // (`+ - * / % **`, their compound assignments, `++`/`--`) and
 // Math.min/max/round/floor/ceil/trunc when
 //

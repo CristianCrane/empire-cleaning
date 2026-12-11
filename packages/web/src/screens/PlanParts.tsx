@@ -156,7 +156,7 @@ type Viewer = {
 };
 
 // Why a plan is On Hold, and the way to put it right as the page's next
-// step (the `ui` skill: the next step is the primary, the alert says why).
+// step (the next step is the primary, the alert says why).
 // An alert for each Unpaid Job or Bill, the first saying what the hold
 // means: warning, as the plan waits on the Client, in its badge's tone;
 // info for a payment we try again ourselves (ADR-0022), which asks

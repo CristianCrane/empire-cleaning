@@ -151,7 +151,7 @@ export function RadioCard({
           <span className="flex items-start gap-3">
             <span aria-hidden className={dot({ isSelected })} />
             {/* the badge drops under the title before the title is squeezed
-                (the `ui` skill: the lesser part gives way first) */}
+                (the lesser part gives way first) */}
             <span className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1">
               <span className="grow font-display text-lg font-semibold">
                 {title}

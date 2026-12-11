@@ -89,7 +89,7 @@ export const hasBeen = (visit: Pick<OfficeSiteVisit, "status" | "startsAt">) =>
   new Date(visit.startsAt).getTime() < Date.now();
 
 // where it stands for the Office: once it's been, what waits on them (To
-// record), not Booked (the `ui` skill, a screen says only what's true)
+// record), not Booked (a screen says only what's true)
 export function SiteVisitBadge({
   visit,
 }: {

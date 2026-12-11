@@ -26,11 +26,11 @@ How each package's tests run is in its README.
 
 **Where the app writes a no-break space (before a time's AM/PM, around a row's ` · `), an e2e regex writes `\s` there** (`/^Saved(\s·\s.+)?$/`, a `new RegExp` from a template too): Playwright folds whitespace in an expected string but tests a regex against the text as it is. A check that folds nothing (`toContain` on an email's text, a unit test's expected value) writes `\u00a0`. A plain-space pattern in an absence check passes whatever the page shows (#548, #534).
 
-**Show that something didn't happen by what the page shows instead** (the `testing` skill, "Every check can fail"): the real card form's declined-card case waits for Client portal > Payments' empty state, "Nothing paid yet", before it checks that no "Deposit" shows (#331, `packages/web/e2e/card-form.sandbox.ts`).
+**Show that something didn't happen by what the page shows instead**: the real card form's declined-card case waits for Client portal > Payments' empty state, "Nothing paid yet", before it checks that no "Deposit" shows (#331, `packages/web/e2e/card-form.sandbox.ts`).
 
-**Show that an action isn't on offer by opening what holds it** (the `testing` skill, "Every check can fail"): `expectNoPageAction` in `packages/web/e2e/harness.ts` rules out the page's buttons of that name (its next step, or its one action) and opens what holds the rest, More actions (the split button's arrow, its menu or a phone's sheet, or the ⋯ when nothing is next; #406, #432, #493), and each helper that does an action has a twin that rules it out.
+**Show that an action isn't on offer by opening what holds it**: `expectNoPageAction` in `packages/web/e2e/harness.ts` rules out the page's buttons of that name (its next step, or its one action) and opens what holds the rest, More actions (the split button's arrow, its menu or a phone's sheet, or the ⋯ when nothing is next; #406, #432, #493), and each helper that does an action has a twin that rules it out.
 
-**The real card form's spec** (`*.sandbox.ts`, run nightly; the rule: the `testing` skill, "A test no PR runs") finds each form it types a card into through `payAndBook`, `payThisBill` and `saveACard` in `packages/web/e2e/harness.ts`, and a quick spec checks the fake's form sits in each part where the sandbox types its card. What only the sandbox shows (Stripe's own frames, the Spanish form, Client portal > Payments empty after a declined card) is its alone. To see the sandbox itself on a branch, dispatch it there: `gh workflow run stripe-sandbox.yml --ref <branch>`.
+**The real card form's spec** (`*.sandbox.ts`, run nightly) finds each form it types a card into through `payAndBook`, `payThisBill` and `saveACard` in `packages/web/e2e/harness.ts`, and a quick spec checks the fake's form sits in each part where the sandbox types its card. What only the sandbox shows (Stripe's own frames, the Spanish form, Client portal > Payments empty after a declined card) is its alone. To see the sandbox itself on a branch, dispatch it there: `gh workflow run stripe-sandbox.yml --ref <branch>`.
 
 ### Payments
 
@@ -39,6 +39,10 @@ How each package's tests run is in its README.
 **A fake answers in the provider's shape, field for field, or a bug behind the gap passes**: the fake's "processing" charge had no id and closed as failed, where Stripe's keeps its id and stays open, so a second payment on a Bill meanwhile passed unseen (#533); the fake let a succeeded payment be cancelled, which Stripe refuses, and a test passed with the Client's money gone (PR #546).
 
 **What Stripe.js answers in the browser can be shown, not left a guess**: a sandbox's keys in `packages/server/.env`, an intent made with the secret key, and Stripe.js in headless Chromium on a plain local page (pressing 3D Secure's test page in its frames). That's how the `_authentication_failure` codes were shown, against the type a reviewer recalled (PR #354).
+
+### Every Vitest suite
+
+**Each `vitest.config.ts` sets `silent: "passed-only"`, so a test doesn't mute its own `console` output by hand.** A passing test's console output (the Sentry plugin's refused upload with its stack) read as a failure in CI's log; agents' runs already hid it, as Vitest's agent reporter sets the same. A failing test still prints its output, often the line that says why. Recheck it on a Vitest major bump (#619). A tool writing straight to stdout gets its own off-switch: Vite's `logLevel: "warn"` (vite.test.ts's `buildSite`), pino's `LOG_LEVEL: "silent"` (server's testEnv.ts).
 
 ### Server tests (Vitest)
 
@@ -52,16 +56,14 @@ How each package's tests run is in its README.
 
 ### Time budgets
 
-**This repo's time budgets** (the rule, and how close a test runs to its budget: the `testing` skill). The server tests keep Vitest's 5 s, the seed test 120 s and the design system's story tests 30 s (each in its `vitest.config.ts`). The Stripe sandbox's contract keeps 6 min (`vitest.sandbox.config.ts`), and its failing refund's case 36 min, as Stripe has taken 30 to fail that refund (`REFUND_FAILS_WITHIN` in `packages/server/tests/contract/stripe-sandbox.ts`, #528). The end-to-end tests keep Playwright's 30 s, and `test.slow()` triples it for one test (`layout.spec.ts`, each with its reason).
+**This repo's time budgets.** The server tests keep Vitest's 5 s, the seed test 120 s and the design system's story tests 30 s (each in its `vitest.config.ts`). The Stripe sandbox's contract keeps 6 min (`vitest.sandbox.config.ts`), and its failing refund's case 36 min, as Stripe has taken 30 to fail that refund (`REFUND_FAILS_WITHIN` in `packages/server/tests/contract/stripe-sandbox.ts`, #528). The end-to-end tests keep Playwright's 30 s, and `test.slow()` triples it for one test (`layout.spec.ts`, each with its reason).
 
 ### Starting and stopping
 
-**A test run gets its databases from `claimTestDatabase`** (`packages/server/tests/setup/testDatabase.ts`), the one way, so they're named for the run (the `testing` skill; dropping a dead run's: `packages/server/README.md`, Testing). A claim is made in Vitest's own process (a global setup), where a lost hold can end the run: in a worker, Vitest turns `process.exit` into an error and the run goes on. An e2e run's ports are its own the same way: it leases a free block of them for as long as it lives, so nobody picks one (`packages/server/tests/ports.ts`; the server README, Testing).
+**A test run gets its databases from `claimTestDatabase`** (`packages/server/tests/setup/testDatabase.ts`), the one way, so they're named for the run (dropping a dead run's: `packages/server/README.md`, Testing). A claim is made in Vitest's own process (a global setup), where a lost hold can end the run: in a worker, Vitest turns `process.exit` into an error and the run goes on. An e2e run's ports are its own the same way: it leases a free block of them for as long as it lives, so nobody picks one (`packages/server/tests/ports.ts`; the server README, Testing).
 
 ## Settling a test question
 
-How a cause is shown and a run is timed: the `testing` skill. Here:
-
-- **What a build leaves out, here** (the rule: the `change` skill's Build): Render builds each site as `render.yaml` and `render-production.yaml` say, `pnpm --filter-prod "@empire-cleaning/<web|landing>..." build` with its mode set (`VITE_APP_MODE` or `PUBLIC_APP_MODE`: `test` or `prod`), into `packages/<web|landing>/dist`. Build it that way in each mode and count the marker, a string only the left-out code holds, with `rg -c '<marker>' packages/<site>/dist`.
+- **What a build leaves out, here**: Render builds each site as `render.yaml` and `render-production.yaml` say, `pnpm --filter-prod "@empire-cleaning/<web|landing>..." build` with its mode set (`VITE_APP_MODE` or `PUBLIC_APP_MODE`: `test` or `prod`), into `packages/<web|landing>/dist`. Build it that way in each mode and count the marker, a string only the left-out code holds, with `rg -c '<marker>' packages/<site>/dist`.
 - **One timeout under heavy load spills into the next tests of its file**: their reset deadlocks on a `delete from` (`deadlock detected`), or a send is refused as untimely, as the timed-out test is still writing. So read a file's first failure, not the count (#550).
 - **The shared test Postgres** has its own signs of strain: `packages/server/README.md`, Testing.

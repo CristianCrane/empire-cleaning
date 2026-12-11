@@ -11,6 +11,7 @@ if (existsSync(".env")) process.loadEnvFile(".env");
 
 export default defineConfig({
   test: {
+    silent: "passed-only",
     name: "stripe-sandbox",
     environment: "node",
     include: ["tests/contract/*.sandbox.test.ts"],

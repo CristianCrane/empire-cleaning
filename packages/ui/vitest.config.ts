@@ -53,6 +53,7 @@ export default mergeConfig(
   viteConfig,
   defineConfig({
     test: {
+      silent: "passed-only",
       projects: [
         {
           extends: true,

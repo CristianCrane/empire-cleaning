@@ -5,6 +5,7 @@ import { testEnv } from "./tests/setup/testEnv.ts";
 
 export default defineConfig({
   test: {
+    silent: "passed-only",
     maxWorkers: TEST_WORKERS,
     projects: [
       {
