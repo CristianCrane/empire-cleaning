@@ -23,6 +23,7 @@ export default mergeConfig(
     // same time failed; like the design system's, it moves to the next free one
     server: { strictPort: false },
     test: {
+      silent: "passed-only",
       include: ["src/**/*.test.tsx"],
       passWithNoTests: true,
       browser: {

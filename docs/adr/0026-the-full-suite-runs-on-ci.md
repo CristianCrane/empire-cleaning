@@ -6,7 +6,7 @@ CI runs the full suite instead, on every push to a PR: its packages side by side
 
 The web and landing smoke tests are left to CI. Local end-to-end runs default to 2 workers (`packages/web/e2e/slots.ts`; why, and the times: ADR-0032).
 
-A PR opens as a draft once its review is clean and `pnpm test:change` passes. CI is its full suite: what fails there is rerun locally, fixed and pushed, and the PR is marked ready once every check is green.
+A PR opens as a draft once `pnpm test:change` passes (2026-12-08: it also waited on a clean change review, which went with the old process layer). CI is its full suite: what fails there is rerun locally, fixed and pushed, and the PR is marked ready once every check is green.
 
 We chose this over a lock, so that one checkout's tests wait for another's: slower, and nothing in the end-to-end tests failed at 2 workers without it. We also chose it over a faster full suite run locally: the suites are being made faster too, but one machine runs them one after another, and CI scales with jobs.
 

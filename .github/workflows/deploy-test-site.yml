@@ -39,7 +39,7 @@ jobs:
     # its secrets, the deploy hooks, reach main's runs only (#205)
     environment: test-site-deploy
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # the history back to each service's last good deploy
           fetch-depth: 0

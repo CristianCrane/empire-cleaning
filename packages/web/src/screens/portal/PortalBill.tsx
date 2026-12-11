@@ -69,7 +69,7 @@ const words = catalog({
 // one of the Client's weekly Bills (ADR-0016), a Record (docs/ux.md),
 // where its emails lead: the whole Bill, which prints cleanly, and paying it
 // here by card while the server says it can be (`payable`),
-// the page's next step (the `ui` skill), its form in a dialog so the page
+// the page's next step, its form in a dialog so the page
 // has one Pay; none while it's a payment of ours, which asks nothing of
 // them (ADR-0022, #533). One their bank wants them to approve leads with
 // Approve payment instead, with their saved card, the dialog its other way

@@ -31,7 +31,6 @@ Every PR and every push to `main` runs `.github/workflows/ci.yml`, each check in
 | Design-system tests  | `pnpm --filter @empire-cleaning/ui test`                                                                                                                                                                                                        |
 | Web end-to-end tests | `pnpm --filter @empire-cleaning/web test`                                                                                                                                                                                                       |
 | Landing site tests   | `pnpm --filter @empire-cleaning/landing test`                                                                                                                                                                                                   |
-| Docs                 | `node ~/.claude/hooks/docs.mjs check --base origin/main` (`docs/map.md`)                                                                                                                                                                        |
 
 Fixing a check:
 
