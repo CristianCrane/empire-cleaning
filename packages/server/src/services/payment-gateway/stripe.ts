@@ -24,7 +24,7 @@ import {
 } from "./index.ts";
 
 // pinned, so a Stripe upgrade never changes behaviour without a code change
-export const API_VERSION = "2026-09-30.endive";
+export const API_VERSION = "2026-11-18.endive";
 
 // Cards only, deliberately not Stripe's dynamic payment methods: slower
 // methods such as bank debits settle days later, which would break "the
