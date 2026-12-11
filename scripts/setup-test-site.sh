@@ -323,7 +323,7 @@ if [[ -n "$STRIPE_SHARED" ]]; then
 else
   step "Still in the Empire test site sandbox: Create an event destination."
 fi
-step "Events from: Your account. Payload: Snapshot, API version 2026-09-30.endive."
+step "Events from: Your account. Payload: Snapshot, API version 2026-11-18.endive."
 step "Select these 5 events (search each name):"
 note "      payment_intent.succeeded"
 note "      payment_intent.payment_failed"
