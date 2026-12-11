@@ -1,11 +1,11 @@
 {
-  "id": "evt_3UlZLFLqGDuiGNnB28r4EMZk",
+  "id": "evt_3UlbCYLqGDuiGNnB2Etzefiv",
   "object": "event",
-  "api_version": "2026-09-30.endive",
-  "created": 1797016736,
+  "api_version": "2026-11-18.endive",
+  "created": 1797023884,
   "data": {
     "object": {
-      "id": "ch_3UlZLFLqGDuiGNnB2piVc0aK",
+      "id": "ch_3UlbCYLqGDuiGNnB2VSO9Fw6",
       "object": "charge",
       "amount": 5000,
       "amount_captured": 5000,
@@ -13,7 +13,7 @@
       "application": null,
       "application_fee": null,
       "application_fee_amount": null,
-      "balance_transaction": "txn_3UlZLFLqGDuiGNnB2ZeeD4Xy",
+      "balance_transaction": "txn_3UlbCYLqGDuiGNnB2OLCCvbo",
       "billing_details": {
         "address": {
           "city": null,
@@ -30,9 +30,9 @@
       },
       "calculated_statement_descriptor": "Stripe",
       "captured": true,
-      "created": 1797016733,
+      "created": 1797023882,
       "currency": "usd",
-      "customer": "cus_Vn9eSkMZ5cjoG7",
+      "customer": "cus_VnBZxtGQBe6cj4",
       "description": "Recording: Balance",
       "destination": null,
       "dispute": null,
@@ -43,7 +43,7 @@
       "fraud_details": {},
       "livemode": false,
       "metadata": {
-        "idempotency_key": "record-1797016729303:cus_Vn9eSkMZ5cjoG7"
+        "idempotency_key": "record-1797023878473:cus_VnBZxtGQBe6cj4"
       },
       "on_behalf_of": null,
       "order": null,
@@ -54,17 +54,17 @@
         "network_status": "approved_by_network",
         "reason": null,
         "risk_level": "normal",
-        "risk_score": 62,
+        "risk_score": 8,
         "seller_message": "Payment complete.",
         "type": "authorized"
       },
       "paid": true,
-      "payment_intent": "pi_3UlZLFLqGDuiGNnB2lS2ZgqA",
-      "payment_method": "pm_1UlZLELqGDuiGNnBoWMdxJDi",
+      "payment_intent": "pi_3UlbCYLqGDuiGNnB26SIDIA0",
+      "payment_method": "pm_1UlbCXLqGDuiGNnBiWfAWpkd",
       "payment_method_details": {
         "card": {
           "amount_authorized": 5000,
-          "authorization_code": "704673",
+          "authorization_code": "429006",
           "brand": "visa",
           "checks": {
             "address_line1_check": null,
@@ -108,7 +108,7 @@
       "radar_options": {},
       "receipt_email": null,
       "receipt_number": null,
-      "receipt_url": "https://pay.stripe.com/receipts/payment/CAcaFwoVYWNjdF8xVVVGQUxMcUdEdWlHTm5CKKCZ8dgGMgZaTBSEiQ46LBatDWoWSC3mqhD2lLz9zXypY6NEYNgyxWlHvC1ZNBz8SeDn6Sb7RNBzyCSu",
+      "receipt_url": "https://pay.stripe.com/receipts/payment/CAcaFwoVYWNjdF8xVVVGQUxMcUdEdWlHTm5CKI3R8dgGMgYRj3WbuZY6LBYcF1008g-_cnEE6n667QYGhoUQ4LesqlBP4zUduaxdJftJZ5xyVvo6MwJ2",
       "refunded": false,
       "review": null,
       "shipping": null,
@@ -122,14 +122,14 @@
     },
     "previous_attributes": {
       "amount_refunded": 1000,
-      "receipt_url": "https://pay.stripe.com/receipts/payment/CAcaFwoVYWNjdF8xVVVGQUxMcUdEdWlHTm5CKJ-Z8dgGMgZK7y9C8vI6LBZ3GRXVg5QKpxMH9F1zNytp99z9A2JihXQm9L8mpmsPoJTDVe4M2MW9QG14"
+      "receipt_url": "https://pay.stripe.com/receipts/payment/CAcaFwoVYWNjdF8xVVVGQUxMcUdEdWlHTm5CKIzR8dgGMgbWqf8GLus6LBZOEYgQPNWrhmlA4Q38GCoRCLTjX_wIBnmCX2xaL6tfIgK8UWSo4YMLiQJj"
     }
   },
   "livemode": false,
   "pending_webhooks": 0,
   "request": {
-    "id": "req_pdiD6VduiMtcOv",
-    "idempotency_key": "stripe-node-retry-002f3800-7a35-41f3-b2d7-5da9dc947a1e"
+    "id": "req_lJ8QGeXhfGYWtI",
+    "idempotency_key": "stripe-node-retry-b54a2474-eb18-4001-b4d5-9d845d4a2767"
   },
   "type": "charge.refunded"
 }

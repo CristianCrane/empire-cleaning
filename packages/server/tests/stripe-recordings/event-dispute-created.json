@@ -1,24 +1,24 @@
 {
-  "id": "evt_1UlZLcLqGDuiGNnBt7c9sy1n",
+  "id": "evt_1UlbD7LqGDuiGNnBlAIimfOI",
   "object": "event",
-  "api_version": "2026-09-30.endive",
-  "created": 1797016756,
+  "api_version": "2026-11-18.endive",
+  "created": 1797023917,
   "data": {
     "object": {
-      "id": "du_1UlZLbLqGDuiGNnB2Ll4UXH4",
+      "id": "du_1UlbD7LqGDuiGNnB2aGmquky",
       "object": "dispute",
       "amount": 5000,
-      "balance_transaction": "txn_1UlZLcLqGDuiGNnBzRXslhG9",
+      "balance_transaction": "txn_1UlbD7LqGDuiGNnBwdj6b4im",
       "balance_transactions": [
         {
-          "id": "txn_1UlZLcLqGDuiGNnBzRXslhG9",
+          "id": "txn_1UlbD7LqGDuiGNnBwdj6b4im",
           "object": "balance_transaction",
           "amount": -5000,
-          "available_on": 1797016756,
+          "available_on": 1797023917,
           "balance_type": "payments",
-          "created": 1797016756,
+          "created": 1797023917,
           "currency": "usd",
-          "description": "Chargeback withdrawal for ch_3UlZLbLqGDuiGNnB28T5L2ZP",
+          "description": "Chargeback withdrawal for ch_3UlbD6LqGDuiGNnB06SFGQVG",
           "exchange_rate": null,
           "fee": 1500,
           "fee_details": [
@@ -32,13 +32,13 @@
           ],
           "net": -6500,
           "reporting_category": "dispute",
-          "source": "du_1UlZLbLqGDuiGNnB2Ll4UXH4",
+          "source": "du_1UlbD7LqGDuiGNnB2aGmquky",
           "status": "available",
           "type": "adjustment"
         }
       ],
-      "charge": "ch_3UlZLbLqGDuiGNnB28T5L2ZP",
-      "created": 1797016755,
+      "charge": "ch_3UlbD6LqGDuiGNnB06SFGQVG",
+      "created": 1797023917,
       "currency": "usd",
       "enhanced_eligibility_types": [],
       "evidence": {
@@ -84,7 +84,7 @@
       "is_charge_refundable": false,
       "livemode": false,
       "metadata": {},
-      "payment_intent": "pi_3UlZLbLqGDuiGNnB21gxci8s",
+      "payment_intent": "pi_3UlbD6LqGDuiGNnB0U9mtJD8",
       "payment_method_details": {
         "card": {
           "brand": "visa",
@@ -101,8 +101,8 @@
   "livemode": false,
   "pending_webhooks": 0,
   "request": {
-    "id": "req_UOklEB2nCT5649",
-    "idempotency_key": "record-1797016729303:cus_Vn9e14swasdai9"
+    "id": "req_qCUi91NBtKl2Ig",
+    "idempotency_key": "record-1797023878473:cus_VnBa56qLuFWlXX"
   },
   "type": "charge.dispute.created"
 }

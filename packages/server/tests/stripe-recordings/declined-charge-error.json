@@ -1,13 +1,13 @@
 {
   "advice_code": "try_again_later",
-  "charge": "ch_3UlZLCLqGDuiGNnB0yFjoPPI",
+  "charge": "ch_3UlbCVLqGDuiGNnB2DGeW6dL",
   "code": "card_declined",
   "decline_code": "generic_decline",
   "doc_url": "https://stripe.com/docs/error-codes/card-declined",
   "message": "Your card was declined.",
   "network_decline_code": "01",
   "payment_intent": {
-    "id": "pi_3UlZLCLqGDuiGNnB0rDOOpWa",
+    "id": "pi_3UlbCVLqGDuiGNnB2YBuF9Hl",
     "object": "payment_intent",
     "allowed_payment_method_types": [
       "card"
@@ -26,22 +26,22 @@
     "capture_method": "automatic_async",
     "client_secret": "redacted_secret",
     "confirmation_method": "automatic",
-    "created": 1797016730,
+    "created": 1797023879,
     "currency": "usd",
-    "customer": "cus_Vn9e4KDVc8FcO5",
+    "customer": "cus_VnBZrDLkKLMr5q",
     "customer_account": null,
     "description": null,
     "excluded_payment_method_types": null,
     "last_payment_error": {
       "advice_code": "try_again_later",
-      "charge": "ch_3UlZLCLqGDuiGNnB0yFjoPPI",
+      "charge": "ch_3UlbCVLqGDuiGNnB2DGeW6dL",
       "code": "card_declined",
       "decline_code": "generic_decline",
       "doc_url": "https://stripe.com/docs/error-codes/card-declined",
       "message": "Your card was declined.",
       "network_decline_code": "01",
       "payment_method": {
-        "id": "pm_1UlZLBLqGDuiGNnBdBmU424Y",
+        "id": "pm_1UlbCULqGDuiGNnBGDGKbXpd",
         "object": "payment_method",
         "allow_redisplay": "unspecified",
         "billing_details": {
@@ -85,8 +85,8 @@
           },
           "wallet": null
         },
-        "created": 1797016729,
-        "customer": "cus_Vn9e4KDVc8FcO5",
+        "created": 1797023878,
+        "customer": "cus_VnBZrDLkKLMr5q",
         "customer_account": null,
         "livemode": false,
         "metadata": {},
@@ -96,7 +96,7 @@
       "payment_method_type": "card",
       "type": "card_error"
     },
-    "latest_charge": "ch_3UlZLCLqGDuiGNnB0yFjoPPI",
+    "latest_charge": "ch_3UlbCVLqGDuiGNnB2DGeW6dL",
     "livemode": false,
     "managed_payments": {
       "enabled": false
@@ -132,7 +132,7 @@
     "transfer_group": null
   },
   "payment_method": {
-    "id": "pm_1UlZLBLqGDuiGNnBdBmU424Y",
+    "id": "pm_1UlbCULqGDuiGNnBGDGKbXpd",
     "object": "payment_method",
     "allow_redisplay": "unspecified",
     "billing_details": {
@@ -176,19 +176,19 @@
       },
       "wallet": null
     },
-    "created": 1797016729,
-    "customer": "cus_Vn9e4KDVc8FcO5",
+    "created": 1797023878,
+    "customer": "cus_VnBZrDLkKLMr5q",
     "customer_account": null,
     "livemode": false,
     "metadata": {},
     "shared_payment_granted_token": null,
     "type": "card"
   },
-  "request_log_url": "https://dashboard.stripe.com/acct_1UUFALLqGDuiGNnB/test/workbench/logs?object=req_zLvwC2DXwxxZCG",
+  "request_log_url": "https://dashboard.stripe.com/acct_1UUFALLqGDuiGNnB/test/workbench/logs?object=req_s3p7J3RtabRNZZ",
   "type": "card_error",
   "headers": {
     "server": "nginx",
-    "date": "Fri, 11 Dec 2026 19:18:51 GMT",
+    "date": "Fri, 11 Dec 2026 21:18:00 GMT",
     "content-type": "application/json",
     "content-length": "5661",
     "connection": "keep-alive",
@@ -198,12 +198,12 @@
     "access-control-expose-headers": "Request-Id, Stripe-Manage-Version, Stripe-Should-Retry, X-Stripe-External-Auth-Required, X-Stripe-Privileged-Session-Required",
     "access-control-max-age": "300",
     "cache-control": "no-cache, no-store",
-    "content-security-policy": "base-uri 'none'; default-src 'none'; form-action 'none'; frame-ancestors 'none'; img-src 'self'; script-src 'self' 'report-sample'; style-src 'self'; worker-src 'none'; upgrade-insecure-requests; report-uri https://q.stripe.com/csp-violation?q=BXRi0W3Xc06Niko7oI1pE30u8tIyA04_jg3ilsuQhc7dSCAM6FUK4VpVP_u_i-aeOud3-XEsYq3oIKsa; report-to csp",
-    "idempotency-key": "stripe-node-retry-4f05fdd4-a758-45e9-8515-e96b4f0d1237",
-    "original-request": "req_zLvwC2DXwxxZCG",
-    "report-to": "{\"group\":\"csp\",\"max_age\":8640,\"endpoints\":[{\"url\":\"https://q.stripe.com/csp-report-v2?q=BXRi0W3Xc06Niko7oI1pE30u8tIyA04_jg3ilsuQhc7dSCAM6FUK4VpVP_u_i-aeOud3-XEsYq3oIKsa&t=1\"}],\"include_subdomains\":true}",
-    "reporting-endpoints": "csp=\"https://q.stripe.com/csp-report-v2?q=BXRi0W3Xc06Niko7oI1pE30u8tIyA04_jg3ilsuQhc7dSCAM6FUK4VpVP_u_i-aeOud3-XEsYq3oIKsa&t=1\"",
-    "request-id": "req_zLvwC2DXwxxZCG",
+    "content-security-policy": "base-uri 'none'; default-src 'none'; form-action 'none'; frame-ancestors 'none'; img-src 'self'; script-src 'self' 'report-sample'; style-src 'self'; worker-src 'none'; upgrade-insecure-requests; report-uri https://q.stripe.com/csp-violation?q=FN92DF56PIXqUwksWtzxugZS2FFSRZR0mQuQZ7Rs8FnotzUCSrUjuYTFbcienTCuTyP5rlXsdqyzfoMV; report-to csp",
+    "idempotency-key": "stripe-node-retry-2afe2e8c-1875-48ed-b492-94378e3ce5bc",
+    "original-request": "req_s3p7J3RtabRNZZ",
+    "report-to": "{\"group\":\"csp\",\"max_age\":8640,\"endpoints\":[{\"url\":\"https://q.stripe.com/csp-report-v2?q=FN92DF56PIXqUwksWtzxugZS2FFSRZR0mQuQZ7Rs8FnotzUCSrUjuYTFbcienTCuTyP5rlXsdqyzfoMV&t=1\"}],\"include_subdomains\":true}",
+    "reporting-endpoints": "csp=\"https://q.stripe.com/csp-report-v2?q=FN92DF56PIXqUwksWtzxugZS2FFSRZR0mQuQZ7Rs8FnotzUCSrUjuYTFbcienTCuTyP5rlXsdqyzfoMV&t=1\"",
+    "request-id": "req_s3p7J3RtabRNZZ",
     "stripe-should-retry": "false",
     "stripe-version": "2026-11-18.endive",
     "vary": "Origin",
@@ -213,5 +213,5 @@
     "strict-transport-security": "max-age=63072000; includeSubDomains; preload"
   },
   "statusCode": 402,
-  "requestId": "req_zLvwC2DXwxxZCG"
+  "requestId": "req_s3p7J3RtabRNZZ"
 }

@@ -1,11 +1,11 @@
 {
-  "id": "evt_3UlZLYLqGDuiGNnB2KqHjuuR",
+  "id": "evt_3UlbCzLqGDuiGNnB1UqcetQc",
   "object": "event",
-  "api_version": "2026-09-30.endive",
-  "created": 1797016753,
+  "api_version": "2026-11-18.endive",
+  "created": 1797023909,
   "data": {
     "object": {
-      "id": "pi_3UlZLYLqGDuiGNnB21KZhRX1",
+      "id": "pi_3UlbCzLqGDuiGNnB1YBVNimb",
       "object": "payment_intent",
       "allowed_payment_method_types": [
         "card"
@@ -24,22 +24,22 @@
       "capture_method": "automatic_async",
       "client_secret": "redacted_secret",
       "confirmation_method": "automatic",
-      "created": 1797016752,
+      "created": 1797023909,
       "currency": "usd",
-      "customer": "cus_Vn9eyRYCl3X4ot",
+      "customer": "cus_VnBaOMJGEDjfDd",
       "customer_account": null,
       "description": "Recording: Bill",
       "excluded_payment_method_types": null,
       "last_payment_error": {
         "advice_code": "try_again_later",
-        "charge": "ch_3UlZLYLqGDuiGNnB27Lef0fM",
+        "charge": "ch_3UlbCzLqGDuiGNnB1XG0WHc6",
         "code": "card_declined",
         "decline_code": "generic_decline",
         "doc_url": "https://stripe.com/docs/error-codes/card-declined",
         "message": "Your card was declined.",
         "network_decline_code": "01",
         "payment_method": {
-          "id": "pm_1UlZLYLqGDuiGNnB2bQ4dDhJ",
+          "id": "pm_1UlbCzLqGDuiGNnBh1w7XpMg",
           "object": "payment_method",
           "allow_redisplay": "unspecified",
           "billing_details": {
@@ -83,7 +83,7 @@
             },
             "wallet": null
           },
-          "created": 1797016752,
+          "created": 1797023909,
           "customer": null,
           "customer_account": null,
           "livemode": false,
@@ -94,13 +94,13 @@
         "payment_method_type": "card",
         "type": "card_error"
       },
-      "latest_charge": "ch_3UlZLYLqGDuiGNnB27Lef0fM",
+      "latest_charge": "ch_3UlbCzLqGDuiGNnB1XG0WHc6",
       "livemode": false,
       "managed_payments": {
         "enabled": false
       },
       "metadata": {
-        "idempotency_key": "record-1797016729303:bill:cus_Vn9eyRYCl3X4ot",
+        "idempotency_key": "record-1797023878473:bill:cus_VnBaOMJGEDjfDd",
         "purpose": "bill",
         "reference": "bill-declined"
       },
@@ -137,8 +137,8 @@
   "livemode": false,
   "pending_webhooks": 1,
   "request": {
-    "id": "req_zL6siB5P0n0G2J",
-    "idempotency_key": "record-1797016729303:bill:cus_Vn9eyRYCl3X4ot"
+    "id": "req_g1WeqAcb8tBUcK",
+    "idempotency_key": "record-1797023878473:bill:cus_VnBaOMJGEDjfDd"
   },
   "type": "payment_intent.payment_failed"
 }
