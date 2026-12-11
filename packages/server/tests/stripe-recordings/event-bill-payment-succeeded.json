@@ -1,11 +1,11 @@
 {
-  "id": "evt_3UhaBhLqGDuiGNnB0zSzAWi7",
+  "id": "evt_3UlbCtLqGDuiGNnB0cFINZoQ",
   "object": "event",
-  "api_version": "2026-09-30.endive",
-  "created": 1796066674,
+  "api_version": "2026-11-18.endive",
+  "created": 1797023903,
   "data": {
     "object": {
-      "id": "pi_3UhaBhLqGDuiGNnB02lOOdH7",
+      "id": "pi_3UlbCtLqGDuiGNnB0DN8NoBW",
       "object": "payment_intent",
       "allowed_payment_method_types": [
         "card"
@@ -24,26 +24,26 @@
       "capture_method": "automatic_async",
       "client_secret": "redacted_secret",
       "confirmation_method": "automatic",
-      "created": 1796066673,
+      "created": 1797023903,
       "currency": "usd",
-      "customer": "cus_Vj2Gj85lAPIe4X",
+      "customer": "cus_VnBawaBGmmEXIW",
       "customer_account": null,
       "description": "Recording: Bill",
       "excluded_payment_method_types": null,
       "last_payment_error": null,
-      "latest_charge": "ch_3UhaBhLqGDuiGNnB06wMVtEa",
+      "latest_charge": "ch_3UlbCtLqGDuiGNnB0l106SAZ",
       "livemode": false,
       "managed_payments": {
         "enabled": false
       },
       "metadata": {
-        "idempotency_key": "cards-only-1796066671838:bill:cus_Vj2Gj85lAPIe4X",
+        "idempotency_key": "record-1797023878473:bill:cus_VnBawaBGmmEXIW",
         "purpose": "bill",
         "reference": "bill-paid"
       },
       "next_action": null,
       "on_behalf_of": null,
-      "payment_method": "pm_1UhaBhLqGDuiGNnBNzza69fT",
+      "payment_method": "pm_1UlbCsLqGDuiGNnBISjZLp6h",
       "payment_method_configuration_details": null,
       "payment_method_options": {
         "card": {
@@ -74,8 +74,8 @@
   "livemode": false,
   "pending_webhooks": 1,
   "request": {
-    "id": "req_9c1ivryiGSEzi3",
-    "idempotency_key": "cards-only-1796066671838:bill:cus_Vj2Gj85lAPIe4X"
+    "id": "req_zcCO9uMYDP2Uln",
+    "idempotency_key": "record-1797023878473:bill:cus_VnBawaBGmmEXIW"
   },
   "type": "payment_intent.succeeded"
 }

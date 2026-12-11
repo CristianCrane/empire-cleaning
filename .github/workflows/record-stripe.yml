@@ -3,8 +3,9 @@ name: Record Stripe
 # Records what Stripe really sends, for the adapter's own tests to answer
 # with (packages/server/tests/contract/record-stripe.ts), and commits the
 # recordings to the branch it's run on. Run it there by hand when the adapter
-# or its pinned API version changes: Actions → Record Stripe → Run workflow,
-# picking the branch, or `gh workflow run record-stripe.yml --ref <branch>`.
+# or its pinned API version changes, which stripe.test.ts fails on until it's
+# done: Actions → Record Stripe → Run workflow, picking the branch, or
+# `gh workflow run record-stripe.yml --ref <branch>`.
 #
 # On Dependabot's stripe updates too: a run a person starts is that person's,
 # with the Actions secrets, as only a run Dependabot starts gets Dependabot's

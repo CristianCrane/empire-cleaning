@@ -1,11 +1,11 @@
 {
-  "id": "evt_3UhaBiLqGDuiGNnB0BggqXWu",
+  "id": "evt_3UlbCzLqGDuiGNnB1UqcetQc",
   "object": "event",
-  "api_version": "2026-09-30.endive",
-  "created": 1796066675,
+  "api_version": "2026-11-18.endive",
+  "created": 1797023909,
   "data": {
     "object": {
-      "id": "pi_3UhaBiLqGDuiGNnB0mtpReSi",
+      "id": "pi_3UlbCzLqGDuiGNnB1YBVNimb",
       "object": "payment_intent",
       "allowed_payment_method_types": [
         "card"
@@ -24,22 +24,22 @@
       "capture_method": "automatic_async",
       "client_secret": "redacted_secret",
       "confirmation_method": "automatic",
-      "created": 1796066674,
+      "created": 1797023909,
       "currency": "usd",
-      "customer": "cus_Vj2GQy2hPLp2sM",
+      "customer": "cus_VnBaOMJGEDjfDd",
       "customer_account": null,
       "description": "Recording: Bill",
       "excluded_payment_method_types": null,
       "last_payment_error": {
         "advice_code": "try_again_later",
-        "charge": "ch_3UhaBiLqGDuiGNnB06AfsZRr",
+        "charge": "ch_3UlbCzLqGDuiGNnB1XG0WHc6",
         "code": "card_declined",
         "decline_code": "generic_decline",
         "doc_url": "https://stripe.com/docs/error-codes/card-declined",
         "message": "Your card was declined.",
         "network_decline_code": "01",
         "payment_method": {
-          "id": "pm_1UhaBiLqGDuiGNnBk5wq6mlu",
+          "id": "pm_1UlbCzLqGDuiGNnBh1w7XpMg",
           "object": "payment_method",
           "allow_redisplay": "unspecified",
           "billing_details": {
@@ -65,7 +65,7 @@
             },
             "country": "US",
             "display_brand": "visa",
-            "exp_month": 11,
+            "exp_month": 12,
             "exp_year": 2027,
             "fingerprint": "k33iwPttgzUxwWkH",
             "funding": "credit",
@@ -83,7 +83,7 @@
             },
             "wallet": null
           },
-          "created": 1796066674,
+          "created": 1797023909,
           "customer": null,
           "customer_account": null,
           "livemode": false,
@@ -94,13 +94,13 @@
         "payment_method_type": "card",
         "type": "card_error"
       },
-      "latest_charge": "ch_3UhaBiLqGDuiGNnB06AfsZRr",
+      "latest_charge": "ch_3UlbCzLqGDuiGNnB1XG0WHc6",
       "livemode": false,
       "managed_payments": {
         "enabled": false
       },
       "metadata": {
-        "idempotency_key": "cards-only-1796066671838:bill:cus_Vj2GQy2hPLp2sM",
+        "idempotency_key": "record-1797023878473:bill:cus_VnBaOMJGEDjfDd",
         "purpose": "bill",
         "reference": "bill-declined"
       },
@@ -137,8 +137,8 @@
   "livemode": false,
   "pending_webhooks": 1,
   "request": {
-    "id": "req_JLyD1T3xXlzI4f",
-    "idempotency_key": "cards-only-1796066671838:bill:cus_Vj2GQy2hPLp2sM"
+    "id": "req_g1WeqAcb8tBUcK",
+    "idempotency_key": "record-1797023878473:bill:cus_VnBaOMJGEDjfDd"
   },
   "type": "payment_intent.payment_failed"
 }
