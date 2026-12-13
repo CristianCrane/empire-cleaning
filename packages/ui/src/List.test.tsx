@@ -40,7 +40,7 @@ test("a row's badge goes under its text on a phone", async () => {
     </List>,
   );
 
-  const title = page.getByText("Ana Lucía").element();
+  const title = page.getByText("Ana Lucía Hernández-Restrepo").element();
   const badge = page.getByText("Offered", { exact: true }).element();
   expect(badge.getBoundingClientRect().top).toBeGreaterThan(
     title.getBoundingClientRect().top,

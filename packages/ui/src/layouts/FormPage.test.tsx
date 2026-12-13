@@ -229,7 +229,7 @@ test("a priced Form page on a phone pins its price, Saved and button at the foot
   await expect
     .element(foot.getByRole("button", { name: "Send" }))
     .toBeVisible();
-  await expect.element(foot).toHaveTextContent("Deep Clean $568.87");
+  await expect.element(foot).toMatchTextContent("Deep Clean $568.87");
   expect(page.getByRole("button", { name: "Send" }).all()).toHaveLength(1);
   expect(saved().all()).toHaveLength(1);
   // the header's only a title and its crumbs: no button above the facts
