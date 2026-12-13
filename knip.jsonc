@@ -1,5 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  // knip's MCP plugin reads .mcp.json for servers' commands. We have none,
+  // and Claude Code's sandbox puts an empty placeholder at .mcp.json, which
+  // the plugin fails to parse ("Error loading .mcp.json"): off
+  "mcp": false,
   "workspaces": {
     // knip's Playwright plugin would run each playwright.config.ts to read
     // it, and loading one leases a block of e2e ports (server's
