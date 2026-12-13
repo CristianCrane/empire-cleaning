@@ -283,7 +283,9 @@ test("a Record's header on a phone names the page once, its ⋯ at the crumbs' l
   const more = button("More actions");
 
   // read out as this page, the way up still a link, the page itself unseen
-  const here = crumbs.getByText("41-12 Austin Street, Apt 4B, Forest Hills");
+  const here = crumbs.getByText(
+    "41-12 Austin Street, Apt 4B, Forest Hills, 11375",
+  );
   await expect.element(here).toHaveAttribute("aria-current", "page");
   expect(box(here.element().closest("li")!).width).toBeLessThanOrEqual(1);
   await expect

@@ -45,6 +45,8 @@ The pre-commit hook (`.githooks/pre-commit`, on after `pnpm install`) runs the l
 
 A failed end-to-end check keeps its Playwright report and traces as an artifact on the run: `pnpm --filter @empire-cleaning/web exec playwright show-trace <trace.zip>`.
 
+The **settings** check (`.github/workflows/settings.yml`, on every PR and push to `main`) checks the SDLC's settings in `.sdlc/` with sdlc's checker, from its `release` branch: `config.json` fits the schema, every file matches a reviewer config entry (a new folder fails until it's classified there), and a change to `.sdlc/standing-criteria.md` has the owner's approval of its PR, so it's red until he approves (`settings-recheck.yml` reruns it then). It isn't part of All checks. sdlc is public, so the job checks it out with no key. Locally, from an sdlc checkout beside this one: `node ../sdlc/plugin/cli/settings.mjs check .`.
+
 CodeQL is GitHub's default setup (no workflow here), on `main` and every PR into it; alerts: `gh api repos/CristianCrane/empire-cleaning/code-scanning/alerts`. A PR's scan reports only on the lines it changes, so its pass shows a fix only when the diff covers the alert's line; the alert closes on `main`'s next scan.
 
 One pnpm runs everywhere: the root `package.json`'s `packageManager`, which CI and Dependabot read and every other pnpm switches to (Render's fixed `npx --yes pnpm@11.18.0` too, so it stays as it is), so an upgrade edits that line alone. It stays at 11.23 or later: an older pnpm exits 0 on Dependabot's `pnpm update <name>@<version>` of an indirect dependency without changing it, so a security update of a transitive package fails as `security_update_not_possible`.

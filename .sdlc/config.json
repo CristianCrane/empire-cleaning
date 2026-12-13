@@ -1,0 +1,110 @@
+{
+  "$schema": "https://github.com/CristianCrane/sdlc/blob/release/plugin/lib/settings.schema.json",
+  "tests": {
+    "full": "pnpm test:full",
+    "quick": "pnpm test:change",
+    "ci": "All checks"
+  },
+  "reviewers": [
+    {
+      "why": "test files, wherever they are",
+      "paths": [
+        "**/*.test.*",
+        "packages/*/tests/**",
+        "packages/web/e2e/**",
+        "**/playwright*.config.ts",
+        "**/vitest*.config.ts"
+      ],
+      "aspects": ["tests"]
+    },
+    {
+      "why": "how the screens should read and look",
+      "paths": ["docs/ux*", "docs/screens*"],
+      "aspects": ["ux", "docs"]
+    },
+    {
+      "why": "the docs, ADRs and READMEs",
+      "paths": ["docs/**", "GLOSSARY.md", "CLAUDE.md", "**/README.md"],
+      "aspects": ["docs"]
+    },
+    {
+      "why": "money: the payments feature and the Stripe gateway",
+      "paths": [
+        "packages/server/src/features/payments/**",
+        "packages/server/src/services/payment-gateway/**"
+      ],
+      "aspects": ["security", "code"]
+    },
+    {
+      "why": "sign-in, the security headers and the CSP, and the hosts' settings",
+      "paths": [
+        "packages/server/src/features/auth/**",
+        "packages/server/src/middleware/security-headers.ts",
+        "render.yaml",
+        "render-production.yaml"
+      ],
+      "aspects": ["security"]
+    },
+    {
+      "why": "the SDLC settings and the CI job that checks them, standing criteria included",
+      "paths": [
+        ".sdlc/**",
+        ".github/workflows/settings.yml",
+        ".github/workflows/settings-recheck.yml"
+      ],
+      "aspects": ["security"]
+    },
+    {
+      "why": "the signals: Sentry on the server and in the browser",
+      "paths": [
+        "packages/server/src/services/monitoring/**",
+        "packages/browser-monitoring/**"
+      ],
+      "aspects": ["monitoring"]
+    },
+    {
+      "why": "what clients and staff see: the screens, the design system, the landing site and the emails",
+      "paths": [
+        "packages/web/src/screens/**",
+        "packages/ui/**",
+        "packages/landing/src/**",
+        "packages/landing/public/**",
+        "packages/web/public/**",
+        "packages/server/emails/**"
+      ],
+      "aspects": ["ux"]
+    },
+    {
+      "why": "everything else, folder by folder, so a new folder fails until it's classified",
+      "paths": [
+        "packages/server/**",
+        "packages/web/**",
+        "packages/landing/**",
+        "packages/models/**",
+        "packages/lint/**",
+        "packages/quote-request/**",
+        "scripts/**",
+        ".github/**",
+        ".githooks/**",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "tsconfig.json",
+        "knip.jsonc",
+        "docker-compose.yml",
+        ".gitignore",
+        ".npmrc",
+        ".oxlintrc.json",
+        ".prettierignore"
+      ],
+      "aspects": ["code"]
+    }
+  ],
+  "live": [
+    {
+      "name": "test site",
+      "health": "https://empire-test-server.onrender.com/health",
+      "deploy": { "render": "empire-test-server" }
+    }
+  ]
+}
