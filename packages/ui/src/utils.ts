@@ -1,17 +1,17 @@
 import { composeRenderProps } from "react-aria-components";
 import { extendTailwindMerge } from "tailwind-merge";
-import { createTV } from "tailwind-variants";
+import { createTV } from "tailwind-variants/lite";
 
 // class merging that knows our own tokens (tokens.css), so a caller's
 // "size-auto" really replaces a component's "size-touch". Components import
-// tv and twMerge from here, never from the libraries directly.
-const twMergeConfig = {
+// tv and twMerge from here, never from the libraries directly. One merger:
+// tv runs this same twMerge, through tailwind-variants' lite entry, which
+// ships no merge engine of its own.
+export const twMerge = extendTailwindMerge({
   extend: { theme: { spacing: ["touch"] } },
-};
+});
 
-export const twMerge = extendTailwindMerge(twMergeConfig);
-
-export const tv = createTV({ twMergeConfig });
+export const tv = createTV({ twMerge });
 
 // the keyboard focus ring every interactive component shares; React Aria only
 // reports isFocusVisible for keyboard focus, so taps and clicks don't show it.
