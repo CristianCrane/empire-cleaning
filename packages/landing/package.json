@@ -14,26 +14,26 @@
   },
   "dependencies": {
     "@astrojs/react": "^7.1.9",
-    "@astrojs/sitemap": "^3.7.6",
+    "@astrojs/sitemap": "^3.7.7",
     "@empire-cleaning/browser-monitoring": "workspace:*",
     "@empire-cleaning/models": "workspace:*",
     "@empire-cleaning/quote-request": "workspace:*",
     "@empire-cleaning/ui": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.4.13",
-    "lucide-react": "^1.83.0",
+    "astro": "^7.4.14",
+    "lucide-react": "^1.87.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "simple-icons": "16.38.1"
+    "simple-icons": "16.39.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@axe-core/playwright": "^4.14.1",
     "@empire-cleaning/server": "workspace:*",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "typescript": "npm:typescript@^6.0.3",
-    "vite": "^8.4.0"
+    "vite": "^8.4.1"
   }
 }
