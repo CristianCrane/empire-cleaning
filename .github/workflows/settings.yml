@@ -9,10 +9,7 @@
 # The checker is sdlc's (plugin/cli/settings.mjs), from its release branch,
 # checked out beside this repo rather than inside it: inside, it would count
 # as an unclassified new folder here, and its shared standing criteria as a
-# change this PR makes. sdlc is private, so it's read
-# with a read-only deploy key on sdlc, its private half in SDLC_DEPLOY_KEY.
-# Dependabot's PRs get Dependabot's secrets, not Actions', so the key goes in
-# both, under the same name (https://docs.github.com/en/code-security/dependabot/troubleshooting-dependabot/troubleshooting-dependabot-on-github-actions#accessing-secrets).
+# change this PR makes. sdlc is public, so the default token reads it.
 name: settings
 on:
   pull_request:
@@ -35,7 +32,6 @@ jobs:
         with:
           repository: CristianCrane/sdlc
           ref: release
-          ssh-key: ${{ secrets.SDLC_DEPLOY_KEY }}
           persist-credentials: false
           path: sdlc
       - uses: actions/setup-node@v5
