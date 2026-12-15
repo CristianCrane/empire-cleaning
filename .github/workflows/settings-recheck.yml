@@ -11,4 +11,4 @@ permissions:
   actions: write
 jobs:
   recheck:
-    uses: CristianCrane/sdlc/.github/workflows/settings-recheck.yml@recheck-reusable
+    uses: CristianCrane/sdlc/.github/workflows/settings-recheck.yml@release
