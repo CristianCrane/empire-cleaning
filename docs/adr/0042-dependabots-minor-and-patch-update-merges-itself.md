@@ -1,6 +1,6 @@
 # Dependabot's minor and patch update merges itself
 
-Dependabot opens one npm PR a week holding the minor and patch updates but the held packages' (below), each release of a package it updates at least 7 days old (`.github/dependabot.yml`), and it merges itself once All checks passes (`ci.yml`'s `merge` job). The user said on 2026-12-04, of one grouped weekly PR, majors apart, a 7-day cooldown, merging itself once the full CI is green: "That's exactly it." Then, after the case against it (a hijacked release, a break CI misses, nightly jobs holding sandbox and test-database secrets) and the guardrails below: "Agree, given the guardrails in place it's a fair compromise".
+Dependabot opens one npm PR a week holding the minor and patch updates but the held packages' (below), each release of a package it updates at least 7 days old (`.github/dependabot.yml`), and it merged itself once All checks passed (`ci.yml`'s `merge` job; no more: ADR-0043, which supersedes this call). The user said on 2026-12-04, of one grouped weekly PR, majors apart, a 7-day cooldown, merging itself once the full CI is green: "That's exactly it." Then, after the case against it (a hijacked release, a break CI misses, nightly jobs holding sandbox and test-database secrets) and the guardrails below: "Agree, given the guardrails in place it's a fair compromise".
 
 Those guardrails are the call's condition; dropping one reopens it:
 
