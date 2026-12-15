@@ -234,7 +234,7 @@ test("a deploy Render marks inactive is still going, not live", () => {
 });
 
 // which commits the test site may deploy, those that passed CI on main, and
-// whether main is red; newest run first, as GitHub lists them (ADR-0042)
+// whether main is red; newest run first, as GitHub lists them
 describe("how a commit did in CI on main", () => {
   const ran = (
     event: string,
@@ -244,7 +244,7 @@ describe("how a commit did in CI on main", () => {
   test.each([
     ["passed when pushed", [ran("push", "success")], "passed"],
     [
-      "passed when run by hand after Dependabot's merge, as its push starts no run",
+      "passed when run by hand",
       [ran("workflow_dispatch", "success")],
       "passed",
     ],
@@ -283,7 +283,7 @@ describe("how a commit did in CI on main", () => {
 });
 
 // when main's newest commit, left behind, fails the nightly run (review C14,
-// C15: a Dependabot merge's run notifies no person)
+// C15)
 describe("main's newest commit fails the nightly run", () => {
   const hours = (count: number) => count * HOUR_MS;
   test("when it failed CI, however new", () => {

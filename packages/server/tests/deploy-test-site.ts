@@ -220,8 +220,8 @@ export type Run = {
   conclusion: string | null;
 };
 // how a commit did in CI on main, from its runs there: a run pushed, or run
-// by hand after Dependabot's merge (ADR-0042), not a pull request's (a
-// fork's PR from its own main has head branch main too). Any one that
+// by hand, not a pull request's (a fork's PR from its own main has head
+// branch main too). Any one that
 // passed counts, so a newer run cancelled on the same commit doesn't hide
 // it; one that failed, with none passed, is a red main; else no verdict
 // yet (still going, cancelled, or no run of its own).
@@ -244,10 +244,9 @@ export const ciOnMain = (runs: Run[]) => {
 };
 
 // what's wrong with main's newest commit when the test site stays behind it,
-// so this run fails and GitHub emails it: a Dependabot merge's run notifies
-// no person (ADR-0042). A commit with no verdict a day on had its run never
-// start, as when the merge job's run by hand failed: a newer push would be
-// main's newest commit instead.
+// so this run fails and GitHub emails it. A commit with no verdict a day on
+// had its run never start or finish: a newer push would be main's newest
+// commit instead.
 export const headProblem = (
   verdict: ReturnType<typeof ciOnMain>,
   ageMs: number,
