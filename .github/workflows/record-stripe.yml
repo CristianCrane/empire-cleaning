@@ -76,7 +76,7 @@ jobs:
       # the commit recorded, so a branch that's moved since is refused
       # rather than given recordings made from older code
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: stripe-recordings
           path: packages/server/tests/stripe-recordings
