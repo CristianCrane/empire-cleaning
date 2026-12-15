@@ -1,8 +1,8 @@
-# When the asker approves a PR, asks for changes, or a review of theirs is
-# dismissed, runs the PR's settings check again, so its one check says
-# whether the asker approved the change to the standing criteria as it
-# stands (settings.yml, sdlc's spec/sdlc-settings.md). The run decides,
-# reading the reviews itself; this only starts it.
+# A caller: when the asker reviews a PR, sdlc's settings-recheck.yml runs the
+# PR's settings check again, so its one check says whether the asker approved
+# the change to the standing criteria as it stands. The logic lives in sdlc
+# and runs from its release branch; this holds only the trigger and the
+# permissions it needs (sdlc's spec/sdlc-settings.md).
 name: settings recheck
 on:
   pull_request_review:
@@ -11,20 +11,4 @@ permissions:
   actions: write
 jobs:
   recheck:
-    if: github.event.review.user.login == github.repository_owner && github.event.review.state != 'commented'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Run the settings check again
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          run=$(gh run list --workflow settings.yml --commit "$HEAD" --event pull_request --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          if [ -z "$run" ]; then
-            echo "No settings run for $HEAD yet; when it runs, it reads the reviews."
-            exit 0
-          fi
-          # a run still going may have read the reviews before this one
-          until [ "$(gh run view "$run" --json status --jq .status)" = completed ]; do sleep 10; done
-          gh run rerun "$run"
+    uses: CristianCrane/sdlc/.github/workflows/settings-recheck.yml@release

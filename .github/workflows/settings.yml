@@ -1,15 +1,8 @@
-# Checks this repo's SDLC settings (.sdlc/) the way every SDLC gate does:
-# config.json fits the plugin's schema, every file matches a reviewer config
-# entry, and a change to the standing criteria (.sdlc/standing-criteria.md)
-# has the asker's approval of its PR, at the text it has now. Run at every
-# change, so commits made outside the SDLC are caught too (sdlc's
-# spec/sdlc-settings.md). It's red while that approval is missing, as the
-# gates are; settings-recheck.yml runs it again when the asker reviews.
-#
-# The checker is sdlc's (plugin/cli/settings.mjs), from its release branch,
-# checked out beside this repo rather than inside it: inside, it would count
-# as an unclassified new folder here, and its shared standing criteria as a
-# change this PR makes. sdlc is public, so the default token reads it.
+# A caller: sdlc's settings.yml checks this repo's SDLC settings (.sdlc/) at
+# every change, the way every gate does, with sdlc's checker from its release
+# branch. The logic lives in sdlc; this holds only the triggers and the
+# permissions it needs (sdlc's spec/sdlc-settings.md). The check reports as
+# `settings / settings`.
 name: settings
 on:
   pull_request:
@@ -20,35 +13,4 @@ permissions:
   pull-requests: read
 jobs:
   settings:
-    runs-on: ubuntu-latest
-    steps:
-      # the PR's own head, not GitHub's merge of it, since the asker approves a head commit
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          path: repo
-      - uses: actions/checkout@v7
-        with:
-          repository: CristianCrane/sdlc
-          ref: release
-          persist-credentials: false
-          path: sdlc
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Check the settings
-        working-directory: repo
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          # a push to main: the PR it merged, if any; with none, a change to
-          # the standing criteria has no approval and fails
-          if [ -z "$PR" ]; then
-            PR=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq 'map(select(.merge_commit_sha == env.GITHUB_SHA))[0].number // empty')
-          fi
-          # the commits the asker approved, which a squash merge leaves off main
-          if [ -n "$PR" ]; then git fetch --quiet origin "+refs/pull/$PR/head:refs/remotes/pull/$PR"; fi
-          node ../sdlc/plugin/cli/settings.mjs check . --base "$BASE" --repo "$GITHUB_REPOSITORY" ${PR:+--pr "$PR"}
+    uses: CristianCrane/sdlc/.github/workflows/settings.yml@release
