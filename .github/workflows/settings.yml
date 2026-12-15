@@ -13,4 +13,4 @@ permissions:
   pull-requests: read
 jobs:
   settings:
-    uses: CristianCrane/sdlc/.github/workflows/settings.yml@settings-reusable
+    uses: CristianCrane/sdlc/.github/workflows/settings.yml@release
