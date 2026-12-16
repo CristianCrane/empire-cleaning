@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: public.ecr.aws/docker/library/postgres:16-alpine
     container_name: empire_postgres
     restart: unless-stopped
     environment:
@@ -25,7 +25,7 @@ services:
   # with an API's 13), and every checkout and session shares this container, so
   # different suites run at once.
   postgres_test:
-    image: postgres:16-alpine
+    image: public.ecr.aws/docker/library/postgres:16-alpine
     container_name: empire_postgres_test
     restart: unless-stopped
     command:
