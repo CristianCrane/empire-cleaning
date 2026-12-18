@@ -1,36 +1,30 @@
-## Agent skills
+## Issues
 
-### Issue tracker
+Issues live in GitHub Issues (`gh` CLI): `docs/agents/issue-tracker.md` has the commands, `docs/agents/triage-labels.md` the labels.
 
-Issues live in GitHub Issues (`gh` CLI). See `docs/agents/issue-tracker.md`.
+Work only a person can do goes on a standing issue as a checklist item linking the issue it unblocks, never a new issue:
 
-### Human tasks go on two lists
+- **#206 "Jen's to-do list"**: anything Jennifer, the owner, must check, answer or do (copy, how the business works, facts and photos, the Google Business Profile). Short and plain, no glossary terms.
+- **#205 "Manual setup"**: every other human task (accounts, secrets, DNS, dashboards, go-live steps). Every service account is made under empirecleaningproservices@gmail.com.
 
-Don't open an issue for work only a person can do. Add it to one of two standing issues instead, as a checklist item that links the issue it unblocks: eleven human-task issues (#43 to #196) were folded into these two on 2026-11-02 (d152bee3), so a person's work is in two places, not scattered.
+An agent ticket waiting on one of them stays open, blocked by #205 or #206.
 
-- **#206 "Jen's to-do list"**: anything Jennifer, the owner, must check, answer or do: drafted copy, claims about how the business works, business questions, facts and photos, the Google Business Profile. Write it short and plain, with no glossary terms.
-- **#205 "Manual setup"**: every other human task: accounts, secrets, DNS, dashboards, the domain switch, go-live steps. Every service account is made under the business Gmail, empirecleaningproservices@gmail.com, so there's one inbox to keep (2026-11-17).
+## Docs
 
-An agent ticket that waits on one of them stays open, blocked by #205 or #206 (see **Blocking** in `docs/agents/issue-tracker.md`).
-
-### Triage labels
-
-The labels and what each means: `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. `docs/map.md` says what each doc holds and when to read it.
+One `GLOSSARY.md` and `docs/adr/` at the root; `docs/map.md` says what each doc holds and when to read it.
 
 ## UX
 
-Before designing, prototyping, reviewing or changing any screen, or writing words a person reads (a server message, an email), read the UX files `docs/map.md` says to read for it: this product's rules, its words, and the screen's entry in the screen map, so a pick isn't undone by accident. A pick can sit on another screen's entry (where a failed charge is retried is Client portal > Your card's, though Client portal > Home's alert follows it). Record a new decision as `docs/ux.md`'s Changing a screen says.
+Before designing or changing a screen, or writing words a person reads (a server message, an email), read the UX files `docs/map.md` names for it, including the screen's entry in the screen map, so a past pick isn't undone. Record a new decision as `docs/ux.md`'s Changing a screen says.
 
-A PR that changes a screen shows it before and after: `pnpm pr:shots <spec> "<test title>"` makes the screenshots and prints the table for the PR body (`packages/web/README.md`, Testing).
+A PR that changes a screen shows it before and after: `pnpm pr:shots <spec> "<test title>"` (`packages/web/README.md`, Testing).
 
-A rule both the server and a screen run lives in `@empire-cleaning/models`, as the Suggested Price does: the one copy, not a second.
+A rule both the server and a screen run lives once, in `@empire-cleaning/models`.
 
 ## Tests
 
-Before writing a test, changing how tests start, stop or wait, chasing one that fails or runs slow, or claiming what a build leaves out, read `docs/testing.md`: this repo's test rules, helpers and budgets. Before chasing a failure or timing a change, search issues, open and closed, for the test, its file and the symptom (`gh issue list --state all --search …`): the same failure has turned up twice already.
+Before writing a test, changing how tests start, stop or wait, or chasing a failing or slow one, read `docs/testing.md`, and search issues, open and closed, for the test and its symptom (`gh issue list --state all --search …`).
 
-The quick tests are `pnpm test:change`, naming the specs for the screens a change touches (`packages/web/README.md`), and the Checks (the CI table in `README.md`); the full suite is CI, on the PR (ADR-0026). A newer push cancels the run still going, and a cancelled run isn't a failure but hides one: read `gh run list` conclusions (cancelled vs failure; 2026-10-27, when cancelled runs read as failed builds).
+The quick tests are `pnpm test:change` with the specs for the screens a change touches, plus the Checks (the CI table in `README.md`); the full suite runs in CI on the PR. A newer push cancels the running one, and a cancelled run hides a failure rather than being one: read the conclusions in `gh run list`.
+
+When CI fails on an outside service (a registry, an API), rerun once on the unchanged code before changing anything.
