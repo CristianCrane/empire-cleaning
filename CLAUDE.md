@@ -34,3 +34,5 @@ A rule both the server and a screen run lives in `@empire-cleaning/models`, as t
 Before writing a test, changing how tests start, stop or wait, chasing one that fails or runs slow, or claiming what a build leaves out, read `docs/testing.md`: this repo's test rules, helpers and budgets. Before chasing a failure or timing a change, search issues, open and closed, for the test, its file and the symptom (`gh issue list --state all --search …`): the same failure has turned up twice already.
 
 The quick tests are `pnpm test:change`, naming the specs for the screens a change touches (`packages/web/README.md`), and the Checks (the CI table in `README.md`); the full suite is CI, on the PR (ADR-0026). A newer push cancels the run still going, and a cancelled run isn't a failure but hides one: read `gh run list` conclusions (cancelled vs failure; 2026-10-27, when cancelled runs read as failed builds).
+
+When CI fails on an outside service (a registry, an API), rerun it once on the unchanged code before changing anything; a fix needs the failure reproduced and its cause shown, as one green run on a changed path can't tell a fix from an outage ending.
