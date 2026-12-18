@@ -9,13 +9,13 @@
     "test:quick": "vitest run"
   },
   "dependencies": {
-    "@astrojs/compiler-rs": "^0.5.3",
+    "@astrojs/compiler-rs": "^0.6.0",
     "@empire-cleaning/models": "workspace:*",
-    "oxc-parser": "^0.161.0"
+    "oxc-parser": "^0.162.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "oxlint": "^1.96.0",
+    "@types/node": "^26.6.12",
+    "oxlint": "^1.97.0",
     "vitest": "^5.1.2"
   }
 }
