@@ -1,13 +1,13 @@
 ## Issues
 
-Issues live in GitHub Issues (`gh` CLI): `docs/agents/issue-tracker.md` has the commands, `docs/agents/triage-labels.md` the labels.
+Issues live in GitHub Issues (`gh` CLI).
 
 Work only a person can do goes on a standing issue as a checklist item linking the issue it unblocks, never a new issue:
 
 - **#206 "Jen's to-do list"**: anything Jennifer, the owner, must check, answer or do (copy, how the business works, facts and photos, the Google Business Profile). Short and plain, no glossary terms.
 - **#205 "Manual setup"**: every other human task (accounts, secrets, DNS, dashboards, go-live steps). Every service account is made under empirecleaningproservices@gmail.com.
 
-An agent ticket waiting on one of them stays open, blocked by #205 or #206.
+An agent ticket waiting on one of them stays open, with a native "blocked by" link to #205 or #206.
 
 ## Docs
 
