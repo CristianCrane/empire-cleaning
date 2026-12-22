@@ -54,7 +54,7 @@ jobs:
         env:
           # a sandbox's secret key (sk_test_); the recorder refuses any other
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SANDBOX_SECRET_KEY }}
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: stripe-recordings
           path: packages/server/tests/stripe-recordings
